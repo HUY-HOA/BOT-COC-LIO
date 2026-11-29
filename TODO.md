@@ -54,3 +54,16 @@
 - [x] Fix Activity SDK import to use Discord's `/.proxy/sdk` URL Mapping path.
 - [x] Route all Activity backend API calls through `/.proxy/activity/api`.
 - [ ] Re-test SDK loading, Discord authorize, OAuth exchange and owner-only access in Discord Android.
+
+
+## LIO system theme
+
+- [x] Dark mode background uses pure black (#000000).
+- [x] Follow OS/browser appearance using prefers-color-scheme.
+- [x] Add light palette when system appearance is light.
+- [x] Update browser theme-color, settings description and SYSTEM / AUTO badge.
+- [x] Keep v269 SDK/API proxy-path fix.
+- [x] Synchronize embedded Activity HTML/CSS/JS in Worker bundle.
+- [ ] Test in Discord Android and desktop in both system themes.
+- [ ] Verify contrast, forms, tables and responsive layout on all pages.
+- [ ] Upload a staged Worker version after review; keep production on v262 until test passes.

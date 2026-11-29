@@ -43,6 +43,10 @@ Không lưu giá trị Secret, token hoặc API key trong GitHub. Worker Cloudfl
 
 Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger được giữ trên Cloudflare. Không reset hoặc đổi namespace Durable Object khi cập nhật giao diện.
 
+## System theme
+
+Activity tự động theo giao diện hệ điều hành/trình duyệt: chế độ tối dùng nền đen thuần `#000000`; chế độ sáng chuyển sang bảng màu sáng. Cài đặt hiển thị `SYSTEM / AUTO`.
+
 ## Discord Activity
 
 Chủ dự án đã cấu hình theo ảnh xác nhận:

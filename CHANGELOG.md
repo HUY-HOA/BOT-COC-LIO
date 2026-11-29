@@ -148,3 +148,14 @@
 - Bumped the Activity app script query to `v=269`.
 - Preserved the temporary owner-only gate at the launch button, OAuth exchange and Activity API layers.
 - No changes to the OAuth scopes, Client Secret, existing Durable Object namespace or user data.
+
+
+## 2026-11-30 — LIO system theme
+
+- New branch `lio-system-theme` created from the v269 Activity codebase; original `LIO` and `ui-redesign` branches remain unchanged.
+- Automatic system appearance uses `prefers-color-scheme`.
+- Dark mode uses a pure black `#000000` page background and hides ambient glow.
+- Light mode changes the app to a readable light palette.
+- Updated browser theme-color metadata, Settings description and `SYSTEM / AUTO` badge.
+- Bumped Activity CSS and JS cache keys to v270; synchronized embedded Worker HTML/CSS/JS.
+- Production is unchanged; Cloudflare v262 remains active until preview testing passes.
