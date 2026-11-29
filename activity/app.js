@@ -25,8 +25,8 @@ function discordProxyPath(path) {
   return "/.proxy" + (value.startsWith("/") ? value : "/" + value);
 }
 function gameAssetImage(path, alt, cls) {
-  const clean = String(path || "").replace(/^\\/+/, "");
-  if (!/^(buildings\\/home-village\\/town_hall\\/level_(?:[1-9]|1[0-9])\\.webp|troops\\/(?:barbarian|archer|wizard|dragon)\\/icon\\.webp|spells\\/lightning_spell\\.webp)$/.test(clean)) return null;
+  const clean = String(path || "").replace(/^\/+/, "");
+  if (!/^(buildings\/home-village\/town_hall\/level_(?:[1-9]|1[0-9])\.webp|troops\/(?:barbarian|archer|wizard|dragon)\/icon\.webp|spells\/lightning_spell\.webp)$/.test(clean)) return null;
   const img = node("img", cls || "game-art");
   img.src = discordProxyPath("/activity/assets/game/" + clean);
   img.alt = alt || "";
@@ -39,7 +39,7 @@ function gameAssetImage(path, alt, cls) {
 function clanBadgeImage(value, alt, cls) {
   try {
     const url = new URL(String(value || ""));
-    const match = url.hostname === "api-assets.clashofclans.com" && url.pathname.match(/^\\/badges\\/(70|200)\\/([A-Za-z0-9_-]+\\.png)$/);
+    const match = url.hostname === "api-assets.clashofclans.com" && url.pathname.match(/^\/badges\/(70|200)\/([A-Za-z0-9_-]+\.png)$/);
     if (url.protocol !== "https:" || !match) return null;
     const img = node("img", cls || "game-art clan-badge-art");
     img.src = discordProxyPath("/activity/assets/clan-badge/" + match[1] + "/" + match[2]);
