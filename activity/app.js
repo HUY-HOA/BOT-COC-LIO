@@ -3,12 +3,12 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const state = { page: "overview", lang: (navigator.language || "vi").toLowerCase().startsWith("vi") ? "vi" : "en", sdk: null, accessToken: "", user: null, guilds: [], activeGuildId: "", busy: false };
 const i18n = {
   vi: {
-    workspace:"WORKSPACE",overview:"Tổng quan",players:"Người chơi",clans:"Bang hội",war:"Chiến tranh",rankings:"Xếp hạng",management:"QUẢN LÝ",tracking:"Theo dõi",settings:"Cài đặt",previewMode:"Chế độ xem trước",
+    workspace:"WORKSPACE",overview:"Tổng quan",homeIntro:"Tra cứu nhanh người chơi, bang hội, chiến tranh và bảng xếp hạng.",players:"Người chơi",clans:"Bang hội",war:"Chiến tranh",rankings:"Xếp hạng",management:"QUẢN LÝ",tracking:"Theo dõi",settings:"Cài đặt",previewMode:"Chế độ xem trước",
     heroEyebrow:"CLASH OF CLANS • DISCORD ACTIVITY",heroTitleA:"Ngôi làng của bạn.",heroTitleB:"Quyền điều khiển của bạn.",heroDescription:"Một trung tâm điều khiển thống nhất để tra cứu người chơi, bang hội, chiến tranh và theo dõi thay đổi.",startLookup:"Bắt đầu tra cứu",openTracking:"Mở theo dõi",heroFooter:"ĐIỀU KHIỂN • THEO DÕI • PHÂN TÍCH",quickAccess:"QUICK ACCESS",chooseWorkspace:"Chọn khu vực làm việc",quickAccessNote:"Tra cứu dùng dữ liệu công khai từ Clash of Clans API.",playerTools:"PLAYER TOOLS",playerLookup:"Tra cứu người chơi",playerCardDescription:"Nhà chính, cúp, giải đấu, anh hùng, quân đội và hồ sơ.",clanTools:"CLAN TOOLS",clanLookup:"Tra cứu bang hội",clanCardDescription:"Cấp hội, thành viên, điểm, vị trí và chỉ số công khai.",warTools:"WAR INTELLIGENCE",warLookup:"Chiến tranh & Raid",warCardDescription:"Trạng thái War, War Log và mùa Clan Capital Raid.",rankTools:"LEADERBOARDS",rankLookup:"Bảng xếp hạng",rankCardDescription:"Người chơi, bang hội, Builder Base và Clan Capital.",openModule:"MỞ CHỨC NĂNG",previewNoticeTitle:"Bản giao diện đang được phát triển",previewNoticeText:"Giao diện web xem trước được ngay. Đăng nhập Discord và thao tác theo dõi cần bật Activity trong Developer Portal.",previewTag:"PREVIEW",
     playerPageTitle:"Hồ sơ người chơi",playerPageDescription:"Tra cứu hồ sơ công khai bằng Player Tag.",playerTagLabel:"PLAYER TAG",searchButton:"Tra cứu",playerEmptyTitle:"Chưa có hồ sơ được chọn",playerEmptyText:"Nhập Player Tag để tải dữ liệu người chơi.",clanPageTitle:"Hồ sơ bang hội",clanPageDescription:"Tra cứu bằng Clan Tag hoặc tên bang hội; xem hồ sơ và thành viên.",clanTagLabel:"CLAN TAG / TÊN HỘI",clanEmptyTitle:"Chưa có bang hội được chọn",clanEmptyText:"Nhập Clan Tag để tải thông tin bang hội.",warPageTitle:"Chiến tranh & Clan Capital",warPageDescription:"Xem trạng thái War, War Log và mùa Raid gần nhất.",loadWar:"Tải dữ liệu",warEmptyTitle:"Chưa có dữ liệu chiến tranh",warEmptyText:"Nhập Clan Tag để xem War hiện tại, War Log, CWL và Raid.",battleLog:"Battle Log",leagueHistory:"Lịch sử League",openProfile:"Mở hồ sơ",cwl:"Clan War League",searchResults:"KẾT QUẢ TÌM HỘI",noSearchResults:"Không tìm thấy bang hội phù hợp.",rankPageTitle:"Bảng xếp hạng",rankPageDescription:"Lấy thứ hạng trực tiếp từ API Clash of Clans.",rankTypeLabel:"DANH MỤC",locationLabel:"KHU VỰC",loadRank:"Tải bảng",rankEmptyTitle:"Chọn loại bảng xếp hạng",rankEmptyText:"Có thể bắt đầu với khu vực global.",trackingPageTitle:"Trung tâm theo dõi",trackingPageDescription:"Quản lý đăng ký theo dõi của bạn trong máy chủ Discord.",trackingAuthTitle:"Cần đăng nhập Discord",trackingAuthText:"Mở trong Discord Activity và cấp quyền identify, guilds để xem đăng ký theo dõi.",serverLabel:"MÁY CHỦ DISCORD",channelLabel:"KÊNH NHẬN THÔNG BÁO",addPlayer:"+ Theo dõi làng",addClan:"+ Theo dõi hội",loadTracking:"Tải danh sách",trackingEmptyTitle:"Chưa tải dữ liệu theo dõi",trackingEmptyText:"Chọn máy chủ để xem người chơi và bang hội bạn đang theo dõi.",settingsPageTitle:"Cài đặt giao diện",settingsPageDescription:"Tùy chỉnh ngôn ngữ và cách hiển thị.",languageSetting:"Ngôn ngữ",languageDescription:"Tự động theo ngôn ngữ thiết bị hoặc chọn thủ công.",themeSetting:"Giao diện",themeDescription:"Tự động theo giao diện thiết bị; chế độ tối dùng nền đen thuần.",connectionSetting:"Kết nối Discord",securityTitle:"Quyền riêng tư",securityText:"Ứng dụng chỉ dùng dữ liệu Clash of Clans công khai và danh tính Discord cần thiết cho phần theo dõi. Access token không được lưu lâu dài trong Worker.",loading:"Đang tải dữ liệu…",requestFailed:"Không thể tải dữ liệu. Hãy kiểm tra mã và thử lại.",playerNotFound:"Không tìm thấy người chơi hoặc API không trả dữ liệu.",clanNotFound:"Không tìm thấy bang hội hoặc API không trả dữ liệu.",invalidTag:"Mã Tag không hợp lệ.",townHall:"Nhà chính",level:"Cấp độ",trophies:"Cúp",bestTrophies:"Cúp cao nhất",experience:"Kinh nghiệm",warStars:"Sao chiến tranh",attackWins:"Thắng tấn công",defenseWins:"Thắng phòng thủ",builderHall:"Nhà thợ xây",clan:"Bang hội",heroes:"ANH HÙNG",troops:"QUÂN ĐỘI",spells:"THẦN CHÚ",equipment:"TRANG BỊ",members:"THÀNH VIÊN",clanLevel:"Cấp hội",clanPoints:"Điểm hội",capitalPoints:"Điểm Thủ đô",warWins:"Thắng",warTies:"Hòa",warLosses:"Thua",warStreak:"Chuỗi thắng",location:"Vị trí",warFrequency:"Tần suất War",currentWar:"WAR HIỆN TẠI",warLog:"WAR LOG GẦN ĐÂY",raid:"CLAN CAPITAL RAID",noWar:"Bang hội hiện không có War công khai hoặc API không trả dữ liệu.",noData:"Không có dữ liệu.",rank:"Hạng",name:"Tên",type:"Loại",status:"Trạng thái",date:"Thời gian",previewNotice:"Chế độ xem trước",activityReady:"Đã kết nối Discord Activity",authNeeded:"Activity cần cấu hình OAuth2",browserOnly:"Đang mở ngoài Discord. Tra cứu công khai vẫn hoạt động.",trackingReadOnly:"Danh sách theo dõi của bạn",remove:"Dừng theo dõi",refresh:"Làm mới",playerTracked:"Người chơi đã theo dõi",clanTracked:"Bang hội đã theo dõi",emptyTracking:"Bạn chưa theo dõi người chơi hoặc bang hội nào trong máy chủ này.",history:"Lịch sử thay đổi",preferences:"Cài đặt thông báo",noHistory:"Chưa có sự kiện thay đổi được lưu.",savePreferences:"Lưu cài đặt",allOn:"Bật tất cả",allOff:"Tắt tất cả",notConfigured:"Cloudflare chưa có DISCORD_CLIENT_SECRET. Cần thêm Secret này để bật đăng nhập Activity.",ownerOnly:"COC-LIO APP đang trong giai đoạn hoàn thiện và chỉ chủ sở hữu bot được phép truy cập.",authFailed:"Không thể đăng nhập Discord. Kiểm tra OAuth2 Redirect URI, URL Mapping và cài đặt Activities trong Developer Portal rồi thử lại.",chooseGuild:"Chọn máy chủ",languageChanged:"Đã đổi ngôn ngữ.",rankPlayers:"Người chơi",rankClans:"Bang hội",rankBuilderPlayers:"Người chơi Builder Base",rankBuilderClans:"Bang hội Builder Base",rankCapitalClans:"Clan Capital",loadingFailed:"Tải dữ liệu thất bại.",tryAgain:"Thử lại"
   },
   en: {
-    workspace:"WORKSPACE",overview:"Overview",players:"Players",clans:"Clans",war:"War",rankings:"Rankings",management:"MANAGEMENT",tracking:"Tracking",settings:"Settings",previewMode:"Preview mode",
+    workspace:"WORKSPACE",overview:"Overview",homeIntro:"Quick access to players, clans, wars and leaderboards.",players:"Players",clans:"Clans",war:"War",rankings:"Rankings",management:"MANAGEMENT",tracking:"Tracking",settings:"Settings",previewMode:"Preview mode",
     heroEyebrow:"CLASH OF CLANS • DISCORD ACTIVITY",heroTitleA:"Your village.",heroTitleB:"Your command.",heroDescription:"A unified command center to explore players, clans, wars and live change monitoring.",startLookup:"Start lookup",openTracking:"Open tracking",heroFooter:"CONTROL • TRACK • ANALYZE",quickAccess:"QUICK ACCESS",chooseWorkspace:"Choose your workspace",quickAccessNote:"Lookups use public Clash of Clans API data.",playerTools:"PLAYER TOOLS",playerLookup:"Player lookup",playerCardDescription:"Town Hall, trophies, league, heroes, troops and public profile.",clanTools:"CLAN TOOLS",clanLookup:"Clan lookup",clanCardDescription:"Clan level, members, points, location and public stats.",warTools:"WAR INTELLIGENCE",warLookup:"War & Raid",warCardDescription:"Current War, War Log and latest Clan Capital Raid season.",rankTools:"LEADERBOARDS",rankLookup:"Leaderboards",rankCardDescription:"Players, clans, Builder Base and Clan Capital rankings.",openModule:"OPEN MODULE",previewNoticeTitle:"Interface preview build",previewNoticeText:"The web preview is available now. Discord sign-in and tracking actions require Activities to be enabled in the Developer Portal.",previewTag:"PREVIEW",
     playerPageTitle:"Player profile",playerPageDescription:"Look up a public profile by Player Tag.",playerTagLabel:"PLAYER TAG",searchButton:"Search",playerEmptyTitle:"No player selected",playerEmptyText:"Enter a Player Tag to load the profile.",clanPageTitle:"Clan profile",clanPageDescription:"Look up by Clan Tag or clan name; view the profile and members.",clanTagLabel:"CLAN TAG / CLAN NAME",clanEmptyTitle:"No clan selected",clanEmptyText:"Enter a Clan Tag to load clan information.",warPageTitle:"War & Clan Capital",warPageDescription:"View current War status, War Log and latest Raid season.",loadWar:"Load data",warEmptyTitle:"No War data selected",warEmptyText:"Enter a Clan Tag to view current War, War Log, CWL and Raid.",battleLog:"Battle Log",leagueHistory:"League history",openProfile:"Open profile",cwl:"Clan War League",searchResults:"CLAN SEARCH RESULTS",noSearchResults:"No matching clans were found.",rankPageTitle:"Leaderboards",rankPageDescription:"Load rankings directly from the Clash of Clans API.",rankTypeLabel:"CATEGORY",locationLabel:"LOCATION",loadRank:"Load board",rankEmptyTitle:"Choose a leaderboard",rankEmptyText:"Start with the global location.",trackingPageTitle:"Tracking center",trackingPageDescription:"Manage your tracking subscriptions in a Discord server.",trackingAuthTitle:"Discord sign-in required",trackingAuthText:"Open this page as a Discord Activity and authorize identify and guilds to view your subscriptions.",serverLabel:"DISCORD SERVER",channelLabel:"NOTIFICATION CHANNEL",addPlayer:"+ Track player",addClan:"+ Track clan",loadTracking:"Load subscriptions",trackingEmptyTitle:"Tracking data not loaded",trackingEmptyText:"Choose a server to view players and clans you follow.",settingsPageTitle:"Interface settings",settingsPageDescription:"Customize language and display preferences.",languageSetting:"Language",languageDescription:"Follow the device language or select manually.",themeSetting:"Appearance",themeDescription:"Follows your device appearance; dark mode uses a pure black background.",connectionSetting:"Discord connection",securityTitle:"Privacy",securityText:"The app uses public Clash of Clans data and the minimum Discord identity needed for tracking. Access tokens are not stored long-term by the Worker.",loading:"Loading data…",requestFailed:"Unable to load data. Check the tag and try again.",playerNotFound:"Player not found or the API returned no data.",clanNotFound:"Clan not found or the API returned no data.",invalidTag:"Invalid tag.",townHall:"Town Hall",level:"Level",trophies:"Trophies",bestTrophies:"Best trophies",experience:"Experience",warStars:"War stars",attackWins:"Attack wins",defenseWins:"Defense wins",builderHall:"Builder Hall",clan:"Clan",heroes:"HEROES",troops:"TROOPS",spells:"SPELLS",equipment:"EQUIPMENT",members:"MEMBERS",clanLevel:"Clan level",clanPoints:"Clan points",capitalPoints:"Capital points",warWins:"Wins",warTies:"Ties",warLosses:"Losses",warStreak:"Win streak",location:"Location",warFrequency:"War frequency",currentWar:"CURRENT WAR",warLog:"RECENT WAR LOG",raid:"CLAN CAPITAL RAID",noWar:"The clan has no public War or the API returned no active War.",noData:"No data available.",rank:"Rank",name:"Name",type:"Type",status:"Status",date:"Date",previewNotice:"Preview mode",activityReady:"Discord Activity connected",authNeeded:"Activity OAuth2 setup required",browserOnly:"Opened outside Discord. Public lookups still work.",trackingReadOnly:"Your tracked subscriptions",remove:"Unfollow",refresh:"Refresh",playerTracked:"Tracked players",clanTracked:"Tracked clans",emptyTracking:"You have no player or clan subscriptions in this server.",history:"Change history",preferences:"Notification preferences",noHistory:"No change events have been recorded.",savePreferences:"Save preferences",allOn:"Enable all",allOff:"Disable all",notConfigured:"DISCORD_CLIENT_SECRET is missing in Cloudflare. Add this Secret to enable Activity sign-in.",ownerOnly:"COC-LIO APP is under development and currently restricted to the bot owner.",authFailed:"Discord sign-in failed. Check the OAuth2 Redirect URI, URL Mappings and Activities settings in the Developer Portal, then try again.",chooseGuild:"Select a server",languageChanged:"Language changed.",rankPlayers:"Players",rankClans:"Clans",rankBuilderPlayers:"Builder Base players",rankBuilderClans:"Builder Base clans",rankCapitalClans:"Clan Capital",loadingFailed:"Unable to load data.",tryAgain:"Try again"
   }
@@ -24,6 +24,33 @@ function discordProxyPath(path) {
   if (value.startsWith("/.proxy/")) return value;
   return "/.proxy" + (value.startsWith("/") ? value : "/" + value);
 }
+function gameAssetImage(path, alt, cls) {
+  const clean = String(path || "").replace(/^\\/+/, "");
+  if (!/^(buildings\\/home-village\\/town_hall\\/level_(?:[1-9]|1[0-9])\\.webp|troops\\/(?:barbarian|archer|wizard|dragon)\\/icon\\.webp|spells\\/lightning_spell\\.webp)$/.test(clean)) return null;
+  const img = node("img", cls || "game-art");
+  img.src = discordProxyPath("/activity/assets/game/" + clean);
+  img.alt = alt || "";
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
+  img.addEventListener("error", () => img.remove(), {once:true});
+  return img;
+}
+function clanBadgeImage(value, alt, cls) {
+  try {
+    const url = new URL(String(value || ""));
+    const match = url.hostname === "api-assets.clashofclans.com" && url.pathname.match(/^\\/badges\\/(70|200)\\/([A-Za-z0-9_-]+\\.png)$/);
+    if (url.protocol !== "https:" || !match) return null;
+    const img = node("img", cls || "game-art clan-badge-art");
+    img.src = discordProxyPath("/activity/assets/clan-badge/" + match[1] + "/" + match[2]);
+    img.alt = alt || "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.remove(), {once:true});
+    return img;
+  } catch { return null; }
+}
 async function api(path, options={}) {
   const headers = new Headers(options.headers || {});
   if(state.accessToken) headers.set("Authorization","Bearer "+state.accessToken);
@@ -36,22 +63,40 @@ async function api(path, options={}) {
 function setBusy(button,busy,label) { if(!button)return; button.disabled=busy; if(busy){button.dataset.previous=button.textContent;button.textContent=label||t("loading")}else if(button.dataset.previous){button.textContent=button.dataset.previous;delete button.dataset.previous;} }
 function showLoading(target) { target.replaceChildren(node("div","loading",t("loading"))); const spinner=node("span","spinner"); target.firstChild.prepend(spinner); }
 function showError(target,error) { const wrap=node("div","empty-state"); wrap.append(node("div","empty-emblem","!"),node("strong","",t("loadingFailed")),node("p","",String(error?.message||t("requestFailed")))); target.replaceChildren(wrap); }
-function setPage(page) {
-  if(!$("#page-"+page))return;
+function setPage(page, options = {}) {
+  if(!$("#page-"+page) || page===state.page)return;
+  const previousPage=state.page;
+  if(options.push!==false){
+    let current=window.history.state;
+    if(!current || current.cocLio!==true){
+      current={cocLio:true,page:previousPage,index:0};
+      window.history.replaceState(current,"",window.location.pathname+window.location.search);
+    }
+    window.history.pushState({cocLio:true,page,index:(Number(current.index)||0)+1},"","#"+page);
+  }
   state.page=page;
-  $$(".page").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
-  $$(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
+  $(".page").forEach(el=>el.classList.toggle("active",el.id==="page-"+page));
+  $(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.page===page));
   const active=$('.nav-item[data-page="'+page+'"] span:nth-child(2)');
   $("#breadcrumb-title").textContent=active?.textContent || page;
-  $("#sidebar").classList.remove("open");
+  const route=window.history.state;
+  const back=$("#back-button");
+  if(back)back.hidden=!(route?.cocLio && (Number(route.index)>0 || page!=="overview"));
   window.scrollTo({top:0,behavior:"smooth"});
+}
+function goBack() {
+  const route=window.history.state;
+  if(route?.cocLio && Number(route.index)>0){window.history.back();return;}
+  if(state.page!=="overview"){
+    window.history.replaceState({cocLio:true,page:"overview",index:0},"",window.location.pathname+window.location.search);
+    setPage("overview",{push:false});
+  }
 }
 function setLanguage(lang) {
   state.lang=lang==="en"?"en":"vi";
   document.documentElement.lang=state.lang;
   $$("[data-i18n]").forEach(el=>{const key=el.dataset.i18n;if(t(key)!==key)el.textContent=t(key)});
   $("#language-toggle").replaceChildren(document.createTextNode(state.lang.toUpperCase()+" "),node("span","", "⌄"));
-  $("#settings-language").value=state.lang;
   localStorage.setItem("coc-lio-language",state.lang);
   if(state.user) updateUserCard();
 }
@@ -64,7 +109,10 @@ function subsection(title,items) {
 }
 function renderPlayer(p) {
   const target=$("#player-result");const card=node("article","result-card");
-  const head=node("div","result-head");head.append(node("div","result-emblem","TH"+safe(p.townHallLevel,"?")));
+  const head=node("div","result-head");
+  const townHall=Number(p.townHallLevel)||1;
+  const townHallImage=gameAssetImage("buildings/home-village/town_hall/level_"+Math.min(19,Math.max(1,townHall))+".webp","Town Hall "+townHall,"profile-game-art");
+  head.append(townHallImage || node("div","result-emblem","TH"+safe(p.townHallLevel,"?")));
   const title=node("div","result-title");title.append(node("h2","",safe(p.name)),node("p","",safe(p.tag)+(p.clan?.name?" • "+p.clan.name:"")));head.append(title,node("span","result-badge","PLAYER PROFILE"));card.append(head);
   const stats=node("div","stat-grid");stats.append(stat(t("trophies"),p.trophies),stat(t("bestTrophies"),p.bestTrophies),stat("XP",p.expLevel),stat(t("warStars"),p.warStars));card.append(stats);
   const details=node("div","stat-grid");details.append(stat(t("attackWins"),p.attackWins),stat(t("defenseWins"),p.defenseWins),stat(t("builderHall"),p.builderHallLevel),stat("BB "+t("trophies"),p.builderBaseTrophies));card.append(details);
@@ -103,7 +151,8 @@ async function loadPlayerExtra(kind,tag) {
 }
 function renderClan(c) {
   const target=$("#clan-result");const card=node("article","result-card");
-  const head=node("div","result-head");head.append(node("div","result-emblem","♜"));
+  const head=node("div","result-head");
+  head.append(clanBadgeImage(c.badgeUrls?.large||c.badgeUrls?.medium||c.badgeUrls?.small,"Huy hiệu bang hội","profile-game-art clan-badge-art") || gameAssetImage("troops/wizard/icon.webp","Bang hội","profile-game-art"));
   const title=node("div","result-title");title.append(node("h2","",safe(c.name)),node("p","",safe(c.tag)+" • "+safe(c.type)));head.append(title,node("span","result-badge","CLAN PROFILE"));card.append(head);
   const stats=node("div","stat-grid");stats.append(stat(t("clanLevel"),c.clanLevel),stat(t("members"),c.members),stat(t("clanPoints"),c.clanPoints),stat(t("capitalPoints"),c.capitalPoints));card.append(stats);
   const warStats=node("div","stat-grid");warStats.append(stat(t("warWins"),c.warWins),stat(t("warTies"),c.warTies),stat(t("warLosses"),c.warLosses),stat(t("warStreak"),c.warWinStreak));card.append(warStats);
@@ -112,7 +161,7 @@ function renderClan(c) {
 }
 function renderWar(data,tag) {
   const target=$("#war-result");target.replaceChildren();
-  const card=node("article","result-card");const head=node("div","result-head");head.append(node("div","result-emblem","⚔"));const title=node("div","result-title");title.append(node("h2","",t("currentWar")),node("p","",safe(data.war?.state,data.war?.reason||t("noWar"))));head.append(title,node("span","result-badge",data.war?.state==="inWar"?"LIVE WAR":"WAR STATUS"));card.append(head);
+  const card=node("article","result-card");const head=node("div","result-head");head.append(gameAssetImage("spells/lightning_spell.webp","Lightning Spell","profile-game-art") || node("div","result-emblem","⚔"));const title=node("div","result-title");title.append(node("h2","",t("currentWar")),node("p","",safe(data.war?.state,data.war?.reason||t("noWar"))));head.append(title,node("span","result-badge",data.war?.state==="inWar"?"LIVE WAR":"WAR STATUS"));card.append(head);
   if(data.war){const stats=node("div","stat-grid");stats.append(stat("TEAM STARS",data.war.clan?.stars),stat("OPPONENT STARS",data.war.opponent?.stars),stat("TEAM DESTRUCTION",data.war.clan?.destructionPercentage),stat("OPPONENT DESTRUCTION",data.war.opponent?.destructionPercentage));card.append(stats);}
   const log=node("div","subsection");log.append(node("h3","",t("warLog")));const table=node("div","table-wrap"),tbl=node("table","data-table"),body=node("tbody");for(const item of data.warlog||[]){const tr=node("tr");for(const v of [item.opponent?.name,item.result,item.teamSize,item.endTime])tr.append(node("td","",safe(v)));body.append(tr);}tbl.append(body);table.append(tbl);log.append(table);card.append(log);
   const raid=node("div","subsection");raid.append(node("h3","",t("raid")));for(const item of (data.raids||[]).slice(0,3)){const pill=node("div","item-pill");pill.append(node("span","",safe(item.state||item.startTime)),node("b","",safe(item.totalLoot)));raid.append(pill);}card.append(raid);const cwlButton=node("button","ghost-button",t("cwl"));cwlButton.addEventListener("click",()=>loadCwl(tag));card.append(cwlButton);const cwlTarget=node("div","detail-output");cwlTarget.id="war-cwl-result";card.append(cwlTarget);target.append(card);
@@ -205,7 +254,7 @@ function renderClanSearchResults(items) {
   if(!items.length){target.append(node("div","empty-state",t("noSearchResults")));return;}
   for(const clan of items){
     const card=node("article","result-card");
-    const head=node("div","result-head");head.append(node("div","result-emblem","♜"));
+    const head=node("div","result-head");head.append(clanBadgeImage(clan.badgeUrls?.large||clan.badgeUrls?.medium||clan.badgeUrls?.small,"Huy hiệu bang hội","profile-game-art clan-badge-art") || gameAssetImage("troops/wizard/icon.webp","Bang hội","profile-game-art"));
     const title=node("div","result-title");title.append(node("h2","",safe(clan.name)),node("p","",safe(clan.tag)+" • "+safe(clan.type)));
     head.append(title,node("span","result-badge","Lv "+safe(clan.clanLevel)));card.append(head);
     const stats=node("div","stat-grid");stats.append(stat(t("members"),clan.members),stat(t("clanPoints"),clan.clanPoints),stat(t("capitalPoints"),clan.clanCapitalPoints),stat(t("warWins"),clan.warWins));card.append(stats);
@@ -354,16 +403,25 @@ function wireEvents() {
   $("#tracking-guild").addEventListener("change",async()=>{await loadChannels();await loadTracking();});
   $("#tracking-add-player").addEventListener("click",()=>addTracked("player"));
   $("#tracking-add-clan").addEventListener("click",()=>addTracked("clan"));
-  $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $("#refresh-button").addEventListener("click",()=>{if(state.page==="tracking")loadTracking();else if(state.page==="players"&&$("#player-tag").value)searchPlayer($("#player-tag").value);else if(state.page==="clans"&&$("#clan-tag").value)searchClan($("#clan-tag").value);else if(state.page==="war"&&$("#war-tag").value)searchWar($("#war-tag").value);else if(state.page==="rankings")loadRankings();else toast(t("refresh"));});
+  $("#back-button").addEventListener("click",goBack);
   $("#language-toggle").addEventListener("click",()=>setLanguage(state.lang==="vi"?"en":"vi"));
-  $("#settings-language").addEventListener("change",e=>setLanguage(e.target.value));
-  $("#user-info").addEventListener("click",()=>toast(state.user?state.user.username||"Discord user":t("browserOnly")));
 }
 function start() {
   const stored=localStorage.getItem("coc-lio-language");
   setLanguage(stored || ((navigator.language||"vi").toLowerCase().startsWith("vi") ? "vi" : "en"));
+  const requested=String(window.location.hash||"").replace(/^#/, "");
+  const initialPage=$("#page-"+requested) ? requested : "overview";
+  window.history.replaceState({cocLio:true,page:initialPage,index:0},"",window.location.pathname+window.location.search+(initialPage!=="overview"?"#"+initialPage:""));
   wireEvents();
+  window.addEventListener("popstate",event=>{
+    const page=event.state?.cocLio && $("#page-"+event.state.page) ? event.state.page : "overview";
+    setPage(page,{push:false});
+    const back=$("#back-button");
+    if(back)back.hidden=!(event.state?.cocLio && (Number(event.state.index)>0 || page!=="overview"));
+  });
+  if(initialPage!=="overview")setPage(initialPage,{push:false});
   initializeDiscord();
 }
 start();
+
