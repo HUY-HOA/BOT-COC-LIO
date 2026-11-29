@@ -148,6 +148,13 @@
             <div class="field wide"><label for="tracking-guild" data-i18n="serverLabel">MÁY CHỦ DISCORD</label><select id="tracking-guild"></select></div>
             <button class="primary-button" id="tracking-load"><span data-i18n="loadTracking">Tải danh sách</span><b>↗</b></button>
           </div>
+          <div class="filter-panel hidden" id="tracking-channels-panel">
+            <div class="field wide"><label for="tracking-channel" data-i18n="channelLabel">KÊNH NHẬN THÔNG BÁO</label><select id="tracking-channel"></select></div>
+            <div class="field"><label for="tracking-player-tag">PLAYER TAG</label><input id="tracking-player-tag" placeholder="#2PP" maxlength="20"></div>
+            <button class="ghost-button" id="tracking-add-player" data-i18n="addPlayer">+ Theo dõi làng</button>
+            <div class="field"><label for="tracking-clan-tag">CLAN TAG</label><input id="tracking-clan-tag" placeholder="#2PP" maxlength="20"></div>
+            <button class="ghost-button" id="tracking-add-clan" data-i18n="addClan">+ Theo dõi hội</button>
+          </div>
           <div class="result-area" id="tracking-result"><div class="empty-state"><div class="empty-emblem">◎</div><strong data-i18n="trackingEmptyTitle">Chưa tải dữ liệu theo dõi</strong><p data-i18n="trackingEmptyText">Chọn máy chủ để xem người chơi và bang hội bạn đang theo dõi.</p></div></div>
         </section>
 
