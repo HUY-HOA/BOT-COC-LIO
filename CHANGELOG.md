@@ -36,3 +36,11 @@
 - Added a direct `Open COC-LIO App` button to the Components V2 `/coc` dashboard. It is shown only after the Activity OAuth Secret is configured and uses Discord's `LAUNCH_ACTIVITY` interaction callback.
 - Added Activity tracking history and per-category notification preferences using existing Durable Object methods.
 - Added Discord proxy-compatible SDK URL mapping and root Activity route.
+
+
+## 2026-11-30 — Extended CoC Activity views
+
+- Added on-demand Player Battle Log and League History panels using the existing report normalizers.
+- Added clan lookup by name alongside Clan Tag lookup.
+- Added a Clan War League view for the latest round and available war details.
+- Added responsive styling for profile detail panels and search-result cards.
