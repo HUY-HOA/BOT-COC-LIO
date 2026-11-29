@@ -12268,16 +12268,33 @@ async function isBotOwner(interaction, env) {
   const now = Date.now();
   if (BOT_OWNER_IDS_CACHE.expiresAt > now) return BOT_OWNER_IDS_CACHE.ids.includes(userId);
   try {
-    const application = await discord(env, "/applications/@me");
-    const ids = [application?.owner?.id, application?.team?.owner_user_id].filter(Boolean).map(String).filter((id) => /^[0-9]{16,22}$/.test(id));
+    let application = null;
+    let lastError = null;
+    // Discord documents both the OAuth2 bot-application route and the current-application route.
+    // Try the OAuth2 route first, then fall back to the canonical Application Resource route.
+    for (const endpoint of ["/oauth2/applications/@me", "/applications/@me"]) {
+      try {
+        application = await discord(env, endpoint);
+        if (application?.owner?.id || application?.team?.owner_user_id) break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    const ids = [application?.owner?.id, application?.team?.owner_user_id]
+      .filter(Boolean)
+      .map(String)
+      .filter((id) => /^[0-9]{16,22}$/.test(id));
     BOT_OWNER_IDS_CACHE = {
       ids: [...new Set(ids)],
-      expiresAt: now + (ids.length ? 10 * 60 * 1e3 : 60 * 1e3)
+      expiresAt: now + (ids.length ? 10 * 60 * 1e3 : 30 * 1e3)
     };
+    if (!ids.length && lastError) {
+      console.error("BOT-COC-LIO owner verification could not read application owner:", String(lastError?.message || lastError).slice(0, 160));
+    }
     return BOT_OWNER_IDS_CACHE.ids.includes(userId);
   } catch (error) {
-    BOT_OWNER_IDS_CACHE = { ids: [], expiresAt: now + 60 * 1e3 };
-    console.error("BOT-COC-LIO owner verification failed:", String(error?.message || error).slice(0, 120));
+    BOT_OWNER_IDS_CACHE = { ids: [], expiresAt: now + 30 * 1e3 };
+    console.error("BOT-COC-LIO owner verification failed:", String(error?.message || error).slice(0, 160));
     return false;
   }
 }

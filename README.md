@@ -87,3 +87,8 @@ During development, COC-LIO Activity is restricted to the Discord application ow
 - Existing `DiscordGateway` SQLite namespace is unchanged: `0dfe7b03a3824d6eb0bcee830927b57d`.
 - All 16 Worker bindings were verified after deployment.
 - The Activity is temporarily restricted to the Discord application owner/team owner until release approval.
+
+
+## Owner verification
+
+The Activity remains owner-only during development. The Worker resolves the Discord application owner from the bot application resource using Discord's documented application endpoints, checking `owner.id` and `team.owner_user_id`. Non-owners remain blocked at launch, OAuth token exchange and API access.

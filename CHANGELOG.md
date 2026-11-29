@@ -93,3 +93,11 @@
 - Direct browser visits show an access restriction message.
 - Verified all 16 Worker bindings after deployment; `BOT_GATEWAY` still points to the existing SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
 - No Durable Object namespace migration, data reset, Billing or payment-setting changes.
+
+
+## 2026-11-30 — Owner verification fallback fix
+
+- Updated owner lookup to try Discord's `/oauth2/applications/@me` route first, then `/applications/@me`.
+- Accepts either `application.owner.id` or `application.team.owner_user_id`.
+- Shortens negative cache to 30 seconds so a temporary Discord API issue does not lock out the actual owner for long.
+- Keeps the Activity owner-only restriction in place; no non-owner bypass is added.

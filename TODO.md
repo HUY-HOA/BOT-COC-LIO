@@ -38,3 +38,6 @@
 - [x] Verify all 16 bindings and existing BOT_GATEWAY SQLite namespace after deployment.
 - [ ] Test Activity access with owner and non-owner Discord accounts.
 - [ ] Remove owner-only gate only after owner explicitly requests general access.
+
+- [x] Fix owner lookup to try both documented Discord application-information endpoints.
+- [ ] Verify owner login succeeds and non-owner access remains denied.
