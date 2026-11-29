@@ -66,4 +66,8 @@
 - [x] Synchronize embedded Activity HTML/CSS/JS in Worker bundle.
 - [ ] Test in Discord Android and desktop in both system themes.
 - [ ] Verify contrast, forms, tables and responsive layout on all pages.
-- [ ] Upload a staged Worker version after review; keep production on v262 until test passes.
+- [x] Upload candidate Cloudflare Worker v270 (version ID `9ce81f62-5c29-4087-a092-c804a0c5bf5f`), compile success in 16 ms; not deployed.
+- [x] Verify all 16 bindings and existing `BOT_GATEWAY` namespace are retained.
+- [x] Verify production remains on v262 at 100% traffic.
+- [ ] Test the candidate in Discord Android and desktop in both system themes; no preview URL is currently available.
+- [ ] Promote v270 only after end-to-end Activity testing.

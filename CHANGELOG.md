@@ -159,3 +159,12 @@
 - Updated browser theme-color metadata, Settings description and `SYSTEM / AUTO` badge.
 - Bumped Activity CSS and JS cache keys to v270; synchronized embedded Worker HTML/CSS/JS.
 - Production is unchanged; Cloudflare v262 remains active until preview testing passes.
+
+
+## 2026-11-30 — Cloudflare candidate v270
+
+- Uploaded Worker version **270**: `9ce81f62-5c29-4087-a092-c804a0c5bf5f`.
+- Cloudflare compile succeeded in **16 ms**.
+- All **16 bindings** were retained, including the same `BOT_GATEWAY` SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d` and the existing Secret bindings.
+- Version metadata reports `has_preview: false`; no preview URL is available yet.
+- Production remains on Worker version **262 at 100% traffic**. Version 270 is not deployed.

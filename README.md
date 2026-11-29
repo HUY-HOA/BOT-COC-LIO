@@ -45,7 +45,7 @@ Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger đư�
 
 ## System theme
 
-Activity tự động theo giao diện hệ điều hành/trình duyệt: chế độ tối dùng nền đen thuần `#000000`; chế độ sáng chuyển sang bảng màu sáng. Cài đặt hiển thị `SYSTEM / AUTO`.
+Activity tự động theo giao diện hệ điều hành/trình duyệt: chế độ tối dùng nền đen thuần `#000000`; chế độ sáng chuyển sang bảng màu sáng. Cài đặt hiển thị `SYSTEM / AUTO`. Bản Worker v270 đã biên dịch thành công và đang chờ kiểm thử; production vẫn chạy v262.
 
 ## Discord Activity
 
