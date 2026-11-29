@@ -29,3 +29,10 @@
 - Preserved the Discord Activity type-4 entry-point command during global command synchronization.
 - Added URL Mapping and OAuth configuration checklist. Activity sign-in still requires the owner to set `DISCORD_CLIENT_SECRET` in Cloudflare and configure URL Mappings in Discord Developer Portal.
 - Uploaded Cloudflare version 258 for compile validation only; it is not deployed. Production remains v256 at 100%.
+
+
+## 2026-11-30 — Activity launch and tracking completion
+
+- Added a direct `Open COC-LIO App` button to the Components V2 `/coc` dashboard. It is shown only after the Activity OAuth Secret is configured and uses Discord's `LAUNCH_ACTIVITY` interaction callback.
+- Added Activity tracking history and per-category notification preferences using existing Durable Object methods.
+- Added Discord proxy-compatible SDK URL mapping and root Activity route.
