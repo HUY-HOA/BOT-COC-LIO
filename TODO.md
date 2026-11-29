@@ -11,3 +11,14 @@
 - GitHub chỉ là bản sao lưu/tài liệu; không bật tự động deploy từ repo này.
 - Không commit Secret values, bot token, API token, private key hoặc file cấu hình chứa bí mật.
 - Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi không có yêu cầu rõ ràng.
+
+
+## UI redesign — pending validation
+
+- [ ] Add `DISCORD_CLIENT_SECRET` to Cloudflare Worker Secrets (owner action; do not commit it).
+- [ ] Configure Discord Activities URL mappings: `/sdk` → `esm.sh`, then `/` → `bot-coc-lio.coc-lio-bot.workers.dev`.
+- [ ] Enable Activities and intended supported platforms in Discord Developer Portal.
+- [ ] Test Activity launch inside Discord, including OAuth, guild/channel access and tracking.
+- [ ] Validate Components V2 dashboard and group menus in Discord without sending test messages to a public server.
+- [ ] Verify player, clan, War, Raid, rankings, tracking history and notification preferences on desktop/mobile.
+- [ ] Only deploy to production after end-to-end checks; keep LIO immutable.
