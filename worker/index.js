@@ -9729,7 +9729,7 @@ function dashboardEmbeds(interaction) {
   });
 }
 __name(dashboardEmbeds, "dashboardEmbeds");
-function dashboardV2Components(interaction, includeOwnerControls = false) {
+function dashboardV2Components(interaction, includeOwnerControls = false, activityEnabled = false) {
   const vi = isVietnamese4(interaction);
   const language = vi ? "vi" : "en";
   const groups = cocMenuGroups(interaction, false);
@@ -9744,12 +9744,14 @@ function dashboardV2Components(interaction, includeOwnerControls = false) {
     return buildCocContainer([section, buildCocTextDisplay("**" + (group.buttonLabel || group.label) + "**")], { accentColor: 0x00FF00 });
   }).filter(Boolean);
   const footer = buildCocContainer([buildCocTextDisplay(vi ? "**LIO UI • Lime Edition** — Chọn một khu vực để tiếp tục." : "**LIO UI • Lime Edition** — Choose a workspace to continue.")], { accentColor: 0x00FF00 });
-  return [header, ...cards, footer, ...dashboardComponents(interaction, includeOwnerControls)].filter(Boolean);
+  const controls = dashboardComponents(interaction, includeOwnerControls);
+  if (activityEnabled) controls.push({ type: 1, components: [{ type: 2, style: 1, custom_id: "coc_launch_activity", label: vi ? "MỞ COC-LIO APP" : "OPEN COC-LIO APP", emoji: { name: "🚀" } }] });
+  return [header, ...cards, footer, ...controls].filter(Boolean);
 }
 __name(dashboardV2Components, "dashboardV2Components");
 async function dashboardMessage(interaction, env, update = false) {
   const ownerAccess = await isBotOwner(interaction, env);
-  const payload = buildCocV2MessagePayload(dashboardV2Components(interaction, ownerAccess), { ephemeral: true, allowedMentions: { parse: [] } });
+  const payload = buildCocV2MessagePayload(dashboardV2Components(interaction, ownerAccess, Boolean(env.DISCORD_CLIENT_SECRET)), { ephemeral: true, allowedMentions: { parse: [] } });
   return json({ type: update ? 7 : 4, data: payload });
 }
 __name(dashboardMessage, "dashboardMessage");
@@ -10686,7 +10688,7 @@ __name(renderSystemDiagnostics, "renderSystemDiagnostics");
 
 async function handleComponentInteraction(interaction, env, ctx) {
   const customId = String(interaction.data?.custom_id || "");
-  const allowedComponent = customId === "coc_help" || customId === "coc_home" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  const allowedComponent = customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
     return responseMessage(tr(
       interaction,
@@ -10735,6 +10737,7 @@ async function handleComponentInteraction(interaction, env, ctx) {
     if (direct[action]) return handleCommand({ ...interaction, data: { name: direct[action], options: [] } }, env, ctx);
     return modalForAction(action, interaction);
   }
+  if (customId === "coc_launch_activity") return env.DISCORD_CLIENT_SECRET ? json({ type: 12 }) : responseMessage(tr(interaction, "Activity chưa được cấu hình OAuth. Chủ bot cần thêm DISCORD_CLIENT_SECRET trên Cloudflare và bật Activities trong Discord Developer Portal.", "Activity OAuth is not configured yet. The owner must add DISCORD_CLIENT_SECRET in Cloudflare and enable Activities in the Discord Developer Portal."), void 0, interaction);
   if (customId === "coc_help") return renderCocHelp(interaction);
   if (customId === "coc_home") return dashboardMessage(interaction, env, true);
   if (customId === "coc_system_check") return renderSystemDiagnostics(interaction, env);
