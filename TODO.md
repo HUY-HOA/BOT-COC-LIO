@@ -21,7 +21,7 @@
 - [ ] Test Activity launch inside Discord, including OAuth, guild/channel access and tracking.
 - [ ] Validate Components V2 dashboard and group menus in Discord without sending test messages to a public server.
 - [ ] Verify player, clan, War, Raid, rankings, tracking history and notification preferences on desktop/mobile.
-- [ ] Only deploy to production after end-to-end checks; keep LIO immutable.
+- [ ] Complete end-to-end checks and decide whether to increase canary from 1% to 100%; keep LIO immutable.
 
 - [ ] After `DISCORD_CLIENT_SECRET` is set, verify the new `/coc` Activity launch button and Discord `LAUNCH_ACTIVITY` callback.
 
