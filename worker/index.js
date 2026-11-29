@@ -16714,6 +16714,64 @@ async function handleCocLioActivityRequest(req, env, u) {
       return json({ clan: activityClanDto(data) });
     } catch (error) { return json({ error: "CLAN_LOOKUP_FAILED", message: translateApiError(error) }, 404); }
   }
+  if (req.method === "GET" && path === "player/battlelog") {
+    try {
+      const tag = tagPath(String(u.searchParams.get("tag") || ""));
+      const result = await cocApi(env, "/players/" + tag + "/battlelog", { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 });
+      const report = buildPlayerBattleLogReport(result);
+      return json({ summary: report.summary, items: report.items.slice(0, 25) });
+    } catch (error) {
+      return json({ error: "PLAYER_BATTLELOG_FAILED", message: translateApiError(error) }, 404);
+    }
+  }
+  if (req.method === "GET" && path === "player/leaguehistory") {
+    try {
+      const tag = tagPath(String(u.searchParams.get("tag") || ""));
+      const [result, tiers] = await Promise.all([
+        cocApi(env, "/players/" + tag + "/leaguehistory", { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 }),
+        cocApi(env, "/leaguetiers?limit=50", { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 }).catch(() => null)
+      ]);
+      const report = buildPlayerLeagueHistoryReport(result, tiers);
+      return json({ summary: report.summary, items: report.items.slice(0, 25) });
+    } catch (error) {
+      return json({ error: "PLAYER_LEAGUE_HISTORY_FAILED", message: translateApiError(error) }, 404);
+    }
+  }
+  if (req.method === "GET" && path === "clan-search") {
+    const query = activitySafeText(u.searchParams.get("q"), 50);
+    if (query.length < 3) return json({ error: "CLAN_QUERY_TOO_SHORT", message: "Nhập ít nhất 3 ký tự để tìm bang hội." }, 400);
+    try {
+      const result = await cocApi(env, "/clans?name=" + encodeURIComponent(query) + "&limit=10", { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 });
+      const items = (Array.isArray(result?.items) ? result.items : []).slice(0,10).map(item => activityClanDto(item));
+      return json({ items });
+    } catch (error) {
+      return json({ error: "CLAN_SEARCH_FAILED", message: translateApiError(error) }, 404);
+    }
+  }
+  if (req.method === "GET" && path === "clan/cwl") {
+    try {
+      const tag = tagPath(String(u.searchParams.get("tag") || ""));
+      const result = await cocApi(env, "/clans/" + tag + "/currentwar/leaguegroup", { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 });
+      const rounds = Array.isArray(result?.rounds) ? result.rounds : [];
+      const latest = [...rounds].reverse().find(round => Array.isArray(round?.warTags) && round.warTags.some(warTag => /^#[0289PYLQGRJCUV]{3,15}$/.test(String(warTag || "")))) || null;
+      const warTags = [...new Set((latest?.warTags || []).filter(warTag => /^#[0289PYLQGRJCUV]{3,15}$/.test(String(warTag || ""))))].slice(0,8);
+      const wars = await Promise.allSettled(warTags.map(warTag => cocApi(env, "/clanwarleagues/wars/" + tagPath(warTag), { timeoutMs: COC_LOOKUP_TIMEOUT_MS, maxAttempts: 1 })));
+      const warItems = wars.filter(item => item.status === "fulfilled").map(item => item.value).map(war => ({
+        state: activitySafeText(war.state,24), teamSize: activityNumber(war.teamSize),
+        startTime: activitySafeText(war.startTime,40), endTime: activitySafeText(war.endTime,40),
+        clan: war.clan ? { name: activitySafeText(war.clan.name,80), tag: activitySafeText(war.clan.tag,20), stars: activityNumber(war.clan.stars), destructionPercentage: activityNumber(war.clan.destructionPercentage) } : null,
+        opponent: war.opponent ? { name: activitySafeText(war.opponent.name,80), tag: activitySafeText(war.opponent.tag,20), stars: activityNumber(war.opponent.stars), destructionPercentage: activityNumber(war.opponent.destructionPercentage) } : null
+      }));
+      return json({
+        season: activitySafeText(result?.season,40),
+        clans: (Array.isArray(result?.clans) ? result.clans : []).slice(0,8).map(item => ({ name: activitySafeText(item.name,80), tag: activitySafeText(item.tag,20), badgeUrl: activitySafeText(item.badgeUrls?.small || item.badgeUrls?.medium,500) })),
+        rounds: rounds.map((round,index)=>({ round:index+1, warTags:(Array.isArray(round?.warTags)?round.warTags:[]).slice(0,8).map(tag=>activitySafeText(tag,20)) })),
+        latestWars: warItems
+      });
+    } catch (error) {
+      return json({ error: "CLAN_CWL_FAILED", message: translateApiError(error) }, 404);
+    }
+  }
   if (req.method === "GET" && path === "war") {
     try {
       const tag = tagPath(String(u.searchParams.get("tag") || ""));
