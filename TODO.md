@@ -14,6 +14,7 @@
 - [ ] Thêm danh sách bộ đếm nâng cấp nhiều mục: tên công trình, cấp hiện tại/cấp mục tiêu nếu JSON hỗ trợ, thời điểm dự kiến hoàn thành, thời gian còn lại; hỗ trợ xem, tạm dừng, tiếp tục và xóa.
 - [ ] Lưu timer bền vững để không mất khi tải lại trang hoặc Worker khởi động lại. Khi timer đến hạn, gửi thông báo Discord tới máy chủ/kênh mà người dùng đã chọn và có quyền sử dụng.
 - [ ] Cho phép nhập lại JSON để đồng bộ timer khi người chơi dùng tăng tốc hoặc thay đổi tiến trình. Thông báo phải ghi rõ đây là thời điểm dự kiến từ JSON, không phải xác nhận trực tiếp trạng thái trong game.
+- [ ] Hình ảnh/artwork Clash of Clans dùng trong giao diện phải lấy trực tiếp từ website hoặc kênh tài nguyên chính thức của Clash of Clans/Supercell; không tự thay bằng ảnh từ kho ảnh, CDN hoặc nguồn tổng hợp bên thứ ba. Ghi lại URL nguồn chính thức của từng nhóm tài nguyên và kiểm tra quyền sử dụng theo Fan Content Policy trước khi phát hành.
 - [ ] Bảo toàn slash command duy nhất `/coc`, các luồng tra cứu/người chơi/bang hội/chiến tranh/theo dõi hiện tại, namespace và dữ liệu Durable Object đang dùng, bindings, secrets và Cron Trigger.
 
 ## Ghi chú triển khai
