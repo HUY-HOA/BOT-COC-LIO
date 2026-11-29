@@ -54,3 +54,7 @@
 - [x] Fix Activity SDK import to use Discord's `/.proxy/sdk` URL Mapping path.
 - [x] Route all Activity backend API calls through `/.proxy/activity/api`.
 - [ ] Re-test SDK loading, Discord authorize, OAuth exchange and owner-only access in Discord Android.
+
+- [x] Deploy v269 with correct Discord `/.proxy/` routing for the SDK and Worker API.
+- [ ] Reopen Activity in Discord Android and confirm SDK loads from the `/sdk → esm.sh` mapping.
+- [ ] Confirm API calls reach the Worker's root mapping, then complete OAuth owner login test.

@@ -131,3 +131,16 @@ The Activity frontend accesses mapped services using Discord's proxy path:
 - Worker API: `/.proxy/activity/api/...` → root `/` mapping → `bot-coc-lio.coc-lio-bot.workers.dev`.
 
 Do not call these mapped destinations without the `/.proxy/` prefix from inside the Activity iframe.
+
+## Discord Activity proxy routing fix — v269
+
+- Cloudflare Worker **v269** deployed at 100% traffic.
+- Version ID: `dc10f40c-601b-4b59-847f-13358cda531f`.
+- Deployment ID: `8779192f-81c8-4a6f-9d57-b6960f7ccb0b`.
+- GitHub code commit: `503927b503ec9500ce2157450ed4c5dcce58b176`.
+- SDK import now uses `/.proxy/sdk/@discord/embedded-app-sdk@2.5.0?bundle` so Discord's `/sdk → esm.sh` mapping is used.
+- All Activity API requests now use `/.proxy/activity/api/...` so Discord's root `/ → Worker` mapping is used.
+- Activity JS reference is bumped to `v269`; `app.js` remains `Cache-Control: no-store`.
+- Temporary owner-only gate remains active at UI, launch callback, OAuth exchange and API layers.
+- Verified all 16 Worker bindings and the original `BOT_GATEWAY` SQLite namespace remain unchanged.
+- End-to-end SDK loading and OAuth still require a real Discord client test; external verification from the connector runtime is blocked by its network restrictions.
