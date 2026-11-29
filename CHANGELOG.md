@@ -62,3 +62,11 @@
 - Reduced Activity authorization scopes to `identify` and `guilds`, matching the Activity's current account and server-list features.
 - Added an explicit OAuth readiness check and differentiated OAuth failure UI from ordinary browser preview.
 - These changes are staged on `ui-redesign`; production remains on v262 until Discord client testing passes.
+
+
+## 2026-11-30 — Cloudflare Worker v263 staged
+
+- Cloudflare accepted Worker version **263**: `b422e82d-42a6-4294-8704-38eb343e1cbb`.
+- Compile completed successfully; startup time reported 19 ms.
+- Preserved all **16 existing bindings**, including `DISCORD_CLIENT_SECRET`, the other Secret bindings and the original `BOT_GATEWAY` Durable Object namespace.
+- Version 263 is uploaded but **not deployed**. Version 262 remains at 100% traffic until Discord end-to-end testing is completed.

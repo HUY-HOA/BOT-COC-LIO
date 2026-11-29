@@ -13,10 +13,12 @@ Kho lưu trữ **Private** quản lý mã nguồn, tài liệu và lịch sử p
 - Worker: `bot-coc-lio`
 - Version đang nhận 100% traffic: **v262**
 - Version ID: `482b06b7-d989-462a-823a-2a107a0471a9`
+- Candidate v263 (compile thành công, chưa deploy): `b422e82d-42a6-4294-8704-38eb343e1cbb`
 - Deployment ID: `f791f84c-6dfb-4695-80c6-4890b0dfa382`
 - Nhánh phát triển: `ui-redesign`
 - Bundle `worker/index.js` khớp byte-for-byte với module tải từ Cloudflare.
 - `activity/index.html`, `activity/app.css`, `activity/app.js` khớp chính xác các tài nguyên nhúng trong Worker.
+- Candidate v263 đã upload, kế thừa 16 bindings hiện hữu và chưa thay đổi traffic.
 - Nhánh `LIO` là snapshot riêng, không chỉnh sửa.
 
 ## Kiến trúc
