@@ -33,3 +33,8 @@
 - [x] Implement temporary owner-only access gate for the Activity launch button, OAuth and all Activity APIs.
 - [ ] Test that non-owner accounts are blocked at the button, OAuth exchange and API layers.
 - [ ] Remove the temporary gate only after explicit owner approval to open the app to everyone.
+
+- [x] Deploy Cloudflare Worker v265 with temporary owner-only Activity access gate (100% traffic).
+- [x] Verify all 16 bindings and existing BOT_GATEWAY SQLite namespace after deployment.
+- [ ] Test Activity access with owner and non-owner Discord accounts.
+- [ ] Remove owner-only gate only after owner explicitly requests general access.

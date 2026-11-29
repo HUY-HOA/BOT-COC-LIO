@@ -51,3 +51,13 @@ Không có lỗi OAuth/API nghiêm trọng; các thao tác tracking đúng phạ
 - [ ] Direct browser access shows a restricted-access page.
 - [ ] Owner can still use all current Activity features.
 - [ ] Existing bot commands, notifications, tracking and Durable Object data remain unchanged.
+
+
+## Owner-only deployment status
+
+- [x] Owner-only gate deployed in Cloudflare Worker v265.
+- [x] All 16 existing bindings preserved.
+- [x] Existing DiscordGateway SQLite namespace preserved.
+- [ ] Confirm owner can launch Activity on supported Discord clients.
+- [ ] Confirm non-owner is blocked at launch, OAuth exchange and API endpoints.
+- [ ] Keep gate active until owner approves opening to all users.

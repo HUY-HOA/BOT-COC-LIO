@@ -76,3 +76,14 @@ During development, COC-LIO Activity is restricted to the Discord application ow
 - All Activity API endpoints require the authenticated application owner.
 - Direct browser visits show an access-restricted page.
 - Remove this temporary gate only after the owner approves general release and desktop/mobile testing is complete.
+
+
+## Owner-only deployment — 2026-11-30
+
+- Cloudflare Worker **v265** is deployed at **100% traffic**.
+- Version ID: `2c8814a1-539c-474b-8011-d60a2795641a`.
+- Deployment ID: `9b5cb49f-d1ae-495f-a2c1-d9308c1d6bec`.
+- GitHub commit: `ae05ce747cbf99c2354b4cc9bf01550167f1a8e3`.
+- Existing `DiscordGateway` SQLite namespace is unchanged: `0dfe7b03a3824d6eb0bcee830927b57d`.
+- All 16 Worker bindings were verified after deployment.
+- The Activity is temporarily restricted to the Discord application owner/team owner until release approval.

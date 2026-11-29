@@ -80,3 +80,16 @@
 - Require the authenticated owner for every Activity API endpoint, including public CoC lookups and tracking routes.
 - Display a restricted-access page to non-owners and direct browser visitors.
 - Keep this gate active while the Activity is under development; do not remove it until the owner explicitly approves public access.
+
+
+## 2026-11-30 — Cloudflare Worker v265 owner-only deployment
+
+- Deployed version **265** to **100% traffic**.
+- Version ID: `2c8814a1-539c-474b-8011-d60a2795641a`; deployment ID: `9b5cb49f-d1ae-495f-a2c1-d9308c1d6bec`.
+- Activity launch button is only rendered to the application owner/team owner in `/coc`.
+- Launch callback independently checks owner identity.
+- OAuth token exchange does not return an access token to non-owners.
+- All Activity API endpoints require an authenticated owner identity.
+- Direct browser visits show an access restriction message.
+- Verified all 16 Worker bindings after deployment; `BOT_GATEWAY` still points to the existing SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- No Durable Object namespace migration, data reset, Billing or payment-setting changes.
