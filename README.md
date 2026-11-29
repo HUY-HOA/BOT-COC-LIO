@@ -11,15 +11,14 @@ Kho lưu trữ **Private** quản lý mã nguồn, tài liệu và lịch sử p
 ## Trạng thái đã xác minh — 2026-11-30
 
 - Worker: `bot-coc-lio`
-- Version đang nhận 100% traffic: **v262**
-- Version ID: `482b06b7-d989-462a-823a-2a107a0471a9`
-- Candidate v263 (compile thành công, chưa deploy): `b422e82d-42a6-4294-8704-38eb343e1cbb`
-- Deployment ID: `f791f84c-6dfb-4695-80c6-4890b0dfa382`
-- Nhánh phát triển: `ui-redesign`
-- Bundle `worker/index.js` khớp byte-for-byte với module tải từ Cloudflare.
-- `activity/index.html`, `activity/app.css`, `activity/app.js` khớp chính xác các tài nguyên nhúng trong Worker.
-- Candidate v263 đã upload, kế thừa 16 bindings hiện hữu và chưa thay đổi traffic.
-- Nhánh `LIO` là snapshot riêng, không chỉnh sửa.
+- Version đang nhận 100% traffic: **v275**
+- Version ID: `7f507feb-b0ad-44dc-94d1-f82d20d02b5e`
+- Deployment ID: `7519f072-c48a-4100-b9bf-ef17b909cbe2`
+- Nhánh phát triển: `lio-system-theme`
+- Activity đã được tinh gọn, dùng artwork Clash of Clans theo từng mục và hỗ trợ nút Back / lịch sử tab.
+- `worker/index.js` đã đồng bộ với `activity/index.html`, `activity/app.css` và `activity/app.js`.
+- Giữ đủ 16 bindings và Durable Object `BOT_GATEWAY` / SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57`.
+- Nhánh `LIO` là snapshot riêng, không chỉnh sửa; v262 vẫn được giữ trong lịch sử Cloudflare để rollback.
 
 ## Kiến trúc
 
