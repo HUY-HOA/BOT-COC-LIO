@@ -197,3 +197,12 @@
 - Retained all **16 bindings**, including the existing OAuth Secret and the same `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
 - The previous 404 SDK requests in telemetry belong to v271 and occurred before this deployment. A fresh Activity launch is still needed to verify the Worker-side SDK proxy returns HTTP 200.
 - Previous production v262 and v271 remain in version history for rollback.
+
+
+## 2026-11-30 — Standalone browser preview
+
+- Changed top-level `/activity` access from an owner-only block to a read-only browser preview.
+- Browser preview now calls the Worker's same-origin public API paths directly; Discord iframe continues to use the Discord proxy paths.
+- OAuth, server/channel discovery and tracking management remain restricted to an authenticated Discord Activity session.
+- Bumped Activity app JavaScript cache key to v273.
+- Prepared Cloudflare Worker v273 for deployment; v272 remains active pending upload checks.

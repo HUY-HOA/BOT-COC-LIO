@@ -20,6 +20,7 @@ function node(tag, cls, text) { const e=document.createElement(tag); if(cls)e.cl
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3200); }
 function discordProxyPath(path) {
   const value=String(path || "/");
+  if (window.parent === window) return value;
   if (value.startsWith("/.proxy/")) return value;
   return "/.proxy" + (value.startsWith("/") ? value : "/" + value);
 }
@@ -258,7 +259,15 @@ function renderAccessGate(message) {
 }
 async function initializeDiscord() {
   let authStage = "khởi tạo Activity";
-  if(window.parent===window){renderAccessGate(t("ownerOnly"));return;}
+  if(window.parent===window){
+    $("#connection-label").textContent=t("previewMode");
+    $("#connection-detail").textContent=t("browserOnly");
+    $("#mode-chip").textContent="BROWSER PREVIEW";
+    $("#auth-badge").textContent="PREVIEW";
+    $("#user-name").textContent="LIO Guest";
+    $("#user-subtitle").textContent="Read-only preview";
+    return;
+  }
   try {
     authStage = "đọc cấu hình OAuth";
     const config=await api("/activity/api/config");

@@ -85,3 +85,12 @@
 - [x] Verify all 16 bindings and the original `BOT_GATEWAY` SQLite namespace remain intact.
 - [ ] Verify the next Discord Android launch requests the SDK path successfully (HTTP 200).
 - [ ] Confirm Discord SDK ready/authenticate complete and Activity pages load.
+
+
+## Standalone browser preview
+
+- [x] Allow top-level browser access to the read-only Activity UI.
+- [x] Use direct same-origin Worker API paths outside Discord; keep Discord proxy paths inside the Activity iframe.
+- [x] Keep OAuth, guild/channel discovery and tracking access gated to authenticated Discord Activity.
+- [ ] Verify public player/clan/war lookups from a normal mobile browser.
+- [ ] Verify tracking remains unavailable outside Discord and works after Discord OAuth inside Activity.

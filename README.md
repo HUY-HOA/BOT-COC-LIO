@@ -43,6 +43,10 @@ Không lưu giá trị Secret, token hoặc API key trong GitHub. Worker Cloudfl
 
 Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger được giữ trên Cloudflare. Không reset hoặc đổi namespace Durable Object khi cập nhật giao diện.
 
+## Browser preview and Discord Activity
+
+The standalone `/activity` page supports read-only browser preview: public player/clan/war lookups use the direct same-origin Worker API. Discord-only features (OAuth, guild/channel access and tracking management) remain available only inside the Discord Activity iframe. The frontend adds `/.proxy` only when running inside Discord.
+
 ## Discord SDK delivery fix
 
 The fix is deployed in Cloudflare Worker v272 (100% traffic) under deployment `008ecbde-ebed-4658-9158-fb1fe8cfcb08`. The new version retains all 16 bindings and the original `BOT_GATEWAY` SQLite namespace. End-to-end verification still requires a fresh launch from Discord.
