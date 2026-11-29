@@ -161,3 +161,12 @@
 - Temporary owner-only gate remains active at UI, launch callback, OAuth exchange and API layers.
 - Verified all 16 Worker bindings and the original `BOT_GATEWAY` SQLite namespace remain unchanged.
 - End-to-end SDK loading and OAuth still require a real Discord client test; external verification from the connector runtime is blocked by its network restrictions.
+
+
+## 2026-11-30 — Production restored to screenshot baseline
+
+- Restored `bot-coc-lio` to Cloudflare Worker version **262** (version ID `482b06b7-d989-462a-823a-2a107a0471a9`).
+- New deployment `f725bf54-6bf4-4e08-a90b-26e701291209` routes **100% traffic** to v262.
+- Verified that v262 retains all 16 bindings, including the existing Secret bindings and the same `BOT_GATEWAY` SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- No Worker code was rewritten, no Durable Object data was reset, and no billing/payment configuration was changed.
+- Newer versions (v263–v269) remain in version history for later review; they are not receiving production traffic.

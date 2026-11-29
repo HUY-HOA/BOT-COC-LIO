@@ -7,6 +7,7 @@
 - [x] Đồng bộ nguồn Activity vào bundle Worker trên nhánh `ui-redesign`.
 - [x] Thu gọn OAuth scopes về `identify` và `guilds`.
 - [x] Upload Worker version 263, compile thành công; chưa chuyển traffic.
+- [x] Khôi phục production về bản giao diện trong ảnh: Cloudflare v262, 100% traffic (2026-11-30).
 - [ ] Kiểm tra Redirect URI `https://127.0.0.1` trong OAuth2 → Redirects.
 - [ ] Bật **Activities → Settings → Enable Activities** và Supported Platforms.
 - [ ] Mở Activity bên trong Discord, xác nhận authorize và tên/avatar tài khoản.

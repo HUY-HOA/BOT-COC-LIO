@@ -11,7 +11,7 @@ Kho lưu trữ **Private** quản lý mã nguồn, tài liệu và lịch sử p
 ## Trạng thái đã xác minh — 2026-11-30
 
 - Worker: `bot-coc-lio`
-- Version đang nhận 100% traffic: **v262**
+- Version đang nhận 100% traffic: **v262** (đã khôi phục ngày 2026-11-30)
 - Version ID: `482b06b7-d989-462a-823a-2a107a0471a9`
 - Candidate v263 (compile thành công, chưa deploy): `b422e82d-42a6-4294-8704-38eb343e1cbb`
 - Deployment ID: `f791f84c-6dfb-4695-80c6-4890b0dfa382`

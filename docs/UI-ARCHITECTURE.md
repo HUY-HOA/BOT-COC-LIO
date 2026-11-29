@@ -1,43 +1,35 @@
 # COC-LIO UI Architecture
 
-## Mục tiêu
+## Goal
 
-Xây dựng giao diện điều khiển Clash of Clans gần với ứng dụng thực thụ bên trong Discord, nhưng giữ nguyên lệnh `/coc`, backend bot và dữ liệu hiện có.
+Build a native-feeling Clash of Clans control center inside Discord while preserving the existing `/coc` interaction entry point and all existing Worker/Durable Object behavior.
 
-## Các lớp giao diện
+## Delivery layers
 
-1. **Discord Components V2:** dashboard `/coc`, menu nhóm, tra cứu gọn và thông báo.
-2. **Discord Activity:** ứng dụng nhiều trang responsive, phục vụ tại `/` và `/activity` trên Worker.
-3. **Backend dùng chung:** tái sử dụng `cocApi()`, `DiscordGateway` và các phương thức tracking/history.
+1. **Discord message UI:** Components V2 for the `/coc` landing page, grouped menus, concise lookups and notifications.
+2. **Discord Activity:** responsive web application hosted under `/activity` on the existing Worker origin. This is the app-like interface for multi-page profiles, rankings, War, and tracking.
+3. **Existing bot backend:** reuse `cocApi()`, `DiscordGateway` and its tracking/history methods. Do not create parallel tracking storage.
 
-## Những phần đã có trong nhánh ui-redesign
+## Implemented in this branch
 
-- [x] Activity VI/EN, responsive trên màn hình hẹp.
-- [x] Hồ sơ người chơi và bang hội.
-- [x] Tìm bang hội theo tên hoặc Clan Tag.
-- [x] Battle Log và League History.
-- [x] Current War, War Log, CWL và Capital Raid.
-- [x] Bảng xếp hạng người chơi, clan, Builder Base và Clan Capital.
-- [x] Danh sách guild/kênh Discord cho phần theo dõi.
-- [x] Thêm/xóa người chơi và bang hội theo dõi.
-- [x] Lịch sử sự kiện theo dõi và cài đặt thông báo theo danh mục.
-- [x] Components V2 dashboard và nút mở Activity.
-- [x] OAuth authorization-code exchange server-side; Client Secret chỉ nằm trên Cloudflare.
-- [x] Scopes thu gọn về `identify` và `guilds`.
-- [ ] Kiểm thử OAuth/Activity end-to-end trong Discord desktop và mobile.
+- [x] Standalone Activity web UI with responsive layout, VI/EN strings, player/clan lookup, War/War Log/Raid, rankings and tracking view shell.
+- [x] Backend API contract for public Clash of Clans lookups.
+- [x] Discord OAuth authorization-code flow contract; the Worker requires a new Cloudflare Secret binding named `DISCORD_CLIENT_SECRET` before embedded sign-in can complete.
+- [x] Tracking endpoints are designed to scope reads/removals to the authenticated Discord user and a guild membership check.
+- [x] Components V2 dashboard and group navigation.
+- [ ] Enable Activities and configure URL Mapping in Discord Developer Portal.
+- [ ] Add `DISCORD_CLIENT_SECRET` to Cloudflare Worker Secrets.
+- [ ] End-to-end validation inside Discord desktop and mobile clients.
+- [ ] Complete tracking add/preferences controls in Activity UI after Activity auth is enabled.
 
-## Quyền riêng tư
+## Privacy and data rules
 
-- Dữ liệu hồ sơ CoC lấy từ API công khai.
-- Activity xin `identify` và `guilds` để nhận diện người dùng và liệt kê server họ tham gia.
-- OAuth Client Secret chỉ được dùng server-side trong Worker.
-- Access token nằm trong bộ nhớ của Activity và được gửi qua Authorization header; không lưu token trong Durable Object.
-- API tracking xác minh Discord bearer token và membership guild trước khi đọc/sửa dữ liệu.
-- Các thao tác theo dõi được giới hạn theo Discord user ID.
+- Player and clan profile data is public Clash of Clans API data.
+- Activity authentication uses `identify` and `guilds` scopes only.
+- The OAuth access token is passed from browser to Worker for each private tracking request. The Worker does not store it in Durable Object storage.
+- Tracking reads and untracks are scoped to the authenticated Discord user.
+- Secrets, bot tokens and the CoC API key never enter browser assets or GitHub.
 
-## Trạng thái và rollback
+## Rollback
 
-- Version Cloudflare 262 đang nhận 100% traffic theo xác minh gần nhất.
-- `ui-redesign` là nhánh phát triển.
-- `LIO` là snapshot quay lui bất biến.
-- Rollback code không tự phục hồi dữ liệu Durable Object; không đổi namespace trong quá trình rollback.
+The `LIO` branch is the immutable rollback source snapshot. Do not modify it. This branch is developed independently and is only promoted after validation.
