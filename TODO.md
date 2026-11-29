@@ -48,3 +48,5 @@
 
 - [x] Deploy Worker v267 with exact OAuth-stage diagnostics and safe Discord error details.
 - [ ] Retry Activity login as owner and record the displayed stage/error to isolate the remaining OAuth configuration issue.
+
+- [x] Deploy v268 with Activity JavaScript no-store cache policy.

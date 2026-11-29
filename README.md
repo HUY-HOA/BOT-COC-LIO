@@ -114,3 +114,12 @@ The Activity remains owner-only during development. The Worker resolves the Disc
 - Activity login now identifies the exact failed stage and displays a sanitized error message.
 - OAuth token endpoint now returns Discord's safe `error_description` when provided.
 - Owner-only gate remains active. All 16 bindings and the existing `BOT_GATEWAY` SQLite namespace remain unchanged.
+
+## Activity auth debug cache update — v268
+
+- Cloudflare Worker **v268** deployed at 100% traffic.
+- Version ID: `66169367-0e11-4bd5-9161-931022a05ec9`.
+- Deployment ID: `7d634f0d-6cc3-4e68-a34c-26c061556e68`.
+- GitHub commit: `8900c9cecbd318e67f140d5999258afdfb8c1748`.
+- Set `/activity/app.js` to `Cache-Control: no-store` so the next Activity launch loads the diagnostic code immediately.
+- Kept the owner-only restriction and all existing bindings; the existing `BOT_GATEWAY` namespace remains unchanged.
