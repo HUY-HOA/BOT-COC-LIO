@@ -104,3 +104,13 @@ The Activity remains owner-only during development. The Worker resolves the Disc
 - Activity remains owner-only. Non-owner launch, OAuth and API denial remain active.
 - Verified the existing Durable Object namespace and all 16 bindings remained attached after deployment.
 - Owner login still requires an end-to-end test in Discord; code deployment alone does not prove the Discord identity returned by the API matches the account currently signing in.
+
+## Activity OAuth diagnostic deployment — v267
+
+- Worker version **267** deployed at **100% traffic**.
+- Version ID: `88d1bf3f-1968-4d3e-b64b-232fef4eeaf3`.
+- Deployment ID: `8e737f56-499b-4370-a558-745c6bfc3037`.
+- GitHub commit: `5b48b88a2b3485da5bdea62f9ccdf64caaa231ed`.
+- Activity login now identifies the exact failed stage and displays a sanitized error message.
+- OAuth token endpoint now returns Discord's safe `error_description` when provided.
+- Owner-only gate remains active. All 16 bindings and the existing `BOT_GATEWAY` SQLite namespace remain unchanged.

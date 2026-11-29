@@ -45,3 +45,6 @@
 - [x] Deploy owner-check fallback fix as Cloudflare Worker v266 (100% traffic).
 
 - [ ] Use the new Activity auth-stage diagnostic to identify the exact OAuth failure on Android.
+
+- [x] Deploy Worker v267 with exact OAuth-stage diagnostics and safe Discord error details.
+- [ ] Retry Activity login as owner and record the displayed stage/error to isolate the remaining OAuth configuration issue.

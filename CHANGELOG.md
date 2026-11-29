@@ -120,3 +120,13 @@
 - The Activity login screen now reports the stage that failed (SDK import, Discord client handshake, authorize, code exchange or authenticate).
 - The Worker now returns Discord's OAuth error description (when present) without exposing secrets or authorization codes.
 - No change to owner-only access rules.
+
+## Activity OAuth diagnostic deployment — v267
+
+- Worker version **267** deployed at **100% traffic**.
+- Version ID: `88d1bf3f-1968-4d3e-b64b-232fef4eeaf3`.
+- Deployment ID: `8e737f56-499b-4370-a558-745c6bfc3037`.
+- GitHub commit: `5b48b88a2b3485da5bdea62f9ccdf64caaa231ed`.
+- Activity login now identifies the exact failed stage and displays a sanitized error message.
+- OAuth token endpoint now returns Discord's safe `error_description` when provided.
+- Owner-only gate remains active. All 16 bindings and the existing `BOT_GATEWAY` SQLite namespace remain unchanged.
