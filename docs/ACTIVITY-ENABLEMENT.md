@@ -1,19 +1,37 @@
 # Activity enablement checklist
 
-The Worker code serves the preview UI at `/activity`. To open it as an embedded Discord Activity:
+Worker source and web UI are prepared in the GitHub `ui-redesign` branch. The current production deployment remains unchanged until the owner completes Discord configuration and we finish a Discord-side test.
 
-1. Open the Discord Developer Portal and select the same application used by BOT-COC-LIO.
-2. Open **Activities** and set a URL Mapping for the Worker origin/path:
-   - Worker origin: `https://bot-coc-lio.coc-lio-bot.workers.dev`
-   - Activity path: `/activity`
-   - Map the root path `/` to the Worker Activity path according to the Portal mapping form.
-3. Enable Activities for the application.
-4. In Cloudflare Worker Secrets, add `DISCORD_CLIENT_SECRET` using the application's OAuth2 Client Secret. Never put this value in GitHub or send it in chat.
-5. Keep the existing six Secret bindings, Durable Object binding `BOT_GATEWAY`, compatibility date, and Cron Trigger unchanged.
-6. Use the Activity's Launch entry point in Discord. Do not replace the existing `/coc` command.
+## Discord Developer Portal
 
-The Activity uses the Discord Embedded App SDK authorization-code flow. It requests only `identify`, `guilds`, and `applications.commands` scopes. The Worker exchanges the returned authorization code for an access token using the new Cloudflare Secret binding.
+Select the same Discord application used by BOT-COC-LIO.
 
-## Preview without Activity
+1. Open **Activities → URL Mappings**.
+2. Add these mappings in this order (the longer prefix must be above the root prefix):
+   - Prefix: `/sdk` — Target: `esm.sh`
+   - Prefix: `/` — Target: `bot-coc-lio.coc-lio-bot.workers.dev`
+3. Open **Activities** and enable Activities for the application.
+4. Ensure the intended platform(s) are enabled under Supported Platforms.
+5. Keep the existing `/coc` command; the Worker registration code preserves Discord's type-4 Activity entry-point command when it synchronizes global commands.
 
-Open `https://bot-coc-lio.coc-lio-bot.workers.dev/activity` in a regular browser. Public player/clan/War/ranking lookups work without Discord sign-in. Tracking requires an authenticated Activity session.
+Discord's documentation says mapping targets omit the protocol, target values should point to a directory rather than a file, and more-specific prefixes must appear before shorter prefixes. See [Discord URL Mapping documentation](https://discord.com/developers/docs/activities/development-guides/local-development#url-mapping).
+
+## Cloudflare Worker Secret
+
+Add a new Worker Secret binding named `DISCORD_CLIENT_SECRET` with the OAuth2 Client Secret of the same Discord application. Enter the value directly in Cloudflare Dashboard; do not put it in GitHub or send it in chat.
+
+The existing six secrets, `BOT_GATEWAY` namespace, Cron Trigger and compatibility settings should remain unchanged.
+
+## Test and release
+
+1. Open the Activity shelf in Discord and launch the COC-LIO Activity as the application owner or an app tester.
+2. Test the public player/clan/War/ranking lookups.
+3. Test Discord sign-in, guild/channel selection and user-scoped tracking.
+4. Verify on desktop and mobile.
+5. Only promote to 100% traffic after these tests pass.
+
+Unverified Activities have limited visibility: only the app owner/developer team/app testers can launch them, and they are limited to servers with fewer than 25 members. See [Discord's Activity verification guide](https://support-dev.discord.com/hc/en-us/articles/26576097154199-What-are-Verified-and-Unverified-Activities).
+
+## Browser preview
+
+Open `https://bot-coc-lio.coc-lio-bot.workers.dev/activity` for public lookup UI preview. Tracking requires authentication inside Discord Activity.
