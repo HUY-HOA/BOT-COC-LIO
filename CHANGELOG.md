@@ -187,3 +187,13 @@
 - Added a strict Worker-side proxy for only package path `@discord/embedded-app-sdk@2.5.0`, fetching from `https://esm.sh` and serving the result from the Worker origin.
 - This is not an open proxy: all other package paths are rejected by the existing route handler.
 - Candidate version is staged for production rollout after compile and binding checks.
+
+
+## 2026-11-30 — Cloudflare v272 published
+
+- Uploaded and deployed Worker version **272**: `1f6c5233-28c4-4f20-8d20-99b76708f9a8`.
+- Deployment ID: `008ecbde-ebed-4658-9158-fb1fe8cfcb08`, **100% traffic**.
+- Compile succeeded; startup time **41 ms**.
+- Retained all **16 bindings**, including the existing OAuth Secret and the same `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- The previous 404 SDK requests in telemetry belong to v271 and occurred before this deployment. A fresh Activity launch is still needed to verify the Worker-side SDK proxy returns HTTP 200.
+- Previous production v262 and v271 remain in version history for rollback.

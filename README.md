@@ -45,6 +45,8 @@ Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger đư�
 
 ## Discord SDK delivery fix
 
+The fix is deployed in Cloudflare Worker v272 (100% traffic) under deployment `008ecbde-ebed-4658-9158-fb1fe8cfcb08`. The new version retains all 16 bindings and the original `BOT_GATEWAY` SQLite namespace. End-to-end verification still requires a fresh launch from Discord.
+
 Worker routes the allowlisted Discord Embedded App SDK package `@discord/embedded-app-sdk@2.5.0` through `esm.sh` server-side when Discord URL Mapping forwards the package request to the Worker. This avoids the `/@discord/...` 404 seen in Activity logs. Only this exact package/version prefix is proxied; it is not an open proxy.
 
 ## System theme
