@@ -105,4 +105,6 @@
 - [x] Apply theme before stylesheet loads to avoid white flash.
 - [x] Re-scope the existing dark palette rules to `html[data-coc-theme="dark"]` so light media rules cannot override Discord mode.
 - [x] Bump CSS cache key to v274 and sync bundled Worker resources.
-- [ ] Verify visually in Discord Android while Discord is in Dark mode.
+- [x] Deploy Worker v274 (version `eee1ccc0-0cc1-46ff-9972-ec8c718f6801`) at 100% traffic (deployment `203dc76c-7570-41d4-ad78-023055755379`).
+- [x] Verify all 16 bindings and original `BOT_GATEWAY` SQLite namespace retained.
+- [ ] Verify visually in Discord Android while Discord is in Dark mode and confirm text/card contrast.

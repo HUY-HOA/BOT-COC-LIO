@@ -227,3 +227,14 @@
 - Standalone browser preview continues to follow system `prefers-color-scheme` and live changes.
 - Dark CSS rules are explicitly scoped to the dark data attribute so light media rules cannot override them.
 - CSS cache key is bumped to v274; Worker embedded HTML/CSS synchronized.
+
+
+## 2026-11-30 — Cloudflare v274 published
+
+- Published Worker **v274**: `eee1ccc0-0cc1-46ff-9972-ec8c718f6801`.
+- Deployment `203dc76c-7570-41d4-ad78-023055755379` routes **100% traffic** to v274.
+- Compile succeeded; startup time **18 ms**.
+- Preserved all **16 bindings**, all 7 Secret bindings and the same `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Discord Activity now forces pure-black dark mode before CSS loads; light media rules only apply when the page bootstrap labels standalone preview as light.
+- Standalone browser preview continues to follow OS `prefers-color-scheme`.
+- Visual confirmation from user's Discord Android client is still pending.

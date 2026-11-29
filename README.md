@@ -57,6 +57,8 @@ Worker routes the allowlisted Discord Embedded App SDK package `@discord/embedde
 
 ## Theme behavior
 
+Cloudflare Worker v274 is deployed at 100% traffic (deployment `203dc76c-7570-41d4-ad78-023055755379`). In Discord Activity, startup sets the app theme to pure black before loading CSS. The standalone browser preview remains OS-aware.
+
 Inside Discord Activity, the app forces the pure-black dark palette so a light-reported mobile webview cannot turn the app white. The standalone `/activity` browser preview follows `prefers-color-scheme` and updates when the device theme changes. The public Embedded App SDK reference does not document a current-theme value/event, so the Activity does not claim to read Discord's private theme setting.
 
 ## System theme
