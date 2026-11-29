@@ -16706,7 +16706,7 @@ async function handleCocLioActivityRequest(req, env, u) {
     return new Response(req.method === "HEAD" ? null : COC_LIO_ACTIVITY_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
   const sdkProxyPath = u.pathname.startsWith("/sdk/") ? u.pathname.slice(4) : u.pathname;
-  if ((req.method === "GET" || req.method === "HEAD") && /^\\/@discord\\/embedded-app-sdk@2\\.5\\.0(?:\\/|$)/.test(sdkProxyPath)) {
+  if ((req.method === "GET" || req.method === "HEAD") && (sdkProxyPath === "/@discord/embedded-app-sdk@2.5.0" || sdkProxyPath.startsWith("/@discord/embedded-app-sdk@2.5.0/"))) {
     const upstreamUrl = new URL("https://esm.sh" + sdkProxyPath + u.search);
     try {
       const upstream = await fetch(upstreamUrl.toString(), { headers: { "accept": req.headers.get("accept") || "application/javascript, */*" } });
