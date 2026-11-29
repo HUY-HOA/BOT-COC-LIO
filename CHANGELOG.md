@@ -17,3 +17,15 @@
 ## Ghi chú
 
 - Đây là lịch sử các thay đổi đã được xác nhận trong phiên làm việc; không suy diễn rằng các trạng thái Discord hoặc thao tác dọn dữ liệu đã được xác minh độc lập nếu chưa có kết quả kiểm tra riêng.
+
+
+## 2026-11-30 — UI redesign development branch
+
+- Created isolated `ui-redesign` branch from immutable `LIO`.
+- Added responsive dark/Lime COC-LIO Activity interface with Vietnamese/English navigation.
+- Added Worker Activity endpoints for player, clan, War/War Log/Raid and rankings lookups.
+- Added Discord OAuth2 exchange endpoint and user-scoped tracking list/add/remove/history/preferences endpoints using existing Durable Object methods.
+- Upgraded the `/coc` dashboard and grouped menu responses to Components V2.
+- Preserved the Discord Activity type-4 entry-point command during global command synchronization.
+- Added URL Mapping and OAuth configuration checklist. Activity sign-in still requires the owner to set `DISCORD_CLIENT_SECRET` in Cloudflare and configure URL Mappings in Discord Developer Portal.
+- Uploaded Cloudflare version 258 for compile validation only; it is not deployed. Production remains v256 at 100%.
