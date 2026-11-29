@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Cloudflare Worker v275
+
+- Rút gọn Activity: bỏ sidebar, khối giới thiệu/trang trí và trang cài đặt riêng; chỉ giữ Tổng quan, Người chơi, Bang hội, Chiến tranh, Xếp hạng và Theo dõi.
+- Thêm artwork Clash of Clans cho các tab, trang tổng quan và hồ sơ cần thiết; ảnh được phục vụ qua route Worker giới hạn allowlist.
+- Thêm nút quay lại và đồng bộ với lịch sử trình duyệt `popstate`, để Back trên thiết bị quay về tab trước.
+- Giữ 16 bindings hiện có và Durable Object `BOT_GATEWAY` / SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57`.
+- Version ID: `7f507feb-b0ad-44dc-94d1-f82d20d02b5e`; Deployment ID: `7519f072-c48a-4100-b9bf-ef17b909cbe2` (100% traffic).
+- GitHub branch: `lio-system-theme`; bundle Worker đã đồng bộ.
+
 ## 2026-11-29 — Cloudflare Worker v256
 
 - Sao lưu mã bundle đang chạy trên Cloudflare vào `worker/index.js`.
