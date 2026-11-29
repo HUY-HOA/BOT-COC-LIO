@@ -18,3 +18,8 @@
 .preference-toggle input{accent-color:var(--lime);width:15px;height:15px}
 .preference-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
 @media(max-width:640px){.tracking-action-row{align-items:flex-start;flex-direction:column}.tracking-actions{justify-content:flex-start}.preference-grid{grid-template-columns:1fr}}
+
+.detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+.detail-output{margin-top:12px;min-width:0}
+.detail-output .table-wrap{margin-top:10px}
+.detail-output .stat-grid{margin-top:8px}
