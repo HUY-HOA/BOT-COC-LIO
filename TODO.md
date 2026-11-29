@@ -29,3 +29,7 @@
 - Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi chỉ cập nhật giao diện.
 - Giữ nhánh `LIO` nguyên trạng làm mốc quay lui.
 - Không thay đổi Billing, gói trả phí hoặc phương thức thanh toán.
+
+- [x] Implement temporary owner-only access gate for the Activity launch button, OAuth and all Activity APIs.
+- [ ] Test that non-owner accounts are blocked at the button, OAuth exchange and API layers.
+- [ ] Remove the temporary gate only after explicit owner approval to open the app to everyone.

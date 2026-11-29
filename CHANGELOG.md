@@ -70,3 +70,13 @@
 - Compile completed successfully; startup time reported 19 ms.
 - Preserved all **16 existing bindings**, including `DISCORD_CLIENT_SECRET`, the other Secret bindings and the original `BOT_GATEWAY` Durable Object namespace.
 - Version 263 is uploaded but **not deployed**. Version 262 remains at 100% traffic until Discord end-to-end testing is completed.
+
+
+## 2026-11-30 — Temporary owner-only Activity gate
+
+- Hide the Activity launch button from non-owners in the `/coc` dashboard.
+- Verify ownership again when handling the launch callback, including stale or forged component clicks.
+- Verify Discord identity during OAuth code exchange; only the application owner/team owner receives an access token.
+- Require the authenticated owner for every Activity API endpoint, including public CoC lookups and tracking routes.
+- Display a restricted-access page to non-owners and direct browser visitors.
+- Keep this gate active while the Activity is under development; do not remove it until the owner explicitly approves public access.

@@ -65,3 +65,14 @@ Secret `DISCORD_CLIENT_SECRET` đã tồn tại trên Worker. Chưa xác minh tr
 - Nhánh phát triển: [ui-redesign](https://github.com/HUY-HOA/BOT-COC-LIO/tree/ui-redesign)
 - Mốc quay lui: [LIO](https://github.com/HUY-HOA/BOT-COC-LIO/tree/LIO)
 - Activity test plan: [docs/ACTIVITY-TEST-PLAN.md](docs/ACTIVITY-TEST-PLAN.md)
+
+
+## Temporary Activity access restriction
+
+During development, COC-LIO Activity is restricted to the Discord application owner or team owner:
+- Only the owner sees the Activity launch button in `/coc`.
+- The launch callback independently checks ownership, so stale or forged clicks are rejected.
+- OAuth token exchange verifies the Discord user and will not return an access token to non-owners.
+- All Activity API endpoints require the authenticated application owner.
+- Direct browser visits show an access-restricted page.
+- Remove this temporary gate only after the owner approves general release and desktop/mobile testing is complete.

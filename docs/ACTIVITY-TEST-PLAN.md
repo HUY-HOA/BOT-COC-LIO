@@ -39,3 +39,15 @@ Ngày: 2026-11-30.
 ## Tiêu chí phát hành
 
 Không có lỗi OAuth/API nghiêm trọng; các thao tác tracking đúng phạm vi người dùng/guild; giao diện hoạt động ở desktop và mobile. Nếu test chưa đạt, không tăng traffic; giữ nguyên deployment ổn định và rollback code nếu cần.
+
+
+## Temporary owner-only access tests
+
+- [ ] Owner sees and can launch the Activity from `/coc`.
+- [ ] Non-owner does not see the Activity launch button.
+- [ ] A stale or forged launch interaction from a non-owner is rejected.
+- [ ] OAuth token exchange rejects non-owner identities without returning an access token.
+- [ ] All Activity API routes reject non-owner bearer tokens.
+- [ ] Direct browser access shows a restricted-access page.
+- [ ] Owner can still use all current Activity features.
+- [ ] Existing bot commands, notifications, tracking and Durable Object data remain unchanged.
