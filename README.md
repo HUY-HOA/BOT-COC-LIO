@@ -52,7 +52,7 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 
 ## Redesign development branch
 
-The current interface redesign is developed on the separate `ui-redesign` branch. It includes a responsive Activity web app, Components V2 dashboard, player/clan/War/ranking lookup APIs, and user-scoped tracking controls. The design branch is not promoted to production until the Discord Developer Portal URL mappings and OAuth secret are configured and client testing passes.
+The current interface redesign is developed on the separate `ui-redesign` branch. Cloudflare v261 is currently deployed as a 1% canary; 99% of traffic remains on stable v256. It includes a responsive Activity web app, Components V2 dashboard, player/clan/War/ranking lookup APIs, and user-scoped tracking controls. The design branch is not promoted to production until the Discord Developer Portal URL mappings and OAuth secret are configured and client testing passes.
 
 - Development branch: [ui-redesign](https://github.com/HUY-HOA/BOT-COC-LIO/tree/ui-redesign)
 - Immutable rollback snapshot: [LIO](https://github.com/HUY-HOA/BOT-COC-LIO/tree/LIO)
