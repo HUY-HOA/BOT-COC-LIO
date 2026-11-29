@@ -113,3 +113,10 @@
 - Activity remains owner-only. Non-owner launch, OAuth and API denial remain active.
 - Verified the existing Durable Object namespace and all 16 bindings remained attached after deployment.
 - Owner login still requires an end-to-end test in Discord; code deployment alone does not prove the Discord identity returned by the API matches the account currently signing in.
+
+
+## 2026-11-30 — Activity OAuth diagnostics
+
+- The Activity login screen now reports the stage that failed (SDK import, Discord client handshake, authorize, code exchange or authenticate).
+- The Worker now returns Discord's OAuth error description (when present) without exposing secrets or authorization codes.
+- No change to owner-only access rules.

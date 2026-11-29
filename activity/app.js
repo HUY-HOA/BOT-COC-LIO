@@ -252,25 +252,38 @@ function renderAccessGate(message) {
   card.append(mark,title,text,note);root.append(card);document.body.replaceChildren(root);
 }
 async function initializeDiscord() {
+  let authStage = "khởi tạo Activity";
   if(window.parent===window){renderAccessGate(t("ownerOnly"));return;}
   try {
+    authStage = "đọc cấu hình OAuth";
     const config=await api("/activity/api/config");
     if(!config.clientId){renderAccessGate(t("authNeeded"));return;}
     if(!config.activityOAuthReady){renderAccessGate(t("notConfigured"));return;}
+    authStage = "tải Discord Embedded App SDK";
     const {DiscordSDK}=await import("/sdk/@discord/embedded-app-sdk@2.5.0?bundle");
-    const sdk=new DiscordSDK(config.clientId);state.sdk=sdk;await sdk.ready();
+    const sdk=new DiscordSDK(config.clientId);state.sdk=sdk;
+    authStage = "kết nối với Discord Client";
+    await sdk.ready();
+    authStage = "yêu cầu Discord cấp mã OAuth";
     const {code}=await sdk.commands.authorize({client_id:config.clientId,response_type:"code",state:"",prompt:"none",scope:["identify","guilds"]});
+    authStage = "đổi mã OAuth thành access token";
     const token=await api("/activity/api/token",{method:"POST",body:{code}});
     state.accessToken=token.access_token;
+    authStage = "xác thực tài khoản trong Discord Activity";
     const auth=await sdk.commands.authenticate({access_token:state.accessToken});
+    authStage = "tải dữ liệu tài khoản";
     state.user=auth.user||null;
     $("#mode-chip").textContent="DISCORD ACTIVITY";$("#auth-badge").textContent="CONNECTED";$("#connection-detail").textContent=t("activityReady");$("#connection-label").textContent=t("activityReady");updateUserCard();
     await loadGuilds();
   } catch(error) {
-    const message=String(error?.message||error);
-    if(message.includes("ACTIVITY_OWNER_ONLY")){renderAccessGate(t("ownerOnly"));return;}
+    const raw=String(error?.message||error||"Unknown error").slice(0,260);
+    if(raw.includes("ACTIVITY_OWNER_ONLY")){renderAccessGate(t("ownerOnly"));return;}
+    const safeDetail=raw
+      .replace(/(access_token|refresh_token|client_secret|authorization_code|code)=?[^\\s&]+/gi,"$1=[đã ẩn]")
+      .replace(/Bearer\\s+\\S+/gi,"Bearer [đã ẩn]");
     const outsideDiscord=window.parent===window;
-    renderAccessGate(message.includes("DISCORD_CLIENT_SECRET_REQUIRED")?t("notConfigured"):(outsideDiscord?t("browserOnly"):t("authFailed")));
+    const heading=raw.includes("DISCORD_CLIENT_SECRET_REQUIRED")?t("notConfigured"):(outsideDiscord?t("browserOnly"):t("authFailed"));
+    renderAccessGate(heading+"\\nBước lỗi: "+authStage+"\\nChi tiết: "+safeDetail);
   }
 }
 function updateUserCard() {

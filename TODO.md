@@ -43,3 +43,5 @@
 - [ ] Verify owner login succeeds and non-owner access remains denied.
 
 - [x] Deploy owner-check fallback fix as Cloudflare Worker v266 (100% traffic).
+
+- [ ] Use the new Activity auth-stage diagnostic to identify the exact OAuth failure on Android.
