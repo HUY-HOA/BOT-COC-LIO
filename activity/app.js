@@ -114,11 +114,10 @@ async function initializeDiscord() {
     const config=await api("/activity/api/config");
     if(!config.clientId){$("#connection-detail").textContent=t("authNeeded");return;}
     if(window.parent===window){$("#connection-detail").textContent=t("browserOnly");return;}
-    const {DiscordSDK}=await import("https://esm.sh/@discord/embedded-app-sdk@2.5.0");
+    const {DiscordSDK}=await import("/sdk/@discord/embedded-app-sdk@2.5.0?bundle");
     const sdk=new DiscordSDK(config.clientId);state.sdk=sdk;await sdk.ready();
-    const stateValue=crypto.randomUUID();
-    const {code}=await sdk.commands.authorize({client_id:config.clientId,response_type:"code",state:stateValue,prompt:"none",scope:["identify","guilds","applications.commands"]});
-    const token=await api("/activity/api/token",{method:"POST",body:{code,state:stateValue}});
+    const {code}=await sdk.commands.authorize({client_id:config.clientId,response_type:"code",state:"",prompt:"none",scope:["identify","guilds","applications.commands"]});
+    const token=await api("/activity/api/token",{method:"POST",body:{code}});
     state.accessToken=token.access_token;
     const auth=await sdk.commands.authenticate({access_token:state.accessToken});
     state.user=auth.user||null;
