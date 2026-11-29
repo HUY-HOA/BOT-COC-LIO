@@ -1,29 +1,43 @@
 # TODO — BOT-COC-LIO
 
-## Theo dõi
+## Theo dõi bot Discord hiện tại
 
 - [ ] Kiểm tra trực tiếp danh sách slash command toàn cục của Discord sau lần đồng bộ; xác nhận chỉ còn `/coc`.
-- [ ] Khi có yêu cầu mới, ghi rõ phạm vi, hành vi mong muốn và các chức năng `/coc` phải giữ nguyên trước khi sửa.
-- [ ] Sau mỗi lần triển khai Cloudflare thành công, cập nhật phiên bản, Deployment ID, nội dung thay đổi và kết quả kiểm tra trong `CHANGELOG.md`.
+- [x] Tạo web app riêng để phát triển độc lập; không ghi đè Worker `bot-coc-lio` hoặc Durable Object hiện tại.
+- [ ] Kiểm tra end-to-end các API tra cứu Player/Clan/War/Raid/Ranking từ trình duyệt và đối chiếu mọi lỗi do API upstream trả về.
+- [ ] Kết nối URL web app vào cấu hình Discord Activity/URL Mapping nếu muốn mở giao diện mới ngay trong Activity. Cấu hình này chưa được thay đổi.
+- [ ] Kiểm tra quyền truy cập Guild trong Activity cũ; bản web app mới dùng mã truy cập riêng, chưa xác thực thành viên máy chủ Discord.
 
-## Yêu cầu mới — Web app, JSON và nhắc nâng cấp (2026-11-30)
+## Web app — trạng thái triển khai 2026-11-30
 
-- [ ] Sửa bố cục mobile: phần đầu trang không bị che/cắt, thanh tiêu đề và nút Rời khỏi không chồng lên nội dung; thông báo lỗi không che chân trang.
-- [ ] Rà soát các khu vực chức năng đang thiếu hoặc không mở được; xử lý trạng thái `GUILD_ACCESS_DENIED` theo đúng quyền truy cập và hiển thị lỗi trong khu vực thông báo, không phủ nội dung.
-- [ ] Thêm khu vực nhập JSON trên web app: dán nội dung hoặc tải tệp JSON, xác thực cấu trúc/kích thước, phân tích dữ liệu làng, công trình, cấp độ và các timer nâng cấp; báo lỗi dễ hiểu khi JSON không hợp lệ.
-- [ ] Thêm danh sách bộ đếm nâng cấp nhiều mục: tên công trình, cấp hiện tại/cấp mục tiêu nếu JSON hỗ trợ, thời điểm dự kiến hoàn thành, thời gian còn lại; hỗ trợ xem, tạm dừng, tiếp tục và xóa.
-- [ ] Lưu timer bền vững để không mất khi tải lại trang hoặc Worker khởi động lại. Khi timer đến hạn, gửi thông báo Discord tới máy chủ/kênh mà người dùng đã chọn và có quyền sử dụng.
-- [ ] Cho phép nhập lại JSON để đồng bộ timer khi người chơi dùng tăng tốc hoặc thay đổi tiến trình. Thông báo phải ghi rõ đây là thời điểm dự kiến từ JSON, không phải xác nhận trực tiếp trạng thái trong game.
-- [ ] Hình ảnh/artwork Clash of Clans dùng trong giao diện phải lấy trực tiếp từ website hoặc kênh tài nguyên chính thức của Clash of Clans/Supercell; không tự thay bằng ảnh từ kho ảnh, CDN hoặc nguồn tổng hợp bên thứ ba. Ghi lại URL nguồn chính thức của từng nhóm tài nguyên và kiểm tra quyền sử dụng theo Fan Content Policy trước khi phát hành.
-- [ ] Bảo toàn slash command duy nhất `/coc`, các luồng tra cứu/người chơi/bang hội/chiến tranh/theo dõi hiện tại, namespace và dữ liệu Durable Object đang dùng, bindings, secrets và Cron Trigger.
+- [x] Giao diện responsive cơ bản cho điện thoại/máy tính; thanh điều hướng mobile cuộn ngang, header sticky, vùng nội dung không bị toast cố định che chân trang.
+- [x] Các mục: Tổng quan, Người chơi, Bang hội, War & Raid, Xếp hạng, Theo dõi, JSON & Nâng cấp, Cài đặt.
+- [x] Nhập JSON bằng cách dán hoặc chọn file; giới hạn file 512 KB; xử lý JSON ở trình duyệt, không tải JSON thô lên máy chủ.
+- [x] Đọc timestamp giây/mili-giây, nhóm Home/Builder, trường `data`, `lvl`, `timer`, phân biệt `gear_up`; hiển thị Town Hall/Builder Hall và timer dự kiến.
+- [x] Lưu bộ đếm đã phân tích vào D1 riêng; xem, tạm dừng, tiếp tục và xóa timer.
+- [x] Cron mỗi phút xử lý timer đến hạn; gửi Discord embed qua webhook đã cấu hình.
+- [x] Discord webhook được mã hóa AES-GCM ở Worker, khóa nằm trong Secret binding `ENCRYPTION_KEY`; không commit URL webhook hoặc khóa.
+- [x] Ghi lại hướng dẫn vận hành ở `webapp/README.md`.
+- [ ] Chủ dự án cấu hình Discord webhook ở mục Cài đặt và bấm “Gửi thử”; chưa có webhook đích để kiểm thử đầu-cuối.
+- [ ] Kiểm thử thực tế từ điện thoại/trình duyệt: tải trang, nhập JSON thật, reload, pause/resume và nhận tin nhắn khi timer đến hạn.
+- [ ] Hoàn thiện bảng tên đối tượng theo ID; hiện chỉ có một số ID phổ biến, ID khác hiển thị dạng “Mục dữ liệu [ID]”.
+- [ ] Bổ sung kiểm tra/so sánh nhiều snapshot và hiển thị lịch sử nhập JSON; hiện mới cập nhật bộ đếm từ snapshot vừa nhập.
+- [ ] Rà soát va chạm khi một làng có nhiều đối tượng cùng loại/cùng cấp đang nâng cấp; bảo đảm mỗi timer riêng biệt không bị gộp nhầm.
+- [ ] Thêm phân trang và bộ lọc cho bảng xếp hạng, danh sách thành viên và lịch sử War.
+- [ ] Xử lý đầy đủ quyền truy cập và tích hợp Discord OAuth/session nếu muốn thay mã truy cập cục bộ bằng tài khoản Discord.
+- [ ] Chỉ bổ sung artwork khi có nguồn URL chính thức từ Clash of Clans/Supercell và đã kiểm tra Fan Content Policy; bản hiện tại không nhúng ảnh game bên thứ ba.
 
-## Ghi chú triển khai
+## Kiến trúc và bảo toàn dữ liệu
 
-- Repo `BOT-COC-LIO` hiện lưu bundle Worker đã biên dịch tại `worker/index.js`; chưa có mã nguồn giao diện web riêng trong repo. Cần xác định đúng nguồn frontend/deployment của màn hình Discord Activity trước khi sửa bố cục. Không thay thế Worker đang chạy hoặc tạo namespace Durable Object mới chỉ để xử lý giao diện.
-- Backend hiện chạy trên Cloudflare Worker `bot-coc-lio`; commit GitHub chỉ cập nhật bản sao mã nguồn, không tự triển khai Worker.
+- Worker bot đang chạy: `bot-coc-lio`; repo `worker/index.js` là bundle sao lưu. Worker này không bị thay đổi trong lần phát triển web app.
+- Worker web riêng: `bot-coc-lio-dashboard`; D1 riêng: `bot-coc-lio-dashboard`; Cron: `*/1 * * * *`.
+- Không reset namespace Durable Object `BOT_GATEWAY`, không thay dữ liệu theo dõi hiện tại.
+- GitHub là nơi lưu mã nguồn/tài liệu; commit không tự deploy. Worker web được upload riêng qua Cloudflare API.
+- Web app hiện mở trực tiếp bằng workers.dev URL; chưa liên kết URL Mapping của Discord Activity.
 
-## Nguyên tắc
+## Nguyên tắc bảo mật
 
-- GitHub chỉ là bản sao lưu/tài liệu; không bật tự động deploy từ repo này.
-- Không commit Secret values, bot token, API token, private key hoặc file cấu hình chứa bí mật.
+- Không commit Secret values, bot token, API token, private key, webhook URL hoặc mã truy cập người dùng.
+- Không lưu JSON thô, lịch sử JSON hoặc dữ liệu tài khoản game lên máy chủ.
+- Mỗi thiết bị khởi tạo một mã truy cập ngẫu nhiên 256-bit. Người dùng cần sao lưu mã khi đổi thiết bị; bất kỳ ai có mã đều có thể điều khiển bộ đếm tương ứng.
 - Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi không có yêu cầu rõ ràng.
