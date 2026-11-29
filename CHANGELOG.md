@@ -101,3 +101,15 @@
 - Accepts either `application.owner.id` or `application.team.owner_user_id`.
 - Shortens negative cache to 30 seconds so a temporary Discord API issue does not lock out the actual owner for long.
 - Keeps the Activity owner-only restriction in place; no non-owner bypass is added.
+
+## Owner access fix — Cloudflare Worker v266
+
+- Deployed v266 to 100% traffic on 2026-11-30.
+- Version ID: `b4beda7a-48c0-42d0-8793-d78f48e1b374`.
+- Deployment ID: `43331564-4151-468f-b67f-174b173c18d6`.
+- GitHub commit: `0229d9eb8fda9fe6a4fa2b95453b5c0a849eac1f`.
+- Owner detection now tries `/oauth2/applications/@me` and falls back to `/applications/@me`.
+- The application owner and team owner fields are both considered.
+- Activity remains owner-only. Non-owner launch, OAuth and API denial remain active.
+- Verified the existing Durable Object namespace and all 16 bindings remained attached after deployment.
+- Owner login still requires an end-to-end test in Discord; code deployment alone does not prove the Discord identity returned by the API matches the account currently signing in.

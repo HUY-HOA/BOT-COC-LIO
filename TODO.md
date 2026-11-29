@@ -41,3 +41,5 @@
 
 - [x] Fix owner lookup to try both documented Discord application-information endpoints.
 - [ ] Verify owner login succeeds and non-owner access remains denied.
+
+- [x] Deploy owner-check fallback fix as Cloudflare Worker v266 (100% traffic).
