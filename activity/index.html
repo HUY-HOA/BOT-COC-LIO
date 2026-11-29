@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b120d">
+  <meta name="description" content="COC-LIO — Clash of Clans command center for Discord">
+  <title>COC-LIO Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/activity/app.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><span>CL</span><i></i></div>
+        <div><div class="brand-name">COC-LIO</div><div class="brand-caption">COMMAND CENTER</div></div>
+      </div>
+      <div class="server-pill"><span class="server-dot"></span><span id="server-label">Discord companion</span><span class="chevron">⌄</span></div>
+      <div class="nav-label" data-i18n="workspace">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon">⌂</span><span data-i18n="overview">Tổng quan</span><kbd>01</kbd></button>
+        <button class="nav-item" data-page="players"><span class="nav-icon">♙</span><span data-i18n="players">Người chơi</span><kbd>02</kbd></button>
+        <button class="nav-item" data-page="clans"><span class="nav-icon">♜</span><span data-i18n="clans">Bang hội</span><kbd>03</kbd></button>
+        <button class="nav-item" data-page="war"><span class="nav-icon">⚔</span><span data-i18n="war">Chiến tranh</span><kbd>04</kbd></button>
+        <button class="nav-item" data-page="rankings"><span class="nav-icon">♛</span><span data-i18n="rankings">Xếp hạng</span><kbd>05</kbd></button>
+      </nav>
+      <div class="nav-label nav-label-spaced" data-i18n="management">MANAGEMENT</div>
+      <nav class="nav-list">
+        <button class="nav-item" data-page="tracking"><span class="nav-icon">◎</span><span data-i18n="tracking">Theo dõi</span><kbd>06</kbd></button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span data-i18n="settings">Cài đặt</span><kbd>07</kbd></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-status"><span class="pulse-dot"></span><span id="connection-label" data-i18n="previewMode">Chế độ xem trước</span></div>
+        <div class="user-mini">
+          <div class="avatar" id="user-avatar">L</div>
+          <div class="user-mini-copy"><strong id="user-name">LIO Guest</strong><small id="user-subtitle">Browser preview</small></div>
+          <button class="icon-button tiny" id="user-info" title="Account">⋯</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu icon-button" id="mobile-menu" aria-label="Open menu">☰</button>
+        <div class="breadcrumbs"><span>COC-LIO</span><b>/</b><strong id="breadcrumb-title">Tổng quan</strong></div>
+        <div class="topbar-actions">
+          <div class="connection-chip"><span class="pulse-dot"></span><span id="mode-chip">PREVIEW</span></div>
+          <button class="language-toggle" id="language-toggle" aria-label="Change language">VI <span>⌄</span></button>
+          <button class="icon-button" id="refresh-button" aria-label="Refresh">↻</button>
+        </div>
+      </header>
+
+      <div class="content-wrap">
+        <section class="page active" id="page-overview">
+          <div class="hero-panel">
+            <div class="hero-grid"></div>
+            <div class="hero-content">
+              <div class="eyebrow"><span class="eyebrow-line"></span><span data-i18n="heroEyebrow">CLASH OF CLANS • DISCORD ACTIVITY</span></div>
+              <h1><span data-i18n="heroTitleA">Your village.</span><br><em data-i18n="heroTitleB">Your command.</em></h1>
+              <p data-i18n="heroDescription">Một trung tâm điều khiển thống nhất để tra cứu người chơi, bang hội, chiến tranh và theo dõi thay đổi.</p>
+              <div class="hero-actions">
+                <button class="primary-button" data-go="players"><span>⌕</span><span data-i18n="startLookup">Bắt đầu tra cứu</span><b>↗</b></button>
+                <button class="ghost-button" data-go="tracking"><span>◎</span><span data-i18n="openTracking">Mở theo dõi</span></button>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+              <div class="hero-emblem"><div class="emblem-inner">19</div><span>TH</span></div>
+              <div class="float-card float-card-a"><span class="float-icon">♜</span><div><b>CLAN</b><small>MONITORING</small></div><i></i></div>
+              <div class="float-card float-card-b"><span class="float-icon">♙</span><div><b>PLAYER</b><small>INSIGHTS</small></div><i></i></div>
+            </div>
+            <div class="hero-footer"><span><b>01</b> <span data-i18n="heroFooter">CONTROL • TRACK • ANALYZE</span></span><span class="hero-version">UI PREVIEW / 1.0</span></div>
+          </div>
+
+          <div class="section-heading">
+            <div><div class="eyebrow muted"><span class="eyebrow-line"></span><span data-i18n="quickAccess">QUICK ACCESS</span></div><h2 data-i18n="chooseWorkspace">Chọn khu vực làm việc</h2></div>
+            <span class="section-note" data-i18n="quickAccessNote">Các chức năng tra cứu dùng dữ liệu công khai từ Clash of Clans API.</span>
+          </div>
+
+          <div class="quick-grid">
+            <button class="quick-card player-card" data-go="players">
+              <div class="quick-card-top"><span class="quick-icon">♙</span><span class="card-arrow">↗</span></div>
+              <div class="quick-kicker" data-i18n="playerTools">PLAYER TOOLS</div><h3 data-i18n="playerLookup">Tra cứu người chơi</h3>
+              <p data-i18n="playerCardDescription">Nhà chính, cúp, giải đấu, anh hùng, quân đội và thông tin hồ sơ.</p>
+              <div class="quick-card-bottom"><span data-i18n="openModule">MỞ CHỨC NĂNG</span><b>→</b></div>
+            </button>
+            <button class="quick-card clan-card" data-go="clans">
+              <div class="quick-card-top"><span class="quick-icon">♜</span><span class="card-arrow">↗</span></div>
+              <div class="quick-kicker" data-i18n="clanTools">CLAN TOOLS</div><h3 data-i18n="clanLookup">Tra cứu bang hội</h3>
+              <p data-i18n="clanCardDescription">Cấp hội, thành viên, điểm, vị trí và các chỉ số công khai.</p>
+              <div class="quick-card-bottom"><span data-i18n="openModule">MỞ CHỨC NĂNG</span><b>→</b></div>
+            </button>
+            <button class="quick-card war-card" data-go="war">
+              <div class="quick-card-top"><span class="quick-icon">⚔</span><span class="card-arrow">↗</span></div>
+              <div class="quick-kicker" data-i18n="warTools">WAR INTELLIGENCE</div><h3 data-i18n="warLookup">Chiến tranh & Raid</h3>
+              <p data-i18n="warCardDescription">Trạng thái War, nhật ký chiến tranh và mùa Clan Capital Raid.</p>
+              <div class="quick-card-bottom"><span data-i18n="openModule">MỞ CHỨC NĂNG</span><b>→</b></div>
+            </button>
+            <button class="quick-card rank-card" data-go="rankings">
+              <div class="quick-card-top"><span class="quick-icon">♛</span><span class="card-arrow">↗</span></div>
+              <div class="quick-kicker" data-i18n="rankTools">LEADERBOARDS</div><h3 data-i18n="rankLookup">Bảng xếp hạng</h3>
+              <p data-i18n="rankCardDescription">Xếp hạng người chơi, bang hội, Builder Base và Clan Capital.</p>
+              <div class="quick-card-bottom"><span data-i18n="openModule">MỞ CHỨC NĂNG</span><b>→</b></div>
+            </button>
+          </div>
+
+          <div class="notice-row">
+            <div class="notice-icon">✦</div><div><strong data-i18n="previewNoticeTitle">Bản giao diện đang được phát triển</strong><p data-i18n="previewNoticeText">Giao diện web có thể xem trước ngay. Đăng nhập Discord và các thao tác theo dõi cần bật Activity trong Developer Portal.</p></div><span class="notice-tag" data-i18n="previewTag">PREVIEW</span>
+          </div>
+        </section>
+
+        <section class="page" id="page-players">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>PLAYER INTELLIGENCE</span></div><h1 data-i18n="playerPageTitle">Hồ sơ người chơi</h1><p data-i18n="playerPageDescription">Tra cứu hồ sơ công khai bằng Player Tag.</p></div><span class="page-index">02 / 07</span></div>
+          <form class="search-panel" id="player-form"><div class="search-icon">♙</div><label for="player-tag" data-i18n="playerTagLabel">PLAYER TAG</label><input id="player-tag" name="tag" autocomplete="off" placeholder="#2PP" maxlength="20" required><button class="primary-button" type="submit"><span data-i18n="searchButton">Tra cứu</span><b>⌕</b></button></form>
+          <div class="result-area" id="player-result"><div class="empty-state"><div class="empty-emblem">♙</div><strong data-i18n="playerEmptyTitle">Chưa có hồ sơ được chọn</strong><p data-i18n="playerEmptyText">Nhập Player Tag để tải dữ liệu người chơi.</p></div></div>
+        </section>
+
+        <section class="page" id="page-clans">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>CLAN INTELLIGENCE</span></div><h1 data-i18n="clanPageTitle">Hồ sơ bang hội</h1><p data-i18n="clanPageDescription">Tra cứu hồ sơ bang hội và thành viên.</p></div><span class="page-index">03 / 07</span></div>
+          <form class="search-panel" id="clan-form"><div class="search-icon">♜</div><label for="clan-tag" data-i18n="clanTagLabel">CLAN TAG</label><input id="clan-tag" name="tag" autocomplete="off" placeholder="#2PP" maxlength="20" required><button class="primary-button" type="submit"><span data-i18n="searchButton">Tra cứu</span><b>⌕</b></button></form>
+          <div class="result-area" id="clan-result"><div class="empty-state"><div class="empty-emblem">♜</div><strong data-i18n="clanEmptyTitle">Chưa có bang hội được chọn</strong><p data-i18n="clanEmptyText">Nhập Clan Tag để tải thông tin bang hội.</p></div></div>
+        </section>
+
+        <section class="page" id="page-war">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>WAR INTELLIGENCE</span></div><h1 data-i18n="warPageTitle">Chiến tranh & Clan Capital</h1><p data-i18n="warPageDescription">Xem trạng thái chiến tranh, War Log và mùa Raid gần nhất.</p></div><span class="page-index">04 / 07</span></div>
+          <form class="search-panel" id="war-form"><div class="search-icon">⚔</div><label for="war-tag" data-i18n="clanTagLabel">CLAN TAG</label><input id="war-tag" name="tag" autocomplete="off" placeholder="#2PP" maxlength="20" required><button class="primary-button" type="submit"><span data-i18n="loadWar">Tải dữ liệu</span><b>↗</b></button></form>
+          <div class="result-area" id="war-result"><div class="empty-state"><div class="empty-emblem">⚔</div><strong data-i18n="warEmptyTitle">Chưa có dữ liệu chiến tranh</strong><p data-i18n="warEmptyText">Nhập Clan Tag để xem War hiện tại, War Log và Raid.</p></div></div>
+        </section>
+
+        <section class="page" id="page-rankings">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>GLOBAL LEADERBOARDS</span></div><h1 data-i18n="rankPageTitle">Bảng xếp hạng</h1><p data-i18n="rankPageDescription">Lấy thứ hạng trực tiếp từ API Clash of Clans.</p></div><span class="page-index">05 / 07</span></div>
+          <div class="filter-panel">
+            <div class="field"><label data-i18n="rankTypeLabel" for="rank-kind">DANH MỤC</label><select id="rank-kind"><option value="players">Người chơi</option><option value="clans">Bang hội</option><option value="builderPlayers">Người chơi Builder Base</option><option value="builderClans">Bang hội Builder Base</option><option value="capitalClans">Clan Capital</option></select></div>
+            <div class="field"><label data-i18n="locationLabel" for="rank-location">KHU VỰC</label><input id="rank-location" value="global" placeholder="global hoặc Location ID"></div>
+            <button class="primary-button" id="rank-load"><span data-i18n="loadRank">Tải bảng</span><b>↗</b></button>
+          </div>
+          <div class="result-area" id="rank-result"><div class="empty-state"><div class="empty-emblem">♛</div><strong data-i18n="rankEmptyTitle">Chọn loại bảng xếp hạng</strong><p data-i18n="rankEmptyText">Có thể bắt đầu với khu vực global.</p></div></div>
+        </section>
+
+        <section class="page" id="page-tracking">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>LIVE MONITORING</span></div><h1 data-i18n="trackingPageTitle">Trung tâm theo dõi</h1><p data-i18n="trackingPageDescription">Quản lý đăng ký theo dõi của bạn trong máy chủ Discord.</p></div><span class="page-index">06 / 07</span></div>
+          <div class="auth-gate" id="tracking-gate"><div class="gate-icon">◎</div><div><strong data-i18n="trackingAuthTitle">Cần đăng nhập Discord</strong><p data-i18n="trackingAuthText">Mở trong Discord Activity và cấp quyền identify, guilds để xem đăng ký theo dõi của tài khoản.</p></div></div>
+          <div class="filter-panel hidden" id="tracking-filters">
+            <div class="field wide"><label for="tracking-guild" data-i18n="serverLabel">MÁY CHỦ DISCORD</label><select id="tracking-guild"></select></div>
+            <button class="primary-button" id="tracking-load"><span data-i18n="loadTracking">Tải danh sách</span><b>↗</b></button>
+          </div>
+          <div class="result-area" id="tracking-result"><div class="empty-state"><div class="empty-emblem">◎</div><strong data-i18n="trackingEmptyTitle">Chưa tải dữ liệu theo dõi</strong><p data-i18n="trackingEmptyText">Chọn máy chủ để xem người chơi và bang hội bạn đang theo dõi.</p></div></div>
+        </section>
+
+        <section class="page" id="page-settings">
+          <div class="page-heading"><div><div class="eyebrow muted"><span class="eyebrow-line"></span><span>PREFERENCES</span></div><h1 data-i18n="settingsPageTitle">Cài đặt giao diện</h1><p data-i18n="settingsPageDescription">Tùy chỉnh ngôn ngữ và cách hiển thị.</p></div><span class="page-index">07 / 07</span></div>
+          <div class="settings-grid">
+            <div class="setting-card"><div class="setting-icon">文</div><div><strong data-i18n="languageSetting">Ngôn ngữ</strong><p data-i18n="languageDescription">Tự động theo ngôn ngữ thiết bị hoặc chọn thủ công.</p></div><select id="settings-language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></div>
+            <div class="setting-card"><div class="setting-icon">◐</div><div><strong data-i18n="themeSetting">Giao diện</strong><p data-i18n="themeDescription">Tông tối với màu nhấn Lime.</p></div><span class="theme-badge">DARK / LIME</span></div>
+            <div class="setting-card"><div class="setting-icon">⌘</div><div><strong data-i18n="connectionSetting">Kết nối Discord</strong><p id="connection-detail">Browser preview. Activity authentication chưa được bật.</p></div><span class="theme-badge" id="auth-badge">PREVIEW</span></div>
+          </div>
+          <div class="notice-row"><div class="notice-icon">i</div><div><strong data-i18n="securityTitle">Quyền riêng tư</strong><p data-i18n="securityText">Ứng dụng chỉ dùng dữ liệu hồ sơ Clash of Clans công khai và danh tính Discord cần thiết cho phần theo dõi. Access token không được lưu lâu dài trong Worker.</p></div></div>
+        </section>
+
+        <footer class="app-footer"><span>COC-LIO <i>•</i> BUILT FOR CLASH OF CLANS</span><span>UI PREVIEW 1.0 <i>•</i> <b>LOCAL TIME</b></span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/activity/app.js"></script>
+</body>
+</html>
