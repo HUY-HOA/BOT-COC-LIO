@@ -48,3 +48,13 @@ Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron
 - Không xóa hoặc thay namespace Durable Object và dữ liệu vận hành khi chỉ sửa giao diện hay logic không liên quan.
 
 Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO.md](TODO.md) để theo dõi yêu cầu tiếp theo.
+
+
+## Redesign development branch
+
+The current interface redesign is developed on the separate `ui-redesign` branch. It includes a responsive Activity web app, Components V2 dashboard, player/clan/War/ranking lookup APIs, and user-scoped tracking controls. The design branch is not promoted to production until the Discord Developer Portal URL mappings and OAuth secret are configured and client testing passes.
+
+- Development branch: [ui-redesign](https://github.com/HUY-HOA/BOT-COC-LIO/tree/ui-redesign)
+- Immutable rollback snapshot: [LIO](https://github.com/HUY-HOA/BOT-COC-LIO/tree/LIO)
+- Activity UI entry: `/activity`
+- Required Cloudflare Secret for Activity OAuth: `DISCORD_CLIENT_SECRET` (must be entered directly in Cloudflare, never committed)
