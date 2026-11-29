@@ -1,6 +1,6 @@
 # Activity enablement checklist
 
-Worker source and web UI are prepared in the GitHub `ui-redesign` branch. The current production deployment remains unchanged until the owner completes Discord configuration and we finish a Discord-side test.
+Worker source and web UI are prepared in the GitHub `ui-redesign` branch. Cloudflare v261 is currently deployed as a 1% canary; 99% of traffic continues to use stable v256. Activity sign-in still needs owner configuration and Discord-side testing.
 
 ## Discord Developer Portal
 
