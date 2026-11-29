@@ -16705,6 +16705,24 @@ async function handleCocLioActivityRequest(req, env, u) {
   if ((req.method === "GET" || req.method === "HEAD") && u.pathname === "/activity/app.js") {
     return new Response(req.method === "HEAD" ? null : COC_LIO_ACTIVITY_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
+  const sdkProxyPath = u.pathname.startsWith("/sdk/") ? u.pathname.slice(4) : u.pathname;
+  if ((req.method === "GET" || req.method === "HEAD") && /^\\/@discord\\/embedded-app-sdk@2\\.5\\.0(?:\\/|$)/.test(sdkProxyPath)) {
+    const upstreamUrl = new URL("https://esm.sh" + sdkProxyPath + u.search);
+    try {
+      const upstream = await fetch(upstreamUrl.toString(), { headers: { "accept": req.headers.get("accept") || "application/javascript, */*" } });
+      if (!upstream.ok) {
+        return new Response("Discord Embedded App SDK upstream returned HTTP " + upstream.status, { status: 502, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      }
+      const headers = new Headers();
+      headers.set("content-type", upstream.headers.get("content-type") || "application/javascript; charset=utf-8");
+      headers.set("cache-control", "public, max-age=300");
+      headers.set("x-content-type-options", "nosniff");
+      headers.set("access-control-allow-origin", "*");
+      return new Response(req.method === "HEAD" ? null : upstream.body, { status: 200, headers });
+    } catch (error) {
+      return new Response("Unable to load Discord Embedded App SDK: " + String(error?.message || error).slice(0, 180), { status: 502, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    }
+  }
   if (!u.pathname.startsWith("/activity/api/")) return null;
   if (!activityRateAllowed(req)) return json({ error: "RATE_LIMITED", message: "Thao tác quá nhanh. Hãy thử lại sau một phút." }, 429);
   const path = u.pathname.slice("/activity/api/".length);

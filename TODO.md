@@ -74,3 +74,12 @@
 - [x] Verify all 16 bindings and existing `BOT_GATEWAY` namespace are retained.
 - [x] Verify production remains on v262 at 100% traffic.
 - [ ] Verify dark/light appearance, SDK loading and Activity functions in Discord Android and desktop.
+
+
+## Activity SDK loading regression
+
+- [x] Cloudflare logs isolated SDK request 404 at `/@discord/embedded-app-sdk@2.5.0/es2022/embedded-app-sdk.bundle.mjs`.
+- [x] Add a narrowly allowlisted Worker-side fetch proxy for only `@discord/embedded-app-sdk@2.5.0` to `https://esm.sh`; reject other paths.
+- [x] Preserve Activity frontend, pure-black/system-theme CSS, proxy API helper, 16 bindings and SQLite Durable Object export.
+- [ ] Verify the next Discord Android launch requests the SDK path successfully (HTTP 200).
+- [ ] Confirm Discord SDK ready/authenticate complete and Activity pages load.

@@ -178,3 +178,12 @@
 - Verified all 16 bindings, all 7 existing Secret binding names and the original `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
 - Previous v262 remains in Worker version history for rollback.
 - Direct checks from the Cloudflare connector's execution sandbox to the `workers.dev` public hostname returned a connector-level 403; the Activity must be verified from the user's Discord client.
+
+
+## 2026-11-30 — Fix SDK 404 blocking Activity startup
+
+- Cloudflare telemetry showed the Activity HTML, CSS, app JavaScript, and config API returned HTTP 200.
+- The Embedded App SDK request was forwarded to Worker path `/@discord/embedded-app-sdk@2.5.0/es2022/embedded-app-sdk.bundle.mjs` and returned HTTP 404, preventing Activity initialization.
+- Added a strict Worker-side proxy for only package path `@discord/embedded-app-sdk@2.5.0`, fetching from `https://esm.sh` and serving the result from the Worker origin.
+- This is not an open proxy: all other package paths are rejected by the existing route handler.
+- Candidate version is staged for production rollout after compile and binding checks.

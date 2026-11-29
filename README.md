@@ -43,6 +43,10 @@ Không lưu giá trị Secret, token hoặc API key trong GitHub. Worker Cloudfl
 
 Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger được giữ trên Cloudflare. Không reset hoặc đổi namespace Durable Object khi cập nhật giao diện.
 
+## Discord SDK delivery fix
+
+Worker routes the allowlisted Discord Embedded App SDK package `@discord/embedded-app-sdk@2.5.0` through `esm.sh` server-side when Discord URL Mapping forwards the package request to the Worker. This avoids the `/@discord/...` 404 seen in Activity logs. Only this exact package/version prefix is proxied; it is not an open proxy.
+
 ## System theme
 
 Activity tự động theo giao diện hệ điều hành/trình duyệt: chế độ tối dùng nền đen thuần `#000000`; chế độ sáng chuyển sang bảng màu sáng. Cài đặt hiển thị `SYSTEM / AUTO`. Worker v271 đã được phát hành 100% traffic ngày 2026-11-30 để xem giao diện; v262 vẫn được giữ trong lịch sử Cloudflare để rollback.
