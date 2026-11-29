@@ -45,8 +45,7 @@
   .toast { background: #080808; }
 }
 @media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
+  html[data-coc-theme="light"] { color-scheme: light;
     --bg: #f4f6f4;
     --panel: #ffffff;
     --panel-2: #f8faf8;
@@ -55,89 +54,83 @@
     --line-strong: rgba(73,138,14,.32);
     --text: #172019;
     --muted: #68766b;
-    --shadow: 0 18px 48px rgba(28,48,31,.12);
-  }
-  html, body, .app-shell, .main-area { background: var(--bg) !important; color: var(--text); }
-  body { background: #f4f6f4 !important; color: var(--text); }
-  .ambient { opacity: .025; }
-  .sidebar { background: rgba(255,255,255,.96); }
-  .topbar { background: rgba(255,255,255,.92); }
-  .server-pill, .icon-button, .language-toggle, .setting-card,
-  .small-action { background: #ffffff; color: #263329; }
-  .server-pill { color: #455449; }
-  .nav-label { color: #728076; }
-  .nav-item { color: #536257; }
-  .nav-item:hover { background: rgba(22,49,27,.045); color: #172019; }
-  .nav-item.active { background: linear-gradient(90deg,rgba(110,177,35,.14),rgba(110,177,35,.035)); color: #31551b; }
-  .nav-item kbd { color: #7b897e; }
-  .sidebar-status { color: #657469; }
-  .breadcrumbs { color: #68776c; }
-  .breadcrumbs b { color: #a3ada5; }
-  .breadcrumbs strong { color: #1d2a20; }
-  .connection-chip { color: #49652e; background: rgba(145,207,83,.12); }
-  .language-toggle { color: #253128; }
-  .hero-panel {
-    background: linear-gradient(108deg,#ffffff 0%,#f4f8f1 58%,#eef5e9 100%);
-    border-color: rgba(91,145,43,.22);
-  }
-  .hero-panel:after { background: radial-gradient(ellipse at 78% 48%,rgba(168,255,0,.09),transparent 36%); }
-  .hero-grid { opacity: .055; }
-  .hero-panel h1 { color: #19251b; }
-  .hero-content>p { color: #59685c; }
-  .eyebrow, .eyebrow.muted { color: #54733b; }
-  .hero-footer { color: #687b69; border-color: rgba(79,122,52,.16); }
-  .hero-version { color: #6d806f; }
-  .float-card { background: rgba(255,255,255,.94); color: #243128; border-color: rgba(46,75,47,.14); }
-  .float-card small { color: #68796b; }
-  .section-heading h2 { color: #1d2a20; }
-  .section-note { color: #68776b; }
-  .quick-card { background: linear-gradient(145deg,#ffffff,#f6f8f5); color: #1d2a20; }
-  .quick-card:hover { background: linear-gradient(145deg,#ffffff,#eef5e9); }
-  .quick-kicker { color: #65776a; }
-  .quick-card p { color: #59675d; }
-  .quick-card-bottom { color: #526257; }
-  .notice-row { background: rgba(168,255,0,.07); }
-  .notice-row p { color: #58675c; }
-  .page-heading h1 { color: #19251b; }
-  .page-heading p { color: #657469; }
-  .page-index { color: #718274; }
-  .search-panel, .filter-panel { background: linear-gradient(110deg,#ffffff,#f7faf6); }
-  .search-panel label, .field label { color: #637468; }
-  .search-panel input { color: #1d2a20; }
-  .search-panel input::placeholder { color: #96a198; }
-  .empty-state { background: rgba(255,255,255,.65); }
-  .empty-state strong { color: #2b3a2e; }
-  .empty-state p { color: #66766a; }
-  .result-card { background: linear-gradient(145deg,#ffffff,#f7faf6); }
-  .result-title h2 { color: #1d2a20; }
-  .result-title p { color: #637368; }
-  .result-badge { color: #426328; }
-  .stat-box, .item-pill { background: #f9fbf8; }
-  .stat-box small { color: #68776b; }
-  .stat-box b { color: #1d2a20; }
-  .subsection h3 { color: #435447; }
-  .item-pill { color: #4c5d50; }
-  .data-table th { color: #657469; }
-  .data-table td { color: #344338; }
-  .field input, .field select, .setting-card select {
-    background: #ffffff;
+    --shadow: 0 18px 48px rgba(28,48,31,.12); }
+  html[data-coc-theme="light"], html[data-coc-theme="light"] body, html[data-coc-theme="light"] .app-shell, html[data-coc-theme="light"] .main-area { background: var(--bg) !important; color: var(--text); }
+  html[data-coc-theme="light"] body { background: #f4f6f4 !important; color: var(--text); }
+  html[data-coc-theme="light"] .ambient { opacity: .025; }
+  html[data-coc-theme="light"] .sidebar { background: rgba(255,255,255,.96); }
+  html[data-coc-theme="light"] .topbar { background: rgba(255,255,255,.92); }
+  html[data-coc-theme="light"] .server-pill, html[data-coc-theme="light"] .icon-button, html[data-coc-theme="light"] .language-toggle, html[data-coc-theme="light"] .setting-card, html[data-coc-theme="light"] .small-action { background: #ffffff; color: #263329; }
+  html[data-coc-theme="light"] .server-pill { color: #455449; }
+  html[data-coc-theme="light"] .nav-label { color: #728076; }
+  html[data-coc-theme="light"] .nav-item { color: #536257; }
+  html[data-coc-theme="light"] .nav-item:hover { background: rgba(22,49,27,.045); color: #172019; }
+  html[data-coc-theme="light"] .nav-item.active { background: linear-gradient(90deg,rgba(110,177,35,.14),rgba(110,177,35,.035)); color: #31551b; }
+  html[data-coc-theme="light"] .nav-item kbd { color: #7b897e; }
+  html[data-coc-theme="light"] .sidebar-status { color: #657469; }
+  html[data-coc-theme="light"] .breadcrumbs { color: #68776c; }
+  html[data-coc-theme="light"] .breadcrumbs b { color: #a3ada5; }
+  html[data-coc-theme="light"] .breadcrumbs strong { color: #1d2a20; }
+  html[data-coc-theme="light"] .connection-chip { color: #49652e; background: rgba(145,207,83,.12); }
+  html[data-coc-theme="light"] .language-toggle { color: #253128; }
+  html[data-coc-theme="light"] .hero-panel { background: linear-gradient(108deg,#ffffff 0%,#f4f8f1 58%,#eef5e9 100%);
+    border-color: rgba(91,145,43,.22); }
+  html[data-coc-theme="light"] .hero-panel:after { background: radial-gradient(ellipse at 78% 48%,rgba(168,255,0,.09),transparent 36%); }
+  html[data-coc-theme="light"] .hero-grid { opacity: .055; }
+  html[data-coc-theme="light"] .hero-panel h1 { color: #19251b; }
+  html[data-coc-theme="light"] .hero-content>p { color: #59685c; }
+  html[data-coc-theme="light"] .eyebrow, html[data-coc-theme="light"] .eyebrow.muted { color: #54733b; }
+  html[data-coc-theme="light"] .hero-footer { color: #687b69; border-color: rgba(79,122,52,.16); }
+  html[data-coc-theme="light"] .hero-version { color: #6d806f; }
+  html[data-coc-theme="light"] .float-card { background: rgba(255,255,255,.94); color: #243128; border-color: rgba(46,75,47,.14); }
+  html[data-coc-theme="light"] .float-card small { color: #68796b; }
+  html[data-coc-theme="light"] .section-heading h2 { color: #1d2a20; }
+  html[data-coc-theme="light"] .section-note { color: #68776b; }
+  html[data-coc-theme="light"] .quick-card { background: linear-gradient(145deg,#ffffff,#f6f8f5); color: #1d2a20; }
+  html[data-coc-theme="light"] .quick-card:hover { background: linear-gradient(145deg,#ffffff,#eef5e9); }
+  html[data-coc-theme="light"] .quick-kicker { color: #65776a; }
+  html[data-coc-theme="light"] .quick-card p { color: #59675d; }
+  html[data-coc-theme="light"] .quick-card-bottom { color: #526257; }
+  html[data-coc-theme="light"] .notice-row { background: rgba(168,255,0,.07); }
+  html[data-coc-theme="light"] .notice-row p { color: #58675c; }
+  html[data-coc-theme="light"] .page-heading h1 { color: #19251b; }
+  html[data-coc-theme="light"] .page-heading p { color: #657469; }
+  html[data-coc-theme="light"] .page-index { color: #718274; }
+  html[data-coc-theme="light"] .search-panel, html[data-coc-theme="light"] .filter-panel { background: linear-gradient(110deg,#ffffff,#f7faf6); }
+  html[data-coc-theme="light"] .search-panel label, html[data-coc-theme="light"] .field label { color: #637468; }
+  html[data-coc-theme="light"] .search-panel input { color: #1d2a20; }
+  html[data-coc-theme="light"] .search-panel input::placeholder { color: #96a198; }
+  html[data-coc-theme="light"] .empty-state { background: rgba(255,255,255,.65); }
+  html[data-coc-theme="light"] .empty-state strong { color: #2b3a2e; }
+  html[data-coc-theme="light"] .empty-state p { color: #66766a; }
+  html[data-coc-theme="light"] .result-card { background: linear-gradient(145deg,#ffffff,#f7faf6); }
+  html[data-coc-theme="light"] .result-title h2 { color: #1d2a20; }
+  html[data-coc-theme="light"] .result-title p { color: #637368; }
+  html[data-coc-theme="light"] .result-badge { color: #426328; }
+  html[data-coc-theme="light"] .stat-box, html[data-coc-theme="light"] .item-pill { background: #f9fbf8; }
+  html[data-coc-theme="light"] .stat-box small { color: #68776b; }
+  html[data-coc-theme="light"] .stat-box b { color: #1d2a20; }
+  html[data-coc-theme="light"] .subsection h3 { color: #435447; }
+  html[data-coc-theme="light"] .item-pill { color: #4c5d50; }
+  html[data-coc-theme="light"] .data-table th { color: #657469; }
+  html[data-coc-theme="light"] .data-table td { color: #344338; }
+  html[data-coc-theme="light"] .field input, html[data-coc-theme="light"] .field select, html[data-coc-theme="light"] .setting-card select { background: #ffffff;
     color: #1d2a20;
-    border-color: rgba(26,43,29,.16);
-  }
-  .auth-gate p { color: #756c50; }
-  .setting-card strong { color: #243128; }
-  .setting-card p { color: #66766a; }
-  .theme-badge { color: #496a2e; }
-  .small-action { color: #344538; }
-  .small-action.danger { color: #a33c35; }
-  .history-item strong { color: #28382c; }
-  .history-item p { color: #4e5f52; }
-  .history-item small { color: #6d7b70; }
-  .preference-toggle { color: #4a5c4d; }
-  .app-footer { color: #6f7f73; }
-  .app-footer b { color: #4c5d50; }
-  .toast { background: #ffffff; color: #1d2a20; border-color: rgba(91,145,43,.24); }
-  .loading { color: #5f7063; }
+    border-color: rgba(26,43,29,.16); }
+  html[data-coc-theme="light"] .auth-gate p { color: #756c50; }
+  html[data-coc-theme="light"] .setting-card strong { color: #243128; }
+  html[data-coc-theme="light"] .setting-card p { color: #66766a; }
+  html[data-coc-theme="light"] .theme-badge { color: #496a2e; }
+  html[data-coc-theme="light"] .small-action { color: #344538; }
+  html[data-coc-theme="light"] .small-action.danger { color: #a33c35; }
+  html[data-coc-theme="light"] .history-item strong { color: #28382c; }
+  html[data-coc-theme="light"] .history-item p { color: #4e5f52; }
+  html[data-coc-theme="light"] .history-item small { color: #6d7b70; }
+  html[data-coc-theme="light"] .preference-toggle { color: #4a5c4d; }
+  html[data-coc-theme="light"] .app-footer { color: #6f7f73; }
+  html[data-coc-theme="light"] .app-footer b { color: #4c5d50; }
+  html[data-coc-theme="light"] .toast { background: #ffffff; color: #1d2a20; border-color: rgba(91,145,43,.24); }
+  html[data-coc-theme="light"] .loading { color: #5f7063; }
 }
 
 
