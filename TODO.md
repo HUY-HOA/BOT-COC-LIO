@@ -1,28 +1,30 @@
 # TODO — BOT-COC-LIO
 
-## Theo dõi
+## Discord Activity
 
-- [ ] Kiểm tra trực tiếp danh sách slash command toàn cục của Discord sau lần đồng bộ; xác nhận chỉ còn `/coc`.
-- [ ] Khi có yêu cầu mới, ghi rõ phạm vi, hành vi mong muốn và các chức năng `/coc` phải giữ nguyên trước khi sửa.
-- [ ] Sau mỗi lần triển khai Cloudflare thành công, cập nhật phiên bản, Deployment ID, nội dung thay đổi và kết quả kiểm tra trong `CHANGELOG.md`.
+- [x] Secret binding `DISCORD_CLIENT_SECRET` tồn tại trên Cloudflare Worker.
+- [x] URL Mapping root `/` và proxy `/sdk` đã được chủ dự án cấu hình theo ảnh.
+- [x] Đồng bộ nguồn Activity vào bundle Worker trên nhánh `ui-redesign`.
+- [x] Thu gọn OAuth scopes về `identify` và `guilds`.
+- [ ] Kiểm tra Redirect URI `https://127.0.0.1` trong OAuth2 → Redirects.
+- [ ] Bật **Activities → Settings → Enable Activities** và Supported Platforms.
+- [ ] Mở Activity bên trong Discord, xác nhận authorize và tên/avatar tài khoản.
+- [ ] Kiểm tra Player, Clan, Battle Log, League History, War, CWL, Raid và Rankings.
+- [ ] Kiểm tra danh sách guild/kênh, thêm/xóa theo dõi, history và notification preferences.
+- [ ] Xác minh user A không thể xem hoặc xóa subscription của user B.
+- [ ] Kiểm tra Discord desktop và Android.
 
-## Nguyên tắc
+## Bot và vận hành
 
-- GitHub chỉ là bản sao lưu/tài liệu; không bật tự động deploy từ repo này.
-- Không commit Secret values, bot token, API token, private key hoặc file cấu hình chứa bí mật.
-- Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi không có yêu cầu rõ ràng.
+- [ ] Kiểm tra danh sách slash commands thực tế chỉ còn `/coc` cùng Entry Point Activity hợp lệ.
+- [ ] Kiểm thử đầy đủ Components V2 dashboard và menu nhóm.
+- [ ] Sau từng triển khai, ghi version ID, deployment ID và kết quả kiểm thử.
+- [ ] Kiểm tra lỗi và log sau khi có người dùng thử thực tế.
 
+## Nguyên tắc bảo vệ
 
-## UI redesign — pending validation
-
-- [ ] Add `DISCORD_CLIENT_SECRET` to Cloudflare Worker Secrets (owner action; do not commit it).
-- [ ] Configure Discord Activities URL mappings: `/sdk` → `esm.sh`, then `/` → `bot-coc-lio.coc-lio-bot.workers.dev`.
-- [ ] Enable Activities and intended supported platforms in Discord Developer Portal.
-- [ ] Test Activity launch inside Discord, including OAuth, guild/channel access and tracking.
-- [ ] Validate Components V2 dashboard and group menus in Discord without sending test messages to a public server.
-- [ ] Verify player, clan, War, Raid, rankings, tracking history and notification preferences on desktop/mobile.
-- [ ] Complete end-to-end checks and decide whether to increase canary from 1% to 100%; keep LIO immutable.
-
-- [ ] After `DISCORD_CLIENT_SECRET` is set, verify the new `/coc` Activity launch button and Discord `LAUNCH_ACTIVITY` callback.
-
-- [ ] Validate Battle Log, League History, clan name search, and CWL against live API data in Discord Activity.
+- Không bật Workers Builds tự động.
+- Không commit giá trị Secret, bot token, API token, private key hoặc dữ liệu người dùng.
+- Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi chỉ cập nhật giao diện.
+- Giữ nhánh `LIO` nguyên trạng làm mốc quay lui.
+- Không thay đổi Billing, gói trả phí hoặc phương thức thanh toán.

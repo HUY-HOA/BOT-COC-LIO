@@ -52,3 +52,13 @@
 - Deployed v261 to **1% canary traffic**; stable v256 continues to serve **99%** of traffic.
 - The production Durable Object namespace and existing secret bindings remain attached.
 - Full Activity sign-in remains gated until `DISCORD_CLIENT_SECRET` and Developer Portal URL mappings are configured.
+
+
+## 2026-11-30 — Activity OAuth hardening (development branch)
+
+- Cloudflare version 262 is the current 100% deployment; Secret `DISCORD_CLIENT_SECRET` was added in that version.
+- Confirmed URL Mapping screenshot: root `/` points to the Worker origin; proxy `/sdk` points to `esm.sh`.
+- Confirmed GitHub `ui-redesign` Worker bundle matches the Worker module byte-for-byte; embedded Activity HTML/CSS/JS match the source files exactly.
+- Reduced Activity authorization scopes to `identify` and `guilds`, matching the Activity's current account and server-list features.
+- Added an explicit OAuth readiness check and differentiated OAuth failure UI from ordinary browser preview.
+- These changes are staged on `ui-redesign`; production remains on v262 until Discord client testing passes.

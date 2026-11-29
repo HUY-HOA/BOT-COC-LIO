@@ -1,37 +1,34 @@
-# Activity enablement checklist
+# COC-LIO Activity — cấu hình và phát hành
 
-Worker source and web UI are prepared in the GitHub `ui-redesign` branch. Cloudflare v261 is currently deployed as a 1% canary; 99% of traffic continues to use stable v256. Activity sign-in still needs owner configuration and Discord-side testing.
+Cập nhật: **2026-11-30**.
 
-## Discord Developer Portal
+## Đã xác minh
 
-Select the same Discord application used by BOT-COC-LIO.
+- Cloudflare Worker `bot-coc-lio` đang ở version **262**, nhận **100% traffic**.
+- Secret binding `DISCORD_CLIENT_SECRET` có trong Worker; giá trị không được đọc ngược hoặc đưa vào GitHub.
+- Chủ dự án đã cấu hình qua Discord Developer Portal theo ảnh:
+  - Root Prefix `/` → `bot-coc-lio.coc-lio-bot.workers.dev`.
+  - Proxy Prefix `/sdk` → `esm.sh`.
+- Bundle GitHub `ui-redesign/worker/index.js` khớp byte-for-byte với module tải từ Cloudflare.
+- HTML/CSS/JS Activity trên GitHub khớp chính xác với nội dung nhúng trong Worker.
 
-1. Open **Activities → URL Mappings**.
-2. Add these mappings in this order (the longer prefix must be above the root prefix):
-   - Prefix: `/sdk` — Target: `esm.sh`
-   - Prefix: `/` — Target: `bot-coc-lio.coc-lio-bot.workers.dev`
-3. Open **Activities** and enable Activities for the application.
-4. Ensure the intended platform(s) are enabled under Supported Platforms.
-5. Keep the existing `/coc` command; the Worker registration code preserves Discord's type-4 Activity entry-point command when it synchronizes global commands.
+## Còn cần xác nhận trong Discord Developer Portal
 
-Discord's documentation says mapping targets omit the protocol, target values should point to a directory rather than a file, and more-specific prefixes must appear before shorter prefixes. See [Discord URL Mapping documentation](https://discord.com/developers/docs/activities/development-guides/local-development#url-mapping).
+1. Mở đúng Discord Application đang dùng cho bot.
+2. Vào **OAuth2 → Redirects**, kiểm tra Redirect URI `https://127.0.0.1` đã được thêm. Nếu thiếu, thêm URI này theo hướng dẫn Activity của Discord.
+3. Vào **Activities → Settings**, bật **Enable Activities**.
+4. Bật các **Supported Platforms** muốn dùng.
+5. Thử bằng tài khoản application owner hoặc app tester trước.
 
-## Cloudflare Worker Secret
+Discord lưu ý không thể bật Activities khi ứng dụng chưa có URL Mapping. Tham khảo [Introducing the Embedded App SDK](https://support-dev.discord.com/hc/en-us/articles/21204423970071-Introducing-the-Embedded-App-SDK) và [Building an Activity](https://discord.com/developers/docs/activities/building-an-activity).
 
-Add a new Worker Secret binding named `DISCORD_CLIENT_SECRET` with the OAuth2 Client Secret of the same Discord application. Enter the value directly in Cloudflare Dashboard; do not put it in GitHub or send it in chat.
+## Kiểm thử
 
-The existing six secrets, `BOT_GATEWAY` namespace, Cron Trigger and compatibility settings should remain unchanged.
+Thực hiện toàn bộ checklist trong [ACTIVITY-TEST-PLAN.md](ACTIVITY-TEST-PLAN.md). Tra cứu công khai ngoài browser chỉ kiểm tra UI; OAuth và theo dõi phải được thử bên trong Discord Activity iframe.
 
-## Test and release
+## Bảo mật
 
-1. Open the Activity shelf in Discord and launch the COC-LIO Activity as the application owner or an app tester.
-2. Test the public player/clan/War/ranking lookups.
-3. Test Discord sign-in, guild/channel selection and user-scoped tracking.
-4. Verify on desktop and mobile.
-5. Only promote to 100% traffic after these tests pass.
-
-Unverified Activities have limited visibility: only the app owner/developer team/app testers can launch them, and they are limited to servers with fewer than 25 members. See [Discord's Activity verification guide](https://support-dev.discord.com/hc/en-us/articles/26576097154199-What-are-Verified-and-Unverified-Activities).
-
-## Browser preview
-
-Open `https://bot-coc-lio.coc-lio-bot.workers.dev/activity` for public lookup UI preview. Tracking requires authentication inside Discord Activity.
+- OAuth Client Secret nằm trong Cloudflare Worker Secret, không đưa vào repo hoặc chat.
+- Activity hiện chỉ cần scopes `identify` và `guilds`.
+- Giữ nguyên các Secret khác, `BOT_GATEWAY`, Cron và compatibility settings.
+- Không reset Durable Object hoặc dữ liệu người dùng.

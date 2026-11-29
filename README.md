@@ -1,60 +1,65 @@
 # BOT-COC-LIO
 
-Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đổi của Discord bot `bot-coc-lio`.
+Kho lưu trữ **Private** quản lý mã nguồn, tài liệu và lịch sử phát triển Discord bot `bot-coc-lio`.
 
-## Vai trò của từng nền tảng
+## Vai trò
 
-- **Cloudflare Workers** là nơi chạy bot và là nơi triển khai phiên bản đang hoạt động.
-- **GitHub** là nơi lưu bản sao mã nguồn, yêu cầu, ghi chú và lịch sử thay đổi.
-- Repo này **không kết nối tự động với Cloudflare Workers Builds**. Việc commit mã nguồn vào GitHub chỉ tạo bản sao lưu, không triển khai bot.
+- **GitHub:** mã nguồn, tài liệu, ghi chú và lịch sử commit.
+- **Cloudflare Workers:** nơi chạy bot và triển khai phiên bản hoạt động.
+- Không sử dụng Workers Builds cho quy trình này; mã được chuyển qua Cloudflare API.
 
-## Bản sao mã nguồn hiện tại
+## Trạng thái đã xác minh — 2026-11-30
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare: **256**
-- Version ID: `81b336be-f6ef-4531-b8a1-8f2dde189ac0`
-- Deployment ID: `663a9d45-d7a3-41ab-91f0-1d92c56ff7fb`
-- Tỷ lệ traffic của deployment tại thời điểm sao lưu: **100%**
-- Ngày sao lưu: 2026-11-29
-- File: [worker/index.js](worker/index.js)
+- Version đang nhận 100% traffic: **v262**
+- Version ID: `482b06b7-d989-462a-823a-2a107a0471a9`
+- Deployment ID: `f791f84c-6dfb-4695-80c6-4890b0dfa382`
+- Nhánh phát triển: `ui-redesign`
+- Bundle `worker/index.js` khớp byte-for-byte với module tải từ Cloudflare.
+- `activity/index.html`, `activity/app.css`, `activity/app.js` khớp chính xác các tài nguyên nhúng trong Worker.
+- Nhánh `LIO` là snapshot riêng, không chỉnh sửa.
 
-`worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
+## Kiến trúc
 
-## Bảo mật và cấu hình
+- `/coc`: giao diện tương tác Discord Components V2.
+- `/` và `/activity`: giao diện web Activity.
+- `activity/`: HTML, CSS, JavaScript nguồn.
+- `worker/index.js`: bundle Worker để triển khai.
+- Backend dùng lại Clash of Clans API và Durable Object `BOT_GATEWAY`, không tạo kho theo dõi song song.
 
-Không đưa giá trị bí mật vào GitHub. Các Cloudflare Secret bindings được giữ trên Cloudflare, không sao chép giá trị vào repo. Các tên secret hiện có:
+## Secrets và dữ liệu
+
+Không lưu giá trị Secret, token hoặc API key trong GitHub. Worker Cloudflare hiện có các Secret bindings:
 
 - `BOT_CONTROL_SECRET`
 - `CLOUDFLARE_ANALYTICS_TOKEN`
 - `COC_API_TOKEN`
 - `DISCORD_APPLICATION_ID`
 - `DISCORD_BOT_TOKEN`
+- `DISCORD_CLIENT_SECRET`
 - `DISCORD_PUBLIC_KEY`
 
-Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger cũng được quản lý trên Cloudflare; file mã nguồn này không chứa bản sao dữ liệu Durable Object. Khi khôi phục Worker cần cấu hình lại bindings, secrets và Cron phù hợp. Không reset hoặc tạo Durable Object mới thay cho namespace đang có nếu muốn giữ dữ liệu vận hành.
+Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger được giữ trên Cloudflare. Không reset hoặc đổi namespace Durable Object khi cập nhật giao diện.
 
-## Quy trình sao lưu
+## Discord Activity
 
-1. Lấy mã nguồn từ phiên bản Worker đang hoạt động trên Cloudflare.
-2. Kiểm tra mã nguồn để tránh đưa credential vào repo.
-3. Lưu vào `worker/index.js`.
-4. Cập nhật `CHANGELOG.md` và `TODO.md` khi có yêu cầu hoặc thay đổi.
-5. Chỉ triển khai lên Cloudflare khi có yêu cầu cập nhật bot; commit GitHub tự nó không làm thay đổi Worker.
+Chủ dự án đã cấu hình theo ảnh xác nhận:
+- Root Prefix `/` → `bot-coc-lio.coc-lio-bot.workers.dev`.
+- Proxy Prefix `/sdk` → `esm.sh`.
 
-## Các chức năng cần bảo toàn
+Secret `DISCORD_CLIENT_SECRET` đã tồn tại trên Worker. Chưa xác minh trực tiếp:
+- OAuth2 Redirect URI `https://127.0.0.1` có trong Developer Portal.
+- **Activities → Settings → Enable Activities** và Supported Platforms đã bật.
+- Luồng OAuth và sử dụng Activity chạy thực tế trên Discord desktop/mobile.
 
-- Giữ lệnh Discord `/coc` và các mục tra cứu bên trong lệnh.
-- Giữ thông tin người chơi, clan, hồ sơ và các luồng thông báo/theo dõi gắn với `/coc`.
-- Không xóa hoặc thay namespace Durable Object và dữ liệu vận hành khi chỉ sửa giao diện hay logic không liên quan.
+## Quy trình
 
-Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO.md](TODO.md) để theo dõi yêu cầu tiếp theo.
+1. Chỉnh mã trên nhánh `ui-redesign`.
+2. Đồng bộ bundle Worker và các file nguồn.
+3. Kiểm tra static, bindings, routes và các chức năng hiện hữu.
+4. Upload Worker Version qua Cloudflare API; không tự chuyển traffic khi chưa đủ kiểm thử.
+5. Ghi kết quả vào `CHANGELOG.md`, `TODO.md` và test plan.
 
-
-## Redesign development branch
-
-The current interface redesign is developed on the separate `ui-redesign` branch. Cloudflare v261 is currently deployed as a 1% canary; 99% of traffic remains on stable v256. It includes a responsive Activity web app, Components V2 dashboard, player/clan/War/ranking lookup APIs, and user-scoped tracking controls. The design branch is not promoted to production until the Discord Developer Portal URL mappings and OAuth secret are configured and client testing passes.
-
-- Development branch: [ui-redesign](https://github.com/HUY-HOA/BOT-COC-LIO/tree/ui-redesign)
-- Immutable rollback snapshot: [LIO](https://github.com/HUY-HOA/BOT-COC-LIO/tree/LIO)
-- Activity UI entry: `/activity`
-- Required Cloudflare Secret for Activity OAuth: `DISCORD_CLIENT_SECRET` (must be entered directly in Cloudflare, never committed)
+- Nhánh phát triển: [ui-redesign](https://github.com/HUY-HOA/BOT-COC-LIO/tree/ui-redesign)
+- Mốc quay lui: [LIO](https://github.com/HUY-HOA/BOT-COC-LIO/tree/LIO)
+- Activity test plan: [docs/ACTIVITY-TEST-PLAN.md](docs/ACTIVITY-TEST-PLAN.md)
