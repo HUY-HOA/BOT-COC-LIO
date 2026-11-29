@@ -168,3 +168,13 @@
 - All **16 bindings** were retained, including the same `BOT_GATEWAY` SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d` and the existing Secret bindings.
 - Version metadata reports `has_preview: false`; no preview URL is available yet.
 - Production remains on Worker version **262 at 100% traffic**. Version 270 is not deployed.
+
+
+## 2026-11-30 — Publish system theme v271
+
+- Worker v270 was uploaded but Cloudflare blocked deployment because the upload metadata omitted the existing SQLite Durable Object export declaration.
+- Re-uploaded as Worker **v271**, explicitly declaring `DiscordGateway` as `type: durable-object`, `storage: sqlite`, plus the default Worker export.
+- Cloudflare deployment **`01bc8142-879c-4f37-bd3c-2fa0961164f4`** sends **100% traffic** to version ID `320e50e2-29ab-4278-81a9-cd267c3edce6`.
+- Verified all 16 bindings, all 7 existing Secret binding names and the original `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Previous v262 remains in Worker version history for rollback.
+- Direct checks from the Cloudflare connector's execution sandbox to the `workers.dev` public hostname returned a connector-level 403; the Activity must be verified from the user's Discord client.

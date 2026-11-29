@@ -66,8 +66,11 @@
 - [x] Synchronize embedded Activity HTML/CSS/JS in Worker bundle.
 - [ ] Test in Discord Android and desktop in both system themes.
 - [ ] Verify contrast, forms, tables and responsive layout on all pages.
-- [x] Upload candidate Cloudflare Worker v270 (version ID `9ce81f62-5c29-4087-a092-c804a0c5bf5f`), compile success in 16 ms; not deployed.
+- [x] Upload candidate v270 (version `9ce81f62-5c29-4087-a092-c804a0c5bf5f`); deployment blocked because the API upload omitted the SQLite Durable Object export declaration.
+- [x] Upload Worker v271 with `DiscordGateway` SQLite export explicitly declared.
+- [x] Deploy v271 at 100% traffic for user preview (deployment `01bc8142-879c-4f37-bd3c-2fa0961164f4`).
+- [x] Verify all 16 bindings and the original `BOT_GATEWAY` namespace remain intact.
+- [ ] User review on Discord Android and desktop in dark/light mode; rollback to v262 if issues occur.
 - [x] Verify all 16 bindings and existing `BOT_GATEWAY` namespace are retained.
 - [x] Verify production remains on v262 at 100% traffic.
-- [ ] Test the candidate in Discord Android and desktop in both system themes; no preview URL is currently available.
-- [ ] Promote v270 only after end-to-end Activity testing.
+- [ ] Verify dark/light appearance, SDK loading and Activity functions in Discord Android and desktop.
