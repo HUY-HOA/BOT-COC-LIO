@@ -50,3 +50,7 @@
 - [ ] Retry Activity login as owner and record the displayed stage/error to isolate the remaining OAuth configuration issue.
 
 - [x] Deploy v268 with Activity JavaScript no-store cache policy.
+
+- [x] Fix Activity SDK import to use Discord's `/.proxy/sdk` URL Mapping path.
+- [x] Route all Activity backend API calls through `/.proxy/activity/api`.
+- [ ] Re-test SDK loading, Discord authorize, OAuth exchange and owner-only access in Discord Android.

@@ -18,11 +18,16 @@ const safe = (value, fallback = "—") => (value === null || value === undefined
 const fmt = (value) => Number.isFinite(Number(value)) ? Math.floor(Number(value)).toLocaleString(state.lang === "vi" ? "vi-VN" : "en-US") : "—";
 function node(tag, cls, text) { const e=document.createElement(tag); if(cls)e.className=cls; if(text!==undefined)e.textContent=String(text); return e; }
 function toast(message) { const el=$("#toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove("show"),3200); }
+function discordProxyPath(path) {
+  const value=String(path || "/");
+  if (value.startsWith("/.proxy/")) return value;
+  return "/.proxy" + (value.startsWith("/") ? value : "/" + value);
+}
 async function api(path, options={}) {
   const headers = new Headers(options.headers || {});
   if(state.accessToken) headers.set("Authorization","Bearer "+state.accessToken);
   if(options.body && typeof options.body !== "string") { headers.set("Content-Type","application/json"); options.body=JSON.stringify(options.body); }
-  const response = await fetch(path,{...options,headers,credentials:"same-origin"});
+  const response = await fetch(discordProxyPath(path),{...options,headers,credentials:"same-origin"});
   let data; try{data=await response.json()}catch{data={error:"INVALID_RESPONSE"}}
   if(!response.ok) throw new Error(data?.message || data?.error || ("HTTP "+response.status));
   return data;
@@ -260,7 +265,7 @@ async function initializeDiscord() {
     if(!config.clientId){renderAccessGate(t("authNeeded"));return;}
     if(!config.activityOAuthReady){renderAccessGate(t("notConfigured"));return;}
     authStage = "tải Discord Embedded App SDK";
-    const {DiscordSDK}=await import("/sdk/@discord/embedded-app-sdk@2.5.0?bundle");
+    const {DiscordSDK}=await import("/.proxy/sdk/@discord/embedded-app-sdk@2.5.0?bundle");
     const sdk=new DiscordSDK(config.clientId);state.sdk=sdk;
     authStage = "kết nối với Discord Client";
     await sdk.ready();

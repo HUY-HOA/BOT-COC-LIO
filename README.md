@@ -123,3 +123,11 @@ The Activity remains owner-only during development. The Worker resolves the Disc
 - GitHub commit: `8900c9cecbd318e67f140d5999258afdfb8c1748`.
 - Set `/activity/app.js` to `Cache-Control: no-store` so the next Activity launch loads the diagnostic code immediately.
 - Kept the owner-only restriction and all existing bindings; the existing `BOT_GATEWAY` namespace remains unchanged.
+
+## Discord Activity URL Mapping usage
+
+The Activity frontend accesses mapped services using Discord's proxy path:
+- SDK package: `/.proxy/sdk/@discord/embedded-app-sdk@2.5.0?bundle` → `/sdk` mapping → `esm.sh`.
+- Worker API: `/.proxy/activity/api/...` → root `/` mapping → `bot-coc-lio.coc-lio-bot.workers.dev`.
+
+Do not call these mapped destinations without the `/.proxy/` prefix from inside the Activity iframe.

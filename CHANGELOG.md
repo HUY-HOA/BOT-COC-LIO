@@ -139,3 +139,12 @@
 - GitHub commit: `8900c9cecbd318e67f140d5999258afdfb8c1748`.
 - Set `/activity/app.js` to `Cache-Control: no-store` so the next Activity launch loads the diagnostic code immediately.
 - Kept the owner-only restriction and all existing bindings; the existing `BOT_GATEWAY` namespace remains unchanged.
+
+
+## 2026-11-30 — Discord Activity proxy path fix
+
+- Corrected the Embedded App SDK dynamic import to `/.proxy/sdk/@discord/embedded-app-sdk@2.5.0?bundle`, matching the configured `/sdk → esm.sh` URL Mapping.
+- Added a single `discordProxyPath()` helper so all Activity API requests are sent through `/.proxy/activity/api/...` and reach the Worker's root mapping.
+- Bumped the Activity app script query to `v=269`.
+- Preserved the temporary owner-only gate at the launch button, OAuth exchange and Activity API layers.
+- No changes to the OAuth scopes, Client Secret, existing Durable Object namespace or user data.
