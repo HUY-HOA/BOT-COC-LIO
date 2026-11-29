@@ -217,3 +217,13 @@
 - Enables top-level read-only browser preview and direct same-origin API paths while keeping OAuth, guild/channel data and tracking restricted to Discord Activity.
 - Includes the allowlisted server-side SDK package proxy from v272.
 - End-to-end user-side confirmation is pending.
+
+
+## 2026-11-30 — Discord Activity dark mode correction
+
+- Root cause: the Activity used `prefers-color-scheme` alone. Discord's manually selected dark theme was not reliably reflected by the embedded WebView, which reported a light scheme and applied the light palette.
+- The public Embedded App SDK reference does not document a current Discord theme property or theme-change event.
+- Activity bootstrap now detects when it is inside an iframe and applies `data-coc-theme="dark"` before CSS loads, guaranteeing the pure-black palette inside Discord.
+- Standalone browser preview continues to follow system `prefers-color-scheme` and live changes.
+- Dark CSS rules are explicitly scoped to the dark data attribute so light media rules cannot override them.
+- CSS cache key is bumped to v274; Worker embedded HTML/CSS synchronized.

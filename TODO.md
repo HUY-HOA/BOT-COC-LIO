@@ -96,3 +96,13 @@
 - [x] Verify all 16 bindings and original `BOT_GATEWAY` namespace retained.
 - [ ] Verify public player/clan/war lookups from a normal mobile browser.
 - [ ] Verify tracking remains unavailable outside Discord and works after Discord OAuth inside Activity.
+
+
+## Discord dark theme correction
+
+- [x] Force the pure-black dark palette inside the Discord Activity iframe, independent of the WebView's reported prefers-color-scheme.
+- [x] Keep standalone browser preview following OS/browser light/dark changes.
+- [x] Apply theme before stylesheet loads to avoid white flash.
+- [x] Re-scope the existing dark palette rules to `html[data-coc-theme="dark"]` so light media rules cannot override Discord mode.
+- [x] Bump CSS cache key to v274 and sync bundled Worker resources.
+- [ ] Verify visually in Discord Android while Discord is in Dark mode.

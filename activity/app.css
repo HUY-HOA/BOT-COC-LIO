@@ -139,3 +139,21 @@
   .toast { background: #ffffff; color: #1d2a20; border-color: rgba(91,145,43,.24); }
   .loading { color: #5f7063; }
 }
+
+
+/* Embedded Discord Activity uses the requested true-black palette even when its webview reports a light OS scheme. */
+html[data-coc-theme="dark"] { color-scheme: dark; }
+html[data-coc-theme="dark"], html[data-coc-theme="dark"] body, html[data-coc-theme="dark"] .app-shell, html[data-coc-theme="dark"] .main-area { background: #000000 !important; }
+html[data-coc-theme="dark"] body { background: #000000 !important; }
+html[data-coc-theme="dark"] .ambient { display: none !important; }
+html[data-coc-theme="dark"] .sidebar { background: rgba(0,0,0,.96); }
+html[data-coc-theme="dark"] .topbar { background: rgba(0,0,0,.92); }
+html[data-coc-theme="dark"] .hero-panel { background: linear-gradient(108deg,#050505 0%,#000000 58%,#060606 100%); }
+html[data-coc-theme="dark"] .server-pill, html[data-coc-theme="dark"] .icon-button, html[data-coc-theme="dark"] .language-toggle, html[data-coc-theme="dark"] .setting-card, html[data-coc-theme="dark"] .small-action { background: #080808; }
+html[data-coc-theme="dark"] .quick-card { background: linear-gradient(145deg,#080808,#020202); }
+html[data-coc-theme="dark"] .quick-card:hover { background: linear-gradient(145deg,#101010,#050505); }
+html[data-coc-theme="dark"] .search-panel, html[data-coc-theme="dark"] .filter-panel { background: linear-gradient(110deg,#070707,#020202); }
+html[data-coc-theme="dark"] .result-card { background: linear-gradient(145deg,#080808,#020202); }
+html[data-coc-theme="dark"] .field input, html[data-coc-theme="dark"] .field select, html[data-coc-theme="dark"] .setting-card select { background: #000000; }
+html[data-coc-theme="dark"] .float-card { background: rgba(5,5,5,.92); }
+html[data-coc-theme="dark"] .toast { background: #080808; }

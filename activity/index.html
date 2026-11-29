@@ -8,7 +8,22 @@
   <meta name="theme-color" content="#f4f6f4" media="(prefers-color-scheme: light)">
   <meta name="description" content="COC-LIO — Clash of Clans command center for Discord">
   <title>COC-LIO Command Center</title>
-  <link rel="stylesheet" href="/activity/app.css?v=270">
+    <script>
+    (() => {
+      const inDiscordActivity = window.parent !== window;
+      const media = window.matchMedia("(prefers-color-scheme: dark)");
+      const applyTheme = () => {
+        document.documentElement.dataset.cocTheme =
+          inDiscordActivity ? "dark" : (media.matches ? "dark" : "light");
+      };
+      applyTheme();
+      if (!inDiscordActivity) {
+        if (typeof media.addEventListener === "function") media.addEventListener("change", applyTheme);
+        else if (typeof media.addListener === "function") media.addListener(applyTheme);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/activity/app.css?v=274">
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
