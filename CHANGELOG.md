@@ -206,3 +206,14 @@
 - OAuth, server/channel discovery and tracking management remain restricted to an authenticated Discord Activity session.
 - Bumped Activity app JavaScript cache key to v273.
 - Prepared Cloudflare Worker v273 for deployment; v272 remains active pending upload checks.
+
+
+## 2026-11-30 — Cloudflare v273 published
+
+- Version **273** deployed at **100% traffic**: `a1e18d56-fe51-43d5-9f9b-6fb6e2aaecc9`.
+- Deployment ID: `63344a45-672d-4b8c-a477-8eadc6e48dc6`.
+- Compile succeeded; startup time **19 ms**.
+- Preserved all **16 bindings**, all 7 Secret bindings and the original `BOT_GATEWAY` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Enables top-level read-only browser preview and direct same-origin API paths while keeping OAuth, guild/channel data and tracking restricted to Discord Activity.
+- Includes the allowlisted server-side SDK package proxy from v272.
+- End-to-end user-side confirmation is pending.

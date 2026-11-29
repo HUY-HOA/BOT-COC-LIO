@@ -92,5 +92,7 @@
 - [x] Allow top-level browser access to the read-only Activity UI.
 - [x] Use direct same-origin Worker API paths outside Discord; keep Discord proxy paths inside the Activity iframe.
 - [x] Keep OAuth, guild/channel discovery and tracking access gated to authenticated Discord Activity.
+- [x] Deploy Worker v273 (version `a1e18d56-fe51-43d5-9f9b-6fb6e2aaecc9`) at 100% traffic (deployment `63344a45-672d-4b8c-a477-8eadc6e48dc6`).
+- [x] Verify all 16 bindings and original `BOT_GATEWAY` namespace retained.
 - [ ] Verify public player/clan/war lookups from a normal mobile browser.
 - [ ] Verify tracking remains unavailable outside Discord and works after Discord OAuth inside Activity.

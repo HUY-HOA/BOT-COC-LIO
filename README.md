@@ -45,6 +45,8 @@ Binding `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger đư�
 
 ## Browser preview and Discord Activity
 
+Cloudflare Worker **v273** is deployed at 100% traffic (deployment `63344a45-672d-4b8c-a477-8eadc6e48dc6`). Standalone browser mode is read-only; OAuth, guild/channel access and tracking remain inside Discord.
+
 The standalone `/activity` page supports read-only browser preview: public player/clan/war lookups use the direct same-origin Worker API. Discord-only features (OAuth, guild/channel access and tracking management) remain available only inside the Discord Activity iframe. The frontend adds `/.proxy` only when running inside Discord.
 
 ## Discord SDK delivery fix
