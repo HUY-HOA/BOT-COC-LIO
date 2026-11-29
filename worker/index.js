@@ -16703,7 +16703,7 @@ async function handleCocLioActivityRequest(req, env, u) {
     return new Response(req.method === "HEAD" ? null : COC_LIO_ACTIVITY_CSS, { status: 200, headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
   }
   if ((req.method === "GET" || req.method === "HEAD") && u.pathname === "/activity/app.js") {
-    return new Response(req.method === "HEAD" ? null : COC_LIO_ACTIVITY_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } });
+    return new Response(req.method === "HEAD" ? null : COC_LIO_ACTIVITY_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   }
   if (!u.pathname.startsWith("/activity/api/")) return null;
   if (!activityRateAllowed(req)) return json({ error: "RATE_LIMITED", message: "Thao tác quá nhanh. Hãy thử lại sau một phút." }, 429);
