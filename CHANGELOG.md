@@ -44,3 +44,11 @@
 - Added clan lookup by name alongside Clan Tag lookup.
 - Added a Clan War League view for the latest round and available war details.
 - Added responsive styling for profile detail panels and search-result cards.
+
+
+## 2026-11-30 — Cloudflare canary v261
+
+- Cloudflare accepted Worker version **261** with no compile errors.
+- Deployed v261 to **1% canary traffic**; stable v256 continues to serve **99%** of traffic.
+- The production Durable Object namespace and existing secret bindings remain attached.
+- Full Activity sign-in remains gated until `DISCORD_CLIENT_SECRET` and Developer Portal URL mappings are configured.
