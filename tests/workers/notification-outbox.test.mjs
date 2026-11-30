@@ -156,4 +156,23 @@ describe("BOT-COC-LIO Durable Object notification outbox", () => {
     expect(state.outbox[0].value.eventId).toBe(result.eventId);
     expect(state.history).toHaveLength(1);
   });
+
+  it("deduplicates concurrent queue calls for the same snapshot transition", async () => {
+    const stub = await createGateway("outbox-concurrent-dedup");
+    await stub.setOwnerNotificationChannel(CHANNEL_ID);
+    const input = makeInput();
+
+    const calls = [0, 1, 2, 3].map(delay =>
+      new Promise(resolve => setTimeout(resolve, delay)).then(() => stub.queueChangeNotification(input))
+    );
+    const results = await Promise.all(calls);
+    const historyKey = "tracked_player_history:" + GUILD_ID + ":" + PLAYER_TAG;
+    const state = await inspectOutbox(stub, historyKey);
+
+    expect(new Set(results.map(result => result.eventId)).size).toBe(1);
+    expect(results.filter(result => result.queued).length).toBe(1);
+    expect(state.outbox).toHaveLength(1);
+    expect(state.history).toHaveLength(1);
+  });
+
 });
