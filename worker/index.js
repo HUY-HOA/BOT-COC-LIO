@@ -5417,9 +5417,15 @@ function normalizeTrackedPlayerBattleLog(response) {
   for (const entry of entries) {
     // Do not discard an otherwise useful battle just because its timestamp is absent.
     // Other stable fields provide a deterministic fallback identity for such payloads.
-    const key = [
+    const legacyKey = [
+      entry.battleTimestamp,
+      entry.attack === true ? "A" : entry.attack === false ? "D" : "?",
+      entry.opponentPlayerTag || "",
+      entry.battleType || ""
+    ].join("|");
+    const fallbackKey = [
       entry.battleId || "",
-      entry.battleTimestamp || "untimed",
+      "untimed",
       entry.attack === true ? "A" : entry.attack === false ? "D" : "?",
       entry.opponentPlayerTag || entry.opponentName || "",
       entry.battleType || "",
@@ -5430,6 +5436,7 @@ function normalizeTrackedPlayerBattleLog(response) {
       JSON.stringify(entry.extraLootedResources),
       JSON.stringify(entry.availableLoot)
     ].join("|");
+    const key = entry.battleTimestamp ? legacyKey : fallbackKey;
     if (!unique.has(key)) unique.set(key, { ...entry, key });
   }
   return [...unique.values()].slice(0, 30);
