@@ -5236,7 +5236,11 @@ var SCALAR_FIELDS = [
   { key: "clanRole", type: "text", vi: "Vai tr\xF2 trong h\u1ED9i", en: "Clan role" },
   { key: "warPreference", type: "text", vi: "\u01AFu ti\xEAn chi\u1EBFn tranh", en: "War preference" },
   { key: "league", type: "text", vi: "Gi\u1EA3i L\xE0ng ch\xEDnh", en: "Home Village league" },
+  { key: "leagueId", type: "number", vi: "ID gi\u1EA3i L\xE0ng ch\xEDnh", en: "Home Village league ID" },
+  { key: "leagueTierId", type: "number", vi: "ID c\u1EA5p gi\u1EA3i", en: "League tier ID" },
+  { key: "leagueTierName", type: "text", vi: "C\u1EA5p gi\u1EA3i", en: "League tier" },
   { key: "builderBaseLeague", type: "text", vi: "Gi\u1EA3i Th\u1EE3 x\xE2y", en: "Builder Base league" },
+  { key: "builderBaseLeagueId", type: "number", vi: "ID gi\u1EA3i Th\u1EE3 x\xE2y", en: "Builder Base league ID" },
   { key: "legendCurrentTrophies", type: "number", vi: "C\xFAp Huy\u1EC1n tho\u1EA1i m\xF9a hi\u1EC7n t\u1EA1i", en: "Current Legend trophies" },
   { key: "legendPreviousTrophies", type: "number", vi: "C\xFAp Huy\u1EC1n tho\u1EA1i m\xF9a tr\u01B0\u1EDBc", en: "Previous Legend trophies" },
   { key: "legendBestTrophies", type: "number", vi: "K\u1EF7 l\u1EE5c Huy\u1EC1n tho\u1EA1i", en: "Best Legend trophies" },
@@ -5351,7 +5355,11 @@ function buildTrackedPlayerSnapshot(player) {
     else if (field2.key === "clanTag") value = clan ? textOrNull(clan.tag, 20) : clanPresent ? "\u2014" : null;
     else if (field2.key === "clanRole") value = textOrNull(source.role || clan?.role, 30) || (clanPresent ? "\u2014" : null);
     else if (field2.key === "league") value = localizedName3(source.league?.name);
+    else if (field2.key === "leagueId") value = source.league?.id;
+    else if (field2.key === "leagueTierId") value = source.leagueTier?.id;
+    else if (field2.key === "leagueTierName") value = localizedName3(source.leagueTier?.name);
     else if (field2.key === "builderBaseLeague") value = localizedName3(source.builderBaseLeague?.name);
+    else if (field2.key === "builderBaseLeagueId") value = source.builderBaseLeague?.id;
     else if (field2.key === "legendCurrentTrophies") value = seasonTrophies(legend.currentSeason);
     else if (field2.key === "legendPreviousTrophies") value = seasonTrophies(legend.previousSeason);
     else if (field2.key === "legendBestTrophies") value = seasonTrophies(legend.bestSeason);
@@ -5383,7 +5391,7 @@ __name(buildTrackedPlayerSnapshot, "buildTrackedPlayerSnapshot");
 function normalizeTrackedPlayerBattleLog(response) {
   const raw = Array.isArray(response) ? response : Array.isArray(response?.items) ? response.items : [];
   const normalizeResources = (list) => (Array.isArray(list) ? list : []).slice(0, 10).map((resource) => ({ name: textOrNull(resource?.name || resource?.type || resource?.resource || resource?.id, 30) || "Tài nguyên", amount: numberOrNull6(resource?.amount ?? resource?.value) })).filter((resource) => resource.amount !== null).sort((a, b) => a.name.localeCompare(b.name));
-  const entries = raw.slice(0, 30).map((entry) => ({ battleTimestamp: textOrNull(entry?.battleTimestamp || entry?.timestamp || entry?.battleTime, 50), battleType: textOrNull(entry?.battleType, 40), attack: booleanOrNull(entry?.attack), opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20), opponentName: textOrNull(entry?.opponentName, 80), opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel), stars: numberOrNull6(entry?.stars), destructionPercentage: numberOrNull6(entry?.destructionPercentage), duration: numberOrNull6(entry?.battleTime ?? entry?.duration), lootedResources: normalizeResources(entry?.lootedResources), extraLootedResources: normalizeResources(entry?.extraLootedResources), armyShareCode: textOrNull(entry?.armyShareCode, 200) })).filter((entry) => entry.battleTimestamp);
+  const entries = raw.slice(0, 30).map((entry) => ({ battleTimestamp: textOrNull(entry?.battleTimestamp || entry?.timestamp || entry?.battleTime, 50), battleType: textOrNull(entry?.battleType, 40), attack: booleanOrNull(entry?.attack), opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20), opponentName: textOrNull(entry?.opponentName, 80), opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel), stars: numberOrNull6(entry?.stars), destructionPercentage: numberOrNull6(entry?.destructionPercentage), duration: numberOrNull6(entry?.battleTime ?? entry?.duration), lootedResources: normalizeResources(entry?.lootedResources), extraLootedResources: normalizeResources(entry?.extraLootedResources), availableLoot: normalizeResources(entry?.availableLoot), armyShareCode: textOrNull(entry?.armyShareCode, 200) })).filter((entry) => entry.battleTimestamp);
   const unique = new Map();
   for (const entry of entries) { const key = [entry.battleTimestamp, entry.attack === true ? "A" : entry.attack === false ? "D" : "?", entry.opponentPlayerTag || "", entry.battleType || ""].join("|"); if (!unique.has(key)) unique.set(key, { ...entry, key }); }
   return [...unique.values()].slice(0, 30);
@@ -5472,7 +5480,8 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "NH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
       const result = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
       const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
-      const parts = [battle.battleType, opponent, result, resources ? "Cướp được: " + resources : ""].filter(Boolean);
+      const availableLoot = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
+      const parts = [battle.battleType, opponent, result, resources ? "Cướp được: " + resources : "", availableLoot ? "Có thể cướp: " + availableLoot : ""].filter(Boolean);
       addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp });
     }
   }
@@ -6062,8 +6071,12 @@ function normalizeTrackedClanMemberList(value, declaredCount) {
       donationsReceived: numberOrNull8(raw.donationsReceived),
       clanRank: numberOrNull8(raw.clanRank ?? raw.rank),
       previousClanRank: numberOrNull8(raw.previousClanRank ?? raw.previousRank),
-      leagueName: localizedName4(raw.leagueName ?? raw.league?.name ?? raw.leagueTier?.name),
-      builderBaseLeagueName: localizedName4(raw.builderBaseLeagueName ?? raw.builderBaseLeague?.name)
+      leagueName: localizedName4(raw.leagueName ?? raw.league?.name),
+      leagueTierId: numberOrNull8(raw.leagueTier?.id),
+      leagueTierName: localizedName4(raw.leagueTier?.name),
+      builderBaseLeagueName: localizedName4(raw.builderBaseLeagueName ?? raw.builderBaseLeague?.name),
+      builderBaseLeagueId: numberOrNull8(raw.builderBaseLeague?.id),
+      playerHouse: Array.isArray(raw.playerHouse?.elements) ? raw.playerHouse.elements.map((element) => ({ id: numberOrNull8(element?.id), type: textOrNull2(element?.type) })) : null
     });
   }
   return members.sort((a, b) => a.tag.localeCompare(b.tag));
@@ -6085,7 +6098,11 @@ function mergeTrackedClanMemberLists(previous, current) {
     "clanRank",
     "previousClanRank",
     "leagueName",
-    "builderBaseLeagueName"
+    "leagueTierId",
+    "leagueTierName",
+    "builderBaseLeagueName",
+    "builderBaseLeagueId",
+    "playerHouse"
   ];
   return current.map((member) => {
     const oldMember = previousByTag.get(member.tag) || {};
@@ -6133,6 +6150,13 @@ function normalizeTrackedWarSide(side) {
   return {
     tag: textOrNull2(side.tag),
     name: textOrNull2(side.name),
+    clanLevel: numberOrNull8(side.clanLevel),
+    expEarned: numberOrNull8(side.expEarned),
+    badgeUrls: isRecord14(side.badgeUrls) ? {
+      small: textOrNull2(side.badgeUrls.small),
+      medium: textOrNull2(side.badgeUrls.medium),
+      large: textOrNull2(side.badgeUrls.large)
+    } : null,
     stars: numberOrNull8(side.stars),
     destructionPercentage: numberOrNull8(side.destructionPercentage),
     attacks: numberOrNull8(side.attacks),
@@ -6142,6 +6166,15 @@ function normalizeTrackedWarSide(side) {
       name: textOrNull2(member?.name),
       mapPosition: numberOrNull8(member?.mapPosition),
       townhallLevel: numberOrNull8(member?.townhallLevel),
+      opponentAttacks: numberOrNull8(member?.opponentAttacks),
+      bestOpponentAttack: member?.bestOpponentAttack ? {
+        order: numberOrNull8(member.bestOpponentAttack.order),
+        attackerTag: textOrNull2(member.bestOpponentAttack.attackerTag),
+        defenderTag: textOrNull2(member.bestOpponentAttack.defenderTag),
+        stars: numberOrNull8(member.bestOpponentAttack.stars),
+        destructionPercentage: numberOrNull8(member.bestOpponentAttack.destructionPercentage),
+        duration: numberOrNull8(member.bestOpponentAttack.duration)
+      } : null,
       attacks: (Array.isArray(member?.attacks) ? member.attacks : []).slice(0, 10).map((attack) => ({
         order: numberOrNull8(attack?.order),
         attackerTag: textOrNull2(attack?.attackerTag),
@@ -6521,7 +6554,11 @@ function diffTrackedClanSnapshots(previous, current) {
         ["clanRank", "number", "Th\u1EE9 h\u1EA1ng trong h\u1ED9i", "Clan rank"],
         ["previousClanRank", "number", "Th\u1EE9 h\u1EA1ng h\u1ED9i tr\u01B0\u1EDBc \u0111\xF3", "Previous clan rank"],
         ["leagueName", "text", "Gi\u1EA3i L\xE0ng ch\xEDnh", "Home Village league"],
-        ["builderBaseLeagueName", "text", "Gi\u1EA3i Th\u1EE3 x\xE2y", "Builder Base league"]
+        ["leagueTierId", "number", "ID c\u1EA5p gi\u1EA3i", "League tier ID"],
+        ["leagueTierName", "text", "C\u1EA5p gi\u1EA3i", "League tier"],
+        ["builderBaseLeagueName", "text", "Gi\u1EA3i Th\u1EE3 x\xE2y", "Builder Base league"],
+        ["builderBaseLeagueId", "number", "ID gi\u1EA3i Th\u1EE3 x\xE2y", "Builder Base league ID"],
+        ["playerHouse", "text", "Nhà người chơi", "Player House"]
       ];
       for (const [field2, type, labelVi, labelEn] of memberFields) {
         const oldValue = previousMember[field2] ?? null;
