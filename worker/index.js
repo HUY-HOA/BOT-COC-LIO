@@ -5888,7 +5888,7 @@ function buildTrackingDeliveryTargets({
   const people = normalizePeople(subscribers);
   const safeIconUrl = safeTrackingIconUrl(iconUrl);
   const selectedChannelId = String(ownerChannelId || "");
-  const mirrorEnabled = /^\d{16,22}$/.test(selectedChannelId);
+  const ownerChannelEnabled = /^\d{16,22}$/.test(selectedChannelId);
   const targets = [];
   for (const person of people) {
     if (!person.userId || !person.content) continue;
@@ -5908,20 +5908,19 @@ function buildTrackingDeliveryTargets({
       nextAttemptAt: 0,
       leaseUntil: 0
     });
-    if (mirrorEnabled) {
-      targets.push({
-        id: "channel-mirror:" + person.userId,
-        kind: "channel_mirror",
-        destinationId: selectedChannelId,
-        mirrorOf: dmTargetId,
-        content: dmContent,
-        iconUrl: safeIconUrl,
-        state: "pending",
-        attempts: 0,
-        nextAttemptAt: 0,
-        leaseUntil: 0
-      });
-    }
+  }
+  if (ownerChannelEnabled && clipped(content, 1950)) {
+    targets.push({
+      id: "owner-channel",
+      kind: "owner_channel",
+      destinationId: selectedChannelId,
+      content: clipped(content, 1950),
+      iconUrl: safeIconUrl,
+      state: "pending",
+      attempts: 0,
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
   }
   return targets;
 }
@@ -9720,7 +9719,7 @@ function dashboardV2Components(interaction, includeOwnerControls = false, activi
   const vi = isVietnamese4(interaction);
   const header = buildCocContainer([
     buildCocTextDisplay("## " + (vi ? "COC-LIO • BẢNG ĐIỀU KHIỂN" : "COC-LIO • DASHBOARD")),
-    buildCocTextDisplay(vi ? "Tra cứu và theo dõi Clash of Clans." : "Clash of Clans lookup and monitoring."),
+    buildCocTextDisplay(vi ? "Theo dõi thay đổi Clash of Clans." : "Clash of Clans change tracking."),
     { type: COC_COMPONENT_TYPES.SEPARATOR, divider: true, spacing: 1 }
   ], { accentColor: 0x00FF00 });
   return [header, ...dashboardComponents(interaction, includeOwnerControls, activityEnabled)].filter(Boolean);
@@ -10331,7 +10330,7 @@ async function renderOwnerDashboard(interaction, env) {
         fields: [
           { name: tr(interaction, "L\xE0ng \u0111ang theo d\xF5i", "Tracked villages"), value: String(new Set(trackedPlayersInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "H\u1ED9i \u0111ang theo d\xF5i", "Tracked clans"), value: String(new Set(trackedClansInGuild.map((record) => record.tag)).size), inline: true },
-          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o to\xE0n c\u1EE5c", "DM mirror channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false }
+          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o to\xE0n c\u1EE5c", "Owner notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false }
         ]
       }
     ));
@@ -10397,7 +10396,7 @@ async function renderOwnerDashboard(interaction, env) {
     buttonRows.push({ type: 1, components: [{
       type: 8,
       custom_id: "coc_owner_alert_channel_select",
-      placeholder: tr(interaction, "Ch\u1ECDn k\xEAnh th\xF4ng b\xE1o chung cho t\u1EA5t c\u1EA3 ng\u01B0\u1EDDi d\xF9ng", "Select the channel that receives copies of tracking DMs"),
+      placeholder: tr(interaction, "Ch\u1ECDn k\xEAnh th\xF4ng b\xE1o chung cho t\u1EA5t c\u1EA3 ng\u01B0\u1EDDi d\xF9ng", "Select the channel for full player and clan change alerts"),
       channel_types: [0, 5],
       min_values: 1,
       max_values: 1
@@ -10406,7 +10405,7 @@ async function renderOwnerDashboard(interaction, env) {
       type: 2,
       style: 4,
       custom_id: "coc_owner_alert_channel_clear",
-      label: tr(interaction, "T\u1EAFt k\xEAnh th\xF4ng b\xE1o chung", "Disable DM mirror channel"),
+      label: tr(interaction, "T\u1EAFt k\xEAnh th\xF4ng b\xE1o chung", "Disable owner alert channel"),
       disabled: !ownerNotificationChannel
     }] });
   }
@@ -10667,7 +10666,7 @@ __name(renderSystemDiagnostics, "renderSystemDiagnostics");
 
 async function handleComponentInteraction(interaction, env, ctx) {
   const customId = String(interaction.data?.custom_id || "");
-  const allowedComponent = customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
     return responseMessage(tr(
       interaction,
@@ -13281,7 +13280,7 @@ async function renderTrackedPlayers(interaction, env, requestedPage = 0, notice 
     { type: 2, style: 2, label: tr(interaction, "Sau \u25B6", "Next \u25B6"), custom_id: "coc_tracked_players_page:" + Math.min(pageCount - 1, page + 1), disabled: page >= pageCount - 1 },
     { type: 2, style: 1, label: tr(interaction, "L\xE0m m\u1EDBi", "Refresh"), custom_id: "coc_tracked_players_refresh:" + page, emoji: { name: "\u{1F504}" } }
   ] });
-  components.push({ type: 1, components: [{ type: 2, style: 2, custom_id: "coc_group:lookup", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Back to Lookup"), emoji: { name: "\u21A9\uFE0F" } }] });
+  components.push({ type: 1, components: [{ type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Dashboard"), emoji: { name: "\u21A9\uFE0F" } }] });
   return responseEmbeds(interaction, [makeEmbed(
     interaction,
     vi ? "NG\u01AF\u1EDCI CH\u01A0I \u0110ANG \u0110\u01AF\u1EE2C THEO D\xD5I" : "TRACKED PLAYERS",
@@ -13319,7 +13318,7 @@ async function renderTrackedPlayerHistory(interaction, env, rawTag, requestedPag
       { type: 2, style: 2, custom_id: "coc_tracked_players_history_page:" + tag + ":" + Math.min(pageCount - 1, page + 1), label: tr(interaction, "Sau \u25B6", "Next \u25B6"), disabled: page >= pageCount - 1 }
     ] },
     { type: 1, components: [
-      { type: 2, style: 2, custom_id: "coc_group:lookup", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Back to Lookup"), emoji: { name: "\u21A9\uFE0F" } },
+      { type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Dashboard"), emoji: { name: "\u21A9\uFE0F" } },
       { type: 2, style: 2, custom_id: "coc_tracked_players_refresh:0", label: tr(interaction, "Danh s\xE1ch theo d\xF5i", "Tracked list") }
     ] }
   ];
@@ -13426,8 +13425,8 @@ async function renderTrackedClans(interaction, env, requestedPage = 0, notice = 
     {
       type: 2,
       style: 2,
-      custom_id: "coc_group:clans",
-      label: tr(interaction, "Quay l\u1EA1i m\u1EE5c H\u1ED9i", "Back to clans"),
+      custom_id: "coc_home",
+      label: tr(interaction, "Quay l\u1EA1i m\u1EE5c H\u1ED9i", "Dashboard"),
       emoji: { name: "\u21A9\uFE0F" }
     }
   ] });
@@ -15405,32 +15404,30 @@ var DiscordGateway = class extends DurableObject {
       }
       let targets = item.targets.map((target) => ({ ...target }));
       let itemChanged = false;
-      const currentOwnerChannelId = targets.some((target) => target.kind === "dm" || target.kind === "channel_mirror")
+      const currentOwnerChannelId = targets.some((target) => ["dm", "channel_mirror", "owner_channel"].includes(String(target?.kind || "")))
         ? await this.getOwnerNotificationChannel()
         : "";
-      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || ""))) {
-        const missingMirrors = [];
-        for (const dmTarget of targets) {
-          if (dmTarget.kind !== "dm" || dmTarget.ownerBroadcast === true || ["failed", "cancelled"].includes(String(dmTarget.state || ""))) continue;
-          if (targets.some((entry) => entry.kind === "channel_mirror" && entry.mirrorOf === dmTarget.id)) continue;
-          const userId = String(dmTarget.destinationId || "");
-          if (!/^\d{16,22}$/.test(userId)) continue;
-          missingMirrors.push({
-            id: "channel-mirror:" + userId,
-            kind: "channel_mirror",
+      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && clipped(item.content || "", 1950)) {
+        let ownerTarget = targets.find((target) => target.kind === "owner_channel");
+        if (!ownerTarget) {
+          ownerTarget = {
+            id: "owner-channel",
+            kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            mirrorOf: dmTarget.id,
-            content: dmTarget.content || "",
-            iconUrl: dmTarget.iconUrl || item.iconUrl || "",
+            content: clipped(item.content, 1950),
+            iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
             nextAttemptAt: 0,
             leaseUntil: 0
-          });
-        }
-        if (missingMirrors.length) {
-          targets.push(...missingMirrors);
+          };
+          targets.push(ownerTarget);
           itemChanged = true;
+        } else {
+          if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
+          const fullContent = clipped(item.content || ownerTarget.content || "", 1950);
+          if (fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
+          if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
       }
       for (const target of targets) {
@@ -15469,19 +15466,16 @@ var DiscordGateway = class extends DurableObject {
               itemChanged = true;
             }
           }
-        } else if (target.kind === "channel_mirror") {
-          const dmTarget = targets.find((entry) => entry.id === target.mirrorOf && entry.kind === "dm");
-          if (!dmTarget || ["failed", "cancelled"].includes(String(dmTarget.state || "")) || !/^\d{16,22}$/.test(String(currentOwnerChannelId || ""))) {
+        } else if (target.kind === "owner_channel") {
+          if (!/^\d{16,22}$/.test(String(currentOwnerChannelId || ""))) {
             target.state = "cancelled";
             target.leaseUntil = 0;
             itemChanged = true;
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            if (dmTarget.state === "delivered") {
-              target.content = dmTarget.content || target.content;
-              target.iconUrl = dmTarget.iconUrl || item.iconUrl || "";
-            }
+            target.content = clipped(item.content || target.content || "", 1950);
+            target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {
           target.state = "cancelled";
@@ -15507,25 +15501,7 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
           continue;
         }
-        if (target.kind === "channel_mirror") {
-          const dmTarget = targets.find((entry) => entry.id === target.mirrorOf && entry.kind === "dm");
-          if (!dmTarget || ["failed", "cancelled"].includes(String(dmTarget.state || ""))) {
-            target.state = "cancelled";
-            target.leaseUntil = 0;
-            itemChanged = true;
-            cancelled++;
-            continue;
-          }
-          if (dmTarget.state !== "delivered") {
-            target.nextAttemptAt = Math.max(
-              Number(dmTarget.nextAttemptAt || 0),
-              Number(dmTarget.leaseUntil || 0),
-              Date.now() + 5000
-            );
-            target.leaseUntil = 0;
-            itemChanged = true;
-            continue;
-          }
+        if (target.kind === "owner_channel") {
           const currentChannelId = await this.getOwnerNotificationChannel();
           if (!/^\d{16,22}$/.test(String(currentChannelId || ""))) {
             target.state = "cancelled";
@@ -15536,8 +15512,8 @@ var DiscordGateway = class extends DurableObject {
           }
           destinationId = String(currentChannelId);
           target.destinationId = destinationId;
-          target.content = dmTarget.content || target.content;
-          target.iconUrl = dmTarget.iconUrl || item.iconUrl || "";
+          target.content = clipped(item.content || target.content || "", 1950);
+          target.iconUrl = target.iconUrl || item.iconUrl || "";
         } else if (target.kind !== "dm" || target.ownerBroadcast === true) {
           target.state = "cancelled";
           target.leaseUntil = 0;
@@ -15545,7 +15521,7 @@ var DiscordGateway = class extends DurableObject {
           cancelled++;
           continue;
         }
-        if (target.kind === "channel_mirror" && !/^\d{16,22}$/.test(destinationId)) {
+        if (target.kind === "owner_channel" && !/^\d{16,22}$/.test(destinationId)) {
           target.state = "failed";
           target.lastError = "Invalid notification channel ID.";
           itemChanged = true;
@@ -15597,7 +15573,7 @@ var DiscordGateway = class extends DurableObject {
               nonce: String(target.nonce),
               enforce_nonce: true
             },
-            target.kind === "dm" ? "send subscriber private change notification" : "send tracking notification copy to selected channel",
+            target.kind === "dm" ? "send subscriber private change notification" : "send independent owner channel change notification",
             this
           );
           target.state = "delivered";
