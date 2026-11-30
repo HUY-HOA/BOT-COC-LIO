@@ -15733,6 +15733,8 @@ var DiscordGateway = class extends DurableObject {
         channelId,
         locale: String(input.locale || "vi").slice(0, 12),
         content: String(input.content || "").slice(0, 200000),
+        ownerContent: String(input.ownerContent || input.content || "").slice(0, 200000),
+        ownerLocale,
         changes: Array.isArray(input.changes) ? input.changes.slice(0, 1000) : [],
         iconUrl,
         targets,
@@ -15859,7 +15861,8 @@ var DiscordGateway = class extends DurableObject {
             id: "owner-channel",
             kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            content: clipped(item.content, 200000),
+            content: clipped(item.ownerContent || item.content, 200000),
+            locale: localeValue(item.ownerLocale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi"),
             iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
@@ -15870,7 +15873,7 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
         } else {
           if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
-          const fullContent = clipped(item.content || ownerTarget.content || "", 200000);
+          const fullContent = clipped(ownerTarget.content || item.ownerContent || item.content || "", 200000);
           if (fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
           if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
@@ -15935,8 +15938,8 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            target.content = clipped(target.content || item.content || "", 200000);
-            target.locale = localeValue(target.locale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
+            target.content = clipped(target.content || item.ownerContent || item.content || "", 200000);
+            target.locale = localeValue(target.locale || item.ownerLocale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {

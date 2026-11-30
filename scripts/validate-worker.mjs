@@ -112,5 +112,7 @@ for (const marker of [
   "buildUnknownApiFieldInventory",
   "markExtraPollFailure"
 ]) assert.ok(source.includes(marker), `Missing required implementation marker: ${marker}`);
+assert.ok(source.includes("clipped(ownerTarget.content || item.ownerContent || item.content ||"), "Owner outbox refresh must preserve owner-specific language.");
+assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||").toString(), "Owner-specific body must be persisted in the outbox.");
 
 console.log("BOT-COC-LIO feature validation: PASS");
