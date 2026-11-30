@@ -299,3 +299,26 @@ Production vẫn v283; không upload hoặc deploy nhánh này.
 - Test thay snapshot, poll timestamp hoặc loại đối tượng tạo event ID khác.
 - Đã thêm contract test xác nhận Worker gọi helper chung.
 - Production chưa đổi; event ID hiện dùng tiếp tục theo đúng công thức hiện hành.
+
+
+## 16. Event identity, delivery policy and current gate status (2026-11-30)
+
+- Đã thêm `buildChangeNotificationEventId` vào `src/notifications/delivery_policy.js` và chuyển phần hash event ID ra khỏi method Durable Object. Method `changeNotificationEventId` hiện ủy quyền cho helper, giữ nguyên JSON payload, SHA-256 và độ dài 24 ký tự hex.
+- Bổ sung 2 test event identity: cùng transition phải có cùng ID; thay snapshot, poll timestamp hoặc kind phải tạo ID khác.
+- Delivery policy suite hiện có **13/13 PASS** trên Node.js v22.16.0; tổng test hành vi module đã chạy riêng **39/39 PASS** (8 subscriber + 6 filter + 5 security + 7 delivery targets + 13 delivery policy).
+- Static scan Worker mới SHA `49972523f004b7fe4e0ab68dd8b3bacf5608c9d1`: **11/11 PASS**; xác nhận 5 module import, không còn implementation duplicate, event ID/retry/nonce/terminal result delegations, `/coc`, DO/binding, storage prefixes, limits/history, owner/DM separation, polling caps và Components V2 v283 fix.
+
+### Cổng build và CI
+
+- GitHub Actions run mới nhất trước lần ghi tài liệu này: `46397705212`, conclusion `failure`; job `verify` không có `steps` (API trả `steps: null`) và lấy log job vẫn trả 404 ở những lần trước. CI chưa thực thi được `npm install`, `node --check`, test repo hoặc Wrangler dry-run.
+- Không xác định nguyên nhân runner từ dữ liệu hiện có; không khẳng định lỗi code hay xác nhận Actions bị tắt. Hiện chưa có runner/job log để kết luận.
+- `npm run check:syntax` đã bao gồm tất cả 6 file JavaScript (Worker + 5 source modules). `npm run verify` vẫn chạy check và Wrangler dry-run; chưa có kết quả chạy thực tế.
+- Node local đã xác nhận module delivery policy syntax và 13 bài test đạt. Chưa xác nhận cú pháp toàn Worker bundle bằng Node và chưa build module graph với Wrangler.
+
+### Trạng thái an toàn và production
+
+- Worker source trên nhánh phát triển: `worker/index.js` blob SHA `49972523f004b7fe4e0ab68dd8b3bacf5608c9d1`.
+- GitHub `main` vẫn ở commit v283 baseline `48d37cfdbe9ae71b053eb98c5d1ec6ff6f80b2df`; nhánh `work/complete-bot-spec` đi trước, không đi sau. Chưa hợp nhất.
+- Chỉ các file bot source/tests/docs/config đã được thay đổi. Không có `webapp/` trong danh sách file thay đổi.
+- Không chạy Wrangler deploy, không upload Worker version mới, không tạo/đổi Durable Object namespace, không áp dụng migration, không đổi bindings/secrets, không thay dữ liệu production.
+- Production vẫn chạy Worker v283. Refactor hiện tại chưa đủ điều kiện nghiệm thu end-to-end.
