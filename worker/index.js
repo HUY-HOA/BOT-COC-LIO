@@ -5441,7 +5441,28 @@ function diffTrackedPlayerSnapshots(previous, current) {
   const before = mergeTrackedPlayerSnapshot({}, previous);
   const after = mergeTrackedPlayerSnapshot({}, current);
   const changes = [];
+  const previousClanKnown = before.clanTag !== null && before.clanTag !== void 0;
+  const currentClanKnown = after.clanTag !== null && after.clanTag !== void 0;
+  const previousClanTag = normalizePlayerTag(before.clanTag);
+  const currentClanTag = normalizePlayerTag(after.clanTag);
+  const clanMembershipChanged = previousClanKnown && currentClanKnown && previousClanTag !== currentClanTag;
+  if (clanMembershipChanged) {
+    const previousClanText = previousClanTag ? String(before.clanName || previousClanTag) + " (" + previousClanTag + ")" : "Không thuộc Hội";
+    const currentClanText = currentClanTag ? String(after.clanName || currentClanTag) + " (" + currentClanTag + ")" : "Không thuộc Hội";
+    const eventType = !previousClanTag && currentClanTag ? "joined" : previousClanTag && !currentClanTag ? "left" : "transferred";
+    const labelVi = eventType === "joined" ? "Gia nhập Hội" : eventType === "left" ? "Rời Hội" : "Chuyển Hội";
+    const labelEn = eventType === "joined" ? "Joined clan" : eventType === "left" ? "Left clan" : "Transferred clan";
+    addChange(changes, {
+      key: "clan.membership." + eventType,
+      type: "text",
+      labelVi,
+      labelEn,
+      before: previousClanText,
+      after: currentClanText
+    });
+  }
   for (const field2 of SCALAR_FIELDS) {
+    if (field2.key === "clanTag" || clanMembershipChanged && field2.key === "clanName") continue;
     const oldValue = before[field2.key];
     const newValue = after[field2.key];
     if (oldValue === null || newValue === null || oldValue === newValue) continue;
@@ -5460,26 +5481,30 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const key = String(season.key || season.leagueSeasonId);
       const oldSeason = oldSeasons.get(key);
       if (!oldSeason) {
-        const parts = ["Cúp cuối mùa: " + (season.leagueTrophies ?? "—"), "Hạng: " + (season.placement ?? "—"), "Thắng tấn công: " + (season.attackWins ?? "—"), "Thua tấn công: " + (season.attackLosses ?? "—"), "Sao tấn công: " + (season.attackStars ?? "—"), "Thắng phòng thủ: " + (season.defenseWins ?? "—"), "Thua phòng thủ: " + (season.defenseLosses ?? "—"), "Sao bị phá: " + (season.defenseStars ?? "—")];
+        const parts = ["Season ending trophies: " + (season.leagueTrophies ?? "—"), "Placement: " + (season.placement ?? "—"), "Attack wins: " + (season.attackWins ?? "—"), "Attack losses: " + (season.attackLosses ?? "—"), "Attack stars: " + (season.attackStars ?? "—"), "Defense wins: " + (season.defenseWins ?? "—"), "Defense losses: " + (season.defenseLosses ?? "—"), "Defense stars: " + (season.defenseStars ?? "—")];
         addChange(changes, { key: "leagueHistory.season." + key, type: "text", labelVi: "Kết quả mùa Huyền thoại #" + key, labelEn: "Legend season result #" + key, before: "Chưa có", after: parts.join(" • ") });
         continue;
       }
       const seasonMetrics = [["leagueTrophies", "Cúp cuối mùa", "Season ending trophies"], ["placement", "Thứ hạng mùa", "Season placement"], ["attackWins", "Thắng tấn công", "Attack wins"], ["attackLosses", "Thua tấn công", "Attack losses"], ["attackStars", "Sao tấn công", "Attack stars"], ["defenseWins", "Thắng phòng thủ", "Defense wins"], ["defenseLosses", "Thua phòng thủ", "Defense losses"], ["defenseStars", "Sao bị phá", "Defense stars"], ["maxBattles", "Tổng trận tối đa", "Maximum battles"]];
-      for (const [field, labelVi, labelEn] of seasonMetrics) { const beforeValue = numberOrNull6(oldSeason[field]); const afterValue = numberOrNull6(season[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) addChange(changes, { key: "leagueHistory." + key + "." + field, type: "number", labelVi: labelVi + " • Mùa " + key, labelEn: labelEn + " • Season " + key, before: beforeValue, after: afterValue }); }
+      for (const [field, labelVi, labelEn] of seasonMetrics) {
+        const beforeValue = numberOrNull6(oldSeason[field]);
+        const afterValue = numberOrNull6(season[field]);
+        if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) addChange(changes, { key: "leagueHistory." + key + "." + field, type: "number", labelVi: labelVi + " • Mùa " + key, labelEn: labelEn + " • Season " + key, before: beforeValue, after: afterValue });
+      }
     }
   }
   if (Array.isArray(previous?.battleLog) && Array.isArray(after.battleLog)) {
     const previousBattleKeys = new Set(previous.battleLog.map((battle) => String(battle?.key || [battle?.battleTimestamp, battle?.attack === true ? "A" : battle?.attack === false ? "D" : "?", battle?.opponentPlayerTag || "", battle?.battleType || ""].join("|"))));
     for (const battle of after.battleLog) {
-      if (previousBattleKeys.has(battle.key) || changes.length >= 80) continue;
+      if (previousBattleKeys.has(battle.key)) continue;
       const directionVi = battle.attack === true ? "Tấn công" : battle.attack === false ? "Phòng thủ" : "Trận đấu";
       const directionEn = battle.attack === true ? "Attack" : battle.attack === false ? "Defense" : "Battle";
-      const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "NH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
+      const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "TH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
       const result = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
       const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
       const available = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
-      const parts = [battle.battleType, opponent, result, resources ? (language === "en" ? "Loot: " : "Đã cướp: ") + resources : "", available ? (language === "en" ? "Available loot: " : "Tài nguyên có sẵn: ") + available : ""].filter(Boolean);
-      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp });
+      const detailParts = [opponent, result, resources ? "Loot: " + resources : "", available ? "Available: " + available : ""].filter(Boolean);
+      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: detailParts.join(" | ") || battle.battleTimestamp });
     }
   }
   for (const collection of COLLECTIONS) {
@@ -5492,9 +5517,9 @@ function diffTrackedPlayerSnapshots(previous, current) {
         if (hadPreviousCollection) addChange(changes, {
           key: collection.key + ".unlocked",
           type: "text",
-          labelVi: collection.vi + " \u2022 " + (collection.key === "achievements" ? localizePlayerAchievementName(item.name, "vi") : item.name),
+          labelVi: collection.vi + " • " + (collection.key === "achievements" ? localizePlayerAchievementName(item.name, "vi") : item.name),
           ...(collection.key === "achievements" ? { achievementName: item.name } : {}),
-          labelEn: collection.en + " \u2022 " + item.name,
+          labelEn: collection.en + " • " + item.name,
           before: null,
           after: "unlocked"
         });
@@ -5505,19 +5530,19 @@ function diffTrackedPlayerSnapshots(previous, current) {
         const newValue = item[metric] ?? null;
         if (oldValue === null || newValue === null || oldValue === newValue) continue;
         const labels = {
-          level: ["C\u1EA5p", "Level"],
-          maxLevel: ["C\u1EA5p t\u1ED1i \u0111a", "Maximum level"],
-          value: ["Ti\u1EBFn \u0111\u1ED9", "Progress"],
-          target: ["M\u1EE5c ti\xEAu", "Target"],
-          stars: ["Sao th\xE0nh t\u1EF1u", "Achievement stars"],
-          superTroopIsActive: ["Tr\u1EA1ng th\xE1i Si\xEAu qu\xE2n", "Super Troop status"]
+          level: ["Cấp", "Level"],
+          maxLevel: ["Cấp tối đa", "Maximum level"],
+          value: ["Tiến độ", "Progress"],
+          target: ["Mục tiêu", "Target"],
+          stars: ["Sao thành tựu", "Achievement stars"],
+          superTroopIsActive: ["Trạng thái Siêu quân", "Super Troop status"]
         };
         addChange(changes, {
           key: collection.key + "." + metric,
           type: typeof newValue === "boolean" ? "boolean" : "number",
-          labelVi: collection.vi + " \u2022 " + (collection.key === "achievements" ? localizePlayerAchievementName(item.name, "vi") : item.name) + " \u2022 " + labels[metric][0],
+          labelVi: collection.vi + " • " + (collection.key === "achievements" ? localizePlayerAchievementName(item.name, "vi") : item.name) + " • " + labels[metric][0],
           ...(collection.key === "achievements" ? { achievementName: item.name } : {}),
-          labelEn: collection.en + " \u2022 " + item.name + " \u2022 " + labels[metric][1],
+          labelEn: collection.en + " • " + item.name + " • " + labels[metric][1],
           before: oldValue,
           after: newValue
         });
@@ -5539,7 +5564,6 @@ function diffTrackedPlayerSnapshots(previous, current) {
   }
   return changes;
 }
-__name(diffTrackedPlayerSnapshots, "diffTrackedPlayerSnapshots");
 function safeDiscordText(value) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().replace(/@/g, "@\u200B").replace(/([\\\x60*_{}\[\]()#+\-.!|>~])/g, "\\$1").slice(0, 180);
 }
