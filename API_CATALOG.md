@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-01  
 **Target:** Supercell Clash of Clans API v1 (https://api.clashofclans.com/v1)  
 **Purpose:** Complete endpoint inventory and data-coverage contract for the planned API-wide monitor.  
-**Implementation status:** Documentation and design only. This file does not claim the new collectors are implemented or deployed.
+**Implementation status:** Partial branch-level implementation exists in PR #8 and is tested with mocks/local Wrangler dry-run; API token E2E and production deployment are not complete. See Section 13.
 
 ## 1. Evidence and source hierarchy
 
@@ -291,4 +291,15 @@ The official API does not provide a supported way to read:
 
 ## 13. Release status
 
-As of 2026-12-01, existing Discord Worker v298 and its Player/Clan tracking path are the baseline. API-wide collection, dynamic field discovery, additional collectors, full event history and the acceptance tests in this document are **not marked implemented**. Do not deploy a partial implementation as if the entire API monitor were complete.
+**Verified branch implementation (PR #8, not production):**
+- Recursive JSON snapshot/schema discovery is integrated into the Worker Player/Clan/CWL/War-detail and Global collector paths that are currently wired to the scheduler.
+- Global catalogue/detail polling and owner-configured ranking jobs use a persisted round-robin cursor and publish aggregate snapshots only after complete pagination.
+- CWL War Tags are collected across all returned rounds, with a bounded durable queue; War Log and Capital Raid use separate persisted page cursors.
+- Player/Clan event history and multipart outbox are durable; the outbox stores part cursor, retries the same nonce, resumes after restart and separates owner-channel locale/content from DM locale/content.
+- Daily owner report is persisted before dispatch, uses Asia/Ho_Chi_Minh day boundaries, includes tracked event details plus aggregate Clash API request/success/error/429/timeout/retry metrics, and resumes multipart delivery with the same nonce.
+- Player collection semantics distinguish a missing collection from an authoritative empty collection. Battle Log entries missing timestamps are retained with fallback identity, and Available Loot is retained.
+- CI on PR head `46e7bc229c001921dcd0a61c693a11bc409490fd`: 61/61 tests passed, Worker syntax check and Wrangler local dry-run passed, and repository history secret scan passed (runs 46540000126, 46539992227, 46540000084).
+
+**Still not complete / not accepted:** the current build does not yet prove live access and response coverage for all 35 documented operations; seasonal CWL and full per-Clan/per-Player report generation, historical backfill where API permits, detailed endpoint-level API error reporting, API/Discord E2E, and production-like SQLite compatibility/failure-injection/resource measurements remain open.
+
+Worker production remains v298. PR #8 is still draft. No production deployment, namespace migration, secret/binding/Cron/Alarm change or production SQLite write has been performed. Do not merge or deploy until every required release gate is verified. A local dry-run is a build check, not a live runtime or compatibility test.
