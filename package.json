@@ -5,7 +5,7 @@
   "description": "Discord Clash of Clans tracking bot",
   "type": "module",
   "scripts": {
-    "check:syntax": "node --check worker/index.js && node --check src/tracking/subscribers.js && node --check src/notifications/tracking_filters.js && node --check src/security/control_security.js && node --check src/notifications/delivery_targets.js && node --check src/notifications/delivery_policy.js && node --check src/security/discord_interaction.js && node --check src/ui/components_v2.js",
+    "check:syntax": "node --check worker/index.js && node --check src/tracking/subscribers.js && node --check src/notifications/tracking_filters.js && node --check src/security/control_security.js && node --check src/notifications/delivery_targets.js && node --check src/notifications/delivery_policy.js && node --check src/security/discord_interaction.js && node --check src/ui/components_v2.js && node --check src/security/bot_owner.js",
     "test": "node --test tests/*.test.mjs",
     "check": "npm run check:syntax && npm test",
     "build": "wrangler deploy --dry-run",
