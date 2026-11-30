@@ -74,14 +74,14 @@ Các lệnh dự án:
 
 `wrangler.jsonc` được dựng theo metadata production đã đọc: tên Worker, entrypoint, compatibility date, binding `BOT_GATEWAY`, lớp `DiscordGateway`, migration tag hiện tại `v1`, Cron và observability. `keep_vars: true` giúp giữ biến dashboard; không ghi giá trị secret vào repo.
 
-**Cảnh báo:** `npm run deploy` là thao tác production. Chỉ chạy sau khi `npm run verify` đạt, đã xác minh binding/namespace và có yêu cầu triển khai. CI hiện đã chạy thành công với 75 Node tests + 10 Workers integration tests và Wrangler dry-run. Chưa triển khai phiên bản mới từ nhánh phát triển.
+**Cảnh báo:** `npm run deploy` là thao tác production. Chỉ chạy sau khi `npm run verify` đạt, đã xác minh binding/namespace và có yêu cầu triển khai. CI hiện đã chạy thành công với 75 Node tests + 11 Workers integration tests và Wrangler dry-run. Chưa triển khai phiên bản mới từ nhánh phát triển.
 
 ### Cloudflare validation
 
-Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 để xác thực module graph. Version này chưa được triển khai. Deployment đang hoạt động vẫn giữ Worker v283 với 100% traffic; Durable Object namespace và dữ liệu hiện tại không bị thay đổi. CI GitHub đã chạy thành công: 75 Node tests, 10 Workers integration tests và Wrangler dry-run đều PASS. Discord thật end-to-end và smoke test trên preview vẫn chưa nghiệm thu.
+Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 để xác thực module graph. Version này chưa được triển khai. Deployment đang hoạt động vẫn giữ Worker v283 với 100% traffic; Durable Object namespace và dữ liệu hiện tại không bị thay đổi. CI GitHub đã chạy thành công: 75 Node tests, 11 Workers integration tests và Wrangler dry-run đều PASS. Discord thật end-to-end và smoke test trên preview vẫn chưa nghiệm thu.
 
 
 Cloudflare đã chấp nhận module graph 8 file thành version 288 để kiểm tra upload. Version này chưa được deploy và không có preview runtime. Worker v283 vẫn nhận 100% production traffic; namespace SQLite và dữ liệu theo dõi không thay đổi.
 
 
-Module Components V2 đã được tách thành `src/ui/components_v2.js` và Cloudflare tiếp nhận module graph thành version 288 để kiểm tra. Version 288 chưa triển khai và không có preview runtime; production vẫn là v283 ở 100% traffic. Đã chạy 13 tình huống trực tiếp trên đúng module Components V2 bằng Node.js 22.16.0 (13/13 đạt); GitHub Actions đã chạy 75 Node tests + 10 Workers integration tests (85/85 PASS), gồm outbox, DM/owner delivery, 503/429/403, retry và nonce idempotency. Discord thật end-to-end vẫn chưa chạy.
+Module Components V2 đã được tách thành `src/ui/components_v2.js` và Cloudflare tiếp nhận module graph thành version 288 để kiểm tra. Version 288 chưa triển khai và không có preview runtime; production vẫn là v283 ở 100% traffic. Đã chạy 13 tình huống trực tiếp trên đúng module Components V2 bằng Node.js 22.16.0 (13/13 đạt); GitHub Actions đã chạy 75 Node tests + 11 Workers integration tests (86/86 PASS), gồm outbox, DM/owner delivery, 503/429/403, retry và nonce idempotency. Discord thật end-to-end vẫn chưa chạy.
