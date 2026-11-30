@@ -259,7 +259,7 @@ test("Worker imports delivery target builder with the original icon sanitizer", 
 
 test("Worker does not retain helper references removed from subscriber module", () => {
   for (const name of ["USER_ID_PATTERN", "CHANNEL_ID_PATTERN", "safeText6", "localeValue"]) {
-    assert.doesNotMatch(workerSource, new RegExp("\\\\b" + name + "\\\\b"));
+    assert.doesNotMatch(workerSource, new RegExp("\\b" + name + "\\b"));
   }
 });
 
