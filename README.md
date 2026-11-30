@@ -56,7 +56,7 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 
 ## Phát triển và kiểm tra
 
-Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Tám module đã tách khỏi Worker bundle:
+Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Chín module đã tách khỏi Worker bundle:
 - `src/tracking/subscribers.js`: subscriber và 10 nhóm DM.
 - `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
 - `src/notifications/delivery_targets.js`: tách DM từng người và kênh chủ bot.
@@ -65,6 +65,7 @@ Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec
 - `src/security/discord_interaction.js`: xác minh chữ ký Ed25519/timestamp.
 - `src/security/bot_owner.js`: xác minh chủ bot/team owner và cache quyền.
 - `src/ui/components_v2.js`: component, container, phân trang và payload Components V2.
+- `src/admin/user_activity_index.js`: chỉ mục phân trang và cleanup lịch sử hoạt động người dùng.
 
 Các lệnh dự án:
 - `npm install`: cài phụ thuộc đã pin.
@@ -74,8 +75,8 @@ Các lệnh dự án:
 - `npm run verify`: chạy tất cả kiểm tra trên.
 - `npm run deploy`: triển khai thủ công lên Cloudflare; đây là thao tác production.
 
-CI gần nhất đã PASS: **85 Node tests + 27 Workers integration tests = 112/112**, cùng Wrangler dry-run (`1098.58 KiB`, gzip `236.13 KiB`).
+CI gần nhất đã PASS: **85 Node tests + 33 Workers integration tests = 118/118**, cùng Wrangler dry-run (`1098.73 KiB`, gzip `236.22 KiB`). [GitHub Actions](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46411518706)
 
-Cloudflare đã nhận module graph hiện tại thành staged version **v290** (upload-only). Version 290 chưa có preview runtime và chưa được đưa vào deployment. Production vẫn là Worker **v283 ở 100% traffic**; Durable Object `BOT_GATEWAY` vẫn gắn namespace SQLite hiện tại.
+Cloudflare staged version **v290** được upload từ một commit cũ hơn, không chứa toàn bộ thay đổi mới nhất của nhánh phát triển; không triển khai v290. Production vẫn là Worker **v283 ở 100% traffic**; Durable Object `BOT_GATEWAY` vẫn gắn namespace SQLite hiện tại. Source mới nhất đã qua CI và Wrangler dry-run nhưng chưa được upload/deploy lên Cloudflare.
 
 **Chưa nghiệm thu xong:** còn cần kiểm thử thao tác trên Discord thật (mobile/desktop), quyền chủ bot với tài khoản thật, quyền gửi tin trong kênh, DM thật và các sự cố API/cron trong môi trường production. Không chạy `npm run deploy` trước khi các bước nghiệm thu này hoàn tất và có yêu cầu triển khai.
