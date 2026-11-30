@@ -638,3 +638,20 @@ Worker source vẫn có blob SHA `a7433f5b5b7ad495ffeef17ca24bacdb73b4340a`; đ�
 - Chưa kiểm thử trên Discord client hoặc tài khoản Discord thật.
 - Chưa chạy DM thật, thử quyền gửi/thiếu quyền trong server thật, live rate limit và lỗi mạng thật.
 - Chưa deploy v290; production vẫn v283 ở 100% traffic.
+
+
+## 26. Chủ bot cấu hình được kênh cảnh báo chung — Workers integration (2026-11-30)
+
+Đã thêm ca kiểm thử chủ bot chọn một kênh hợp lệ qua Discord Interaction đã ký Ed25519:
+- Mock Discord trả về channel thuộc Guild hiện tại, type text.
+- Worker xác minh application owner, kiểm tra Guild/type của channel, gọi Durable Object `setOwnerNotificationChannel`, rồi dựng lại owner dashboard.
+- Test xác nhận `getOwnerNotificationChannel()` lưu đúng channel mới và webhook response có tên kênh đã chọn.
+- Bảy test trong `owner-management.test.mjs` hiện bao gồm owner mở trang user activity, user thường bị từ chối, chữ ký giả mạo bị 401, user không thể xóa/đổi kênh, user không xem được all-system tracking, và owner được phép đổi kênh hợp lệ.
+
+GitHub Actions run mới nhất **`46409328571`**, commit **`027dbb4a7aa201ac923c8573b9b9185013090c0d`**, job **`141815786948`**: `success`.
+- Node tests: **85/85 PASS**.
+- Workers Vitest: **3 files, 23/23 PASS** (9 outbox/polling/alarm + 7 delivery + 7 owner management).
+- Wrangler `4.169.1` dry-run: PASS, **1098.58 KiB / 236.13 KiB gzip**.
+- Tổng: **108/108 automated tests PASS**.
+
+Test vẫn chạy với fake bot token, Ed25519 key và MSW Discord API; không đụng tài khoản Discord hoặc channel thật. Source Worker không đổi trong lượt này; staged version v290 vẫn khớp code Worker.
