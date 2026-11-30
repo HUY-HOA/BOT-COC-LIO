@@ -5956,13 +5956,13 @@ function splitTrackingNotificationContent(content, maxChars = 1700, maxParts = 2
   if (typeof content !== "string" || !content) throw new TypeError("Notification content is empty.");
   if (!Number.isInteger(maxChars) || maxChars < 256 || maxChars > 1900) throw new RangeError("maxChars must be an integer from 256 to 1900.");
   if (!Number.isInteger(maxParts) || maxParts < 1 || maxParts > 256) throw new RangeError("maxParts must be an integer from 1 to 256.");
-  const normalized = content.replace(/\\r\\n?/g, "\\n");
-  const splitAt = normalized.indexOf("\\n");
+  const normalized = content.replace(/\r\n?/g, "\n");
+  const splitAt = normalized.indexOf("\n");
   const title = splitAt < 0 ? normalized : normalized.slice(0, splitAt);
   const body = splitAt < 0 ? "" : normalized.slice(splitAt + 1);
   const budget = maxChars - title.length - (" (" + maxParts + "/" + maxParts + ")").length - 1;
   if (!title.trim() || budget < 1) throw new RangeError("Notification title leaves no room for body text.");
-  const sourceLines = body ? body.split("\\n") : [];
+  const sourceLines = body ? body.split("\n") : [];
   const lines = [];
   const continuationPrefix = "↳ ";
   for (const line of sourceLines) {
@@ -6006,7 +6006,7 @@ function splitTrackingNotificationContent(content, maxChars = 1700, maxParts = 2
   if (group.length || !groups.length) groups.push(group);
   if (groups.length > maxParts) throw new RangeError("Too many parts; nothing was truncated.");
   return groups.map((bodyLines, index) => {
-    const part = title + " (" + (index + 1) + "/" + groups.length + ")" + (bodyLines.length ? "\\n" + bodyLines.join("\\n") : "");
+    const part = title + " (" + (index + 1) + "/" + groups.length + ")" + (bodyLines.length ? "\n" + bodyLines.join("\n") : "");
     if (part.length > maxChars) throw new Error("Internal notification chunk size invariant failed.");
     return part;
   });
