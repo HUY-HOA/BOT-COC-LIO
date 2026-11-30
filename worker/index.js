@@ -10508,7 +10508,7 @@ async function renderOwnerDashboard(interaction, env) {
           { name: tr(interaction, "M\xE1y ch\u1EE7 \u0111\u01B0\u1EE3c ph\xE9p cho ng\u01B0\u1EDDi d\xF9ng", "Allowed server for members"), value: ownerAccessGuildId || tr(interaction, "Ch\u01B0a ch\u1ECDn m\xE1y ch\u1EE7", "No server selected"), inline: false },
           { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false },
           { name: tr(interaction, "Ngôn ngữ kênh chủ bot", "Owner channel language"), value: ownerNotificationLocale === "en" ? "English" : "Tiếng Việt", inline: false },
-          { name: tr(interaction, "Bảng xếp hạng đang cấu hình", "Configured rankings"), value: ownerRankingConfigurations.length ? ownerRankingConfigurations.map((entry) => entry.locationId + " • " + entry.rankingType + " • " + entry.intervalHours + "h").join("\\n").slice(0, 900) : tr(interaction, "Chưa bật. Collector không quét bảng xếp hạng ngoài cấu hình.", "Disabled. The collector does not scan unconfigured rankings."), inline: false }
+          { name: tr(interaction, "Bảng xếp hạng đang cấu hình", "Configured rankings"), value: ownerRankingConfigurations.length ? ownerRankingConfigurations.map((entry) => entry.locationId + " • " + entry.rankingType + " • " + entry.intervalHours + "h").join("\n").slice(0, 900) : tr(interaction, "Chưa bật. Collector không quét bảng xếp hạng ngoài cấu hình.", "Disabled. The collector does not scan unconfigured rankings."), inline: false }
         ]
       }
     ));
@@ -12015,10 +12015,10 @@ async function handleModalSubmit(interaction, env, ctx) {
       }
       return "";
     };
-    const locations = [...new Set(input("ranking_locations").split(/[\\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
-    const rankingTypes = [...new Set(input("ranking_types").split(/[\\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
+    const locations = [...new Set(input("ranking_locations").split(/[\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
+    const rankingTypes = [...new Set(input("ranking_types").split(/[\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
     const intervalHours = Number(input("ranking_interval"));
-    const allowedLocations = locations.length > 0 && locations.length <= 4 && locations.every((value) => value === "global" || /^\\d{1,12}$/.test(value));
+    const allowedLocations = locations.length > 0 && locations.length <= 4 && locations.every((value) => value === "global" || /^\d{1,12}$/.test(value));
     const allowedTypes = ["players", "clans", "players-builder-base", "clans-builder-base", "capitals"];
     if (!allowedLocations || !rankingTypes.length || rankingTypes.length > 5 || rankingTypes.some((value) => !allowedTypes.includes(value)) ||
         !Number.isInteger(intervalHours) || intervalHours < 6 || intervalHours > 168 || locations.length * rankingTypes.length > 20) {
