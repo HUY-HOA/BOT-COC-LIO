@@ -17235,11 +17235,11 @@ var DiscordGateway = class extends DurableObject {
     const now = Date.now();
     const globalPollKey = "coc_global_api_last_poll";
     const lastPoll = Number(await this.ctx.storage.get(globalPollKey)) || 0;
-    if (now - lastPoll < 6 * 60 * 60 * 1000) return { checked: 0, changed: 0, skipped: true };
+    const globalRetryState = await this.ctx.storage.get(globalPollKey + ":retry");
+    if (!extraPollIsDue(now, lastPoll, globalRetryState, 6 * 60 * 60 * 1000)) return { checked: 0, changed: 0, skipped: true };
     const guildId = await this.getOwnerAccessGuildId();
     const channelId = await this.getOwnerNotificationChannel();
     if (!/^\d{16,22}$/.test(String(guildId || "")) || !/^\d{16,22}$/.test(String(channelId || ""))) {
-      await this.ctx.storage.put(globalPollKey, now);
       return { checked: 0, changed: 0, skipped: true, reason: "owner_channel_not_configured" };
     }
     const locale = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase().startsWith("en") ? "en" : "vi";
@@ -17259,6 +17259,7 @@ var DiscordGateway = class extends DurableObject {
     const results = await Promise.allSettled(endpoints.map(([, path]) => this.cocTrackingRequest(path)));
     const changes = [];
     let checked = 0;
+    let hadApiFailure = results.some((result) => result.status !== "fulfilled");
     const add = (key, vi, en, before, after, type = "text") => {
       if (changes.length >= 1000) return;
       changes.push({ key, type, labelVi: vi, labelEn: en, before, after });
@@ -17287,7 +17288,8 @@ var DiscordGateway = class extends DurableObject {
     for (let index = 0; index < endpoints.length; index++) {
       const [key, path] = endpoints[index];
       const result = results[index];
-      if (result.status !== "fulfilled" || !result.value || typeof result.value !== "object") continue;
+      if (result.status !== "fulfilled") { hadApiFailure = true; continue; }
+      if (!result.value || typeof result.value !== "object") { hadApiFailure = true; continue; }
       checked++;
       const payload = result.value;
       const list = getList(payload);
@@ -17328,7 +17330,7 @@ var DiscordGateway = class extends DurableObject {
       const detailRequests = [];
       for (let index = 0; index < leagueItems.length; index++) {
         const result = seasonResults[index];
-        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) { hadApiFailure = true; continue; }
         const league = leagueItems[index];
         const seasonItems = result.value.items.slice(0, 10);
         const storageKey = "coc_global_api_snapshot:league_seasons:" + league.id;
@@ -17351,7 +17353,7 @@ var DiscordGateway = class extends DurableObject {
       const detailResults = await Promise.allSettled(detailRequests.map((entry) => entry.promise));
       for (let index = 0; index < detailRequests.length; index++) {
         const result = detailResults[index];
-        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) { hadApiFailure = true; continue; }
         const { league, seasonId } = detailRequests[index];
         const storageKey = "coc_global_api_snapshot:league_season_rankings:" + league.id + ":" + seasonId;
         const previous = await this.ctx.storage.get(storageKey);
@@ -17368,7 +17370,10 @@ var DiscordGateway = class extends DurableObject {
         }
         await this.ctx.storage.put(storageKey, { checkedAt: now, items: seasonItems });
       }
-      if (seasonResults.some((result) => result.status === "fulfilled")) await this.ctx.storage.put(leagueSeasonPollKey, now);
+      if (
+        seasonResults.every((result) => result.status === "fulfilled" && Array.isArray(result.value?.items)) &&
+        detailResults.every((result) => result.status === "fulfilled" && Array.isArray(result.value?.items))
+      ) await this.ctx.storage.put(leagueSeasonPollKey, now);
     }
     const locations = await this.ctx.storage.get("coc_global_api_snapshot:locations");
     const locationItems = Array.isArray(locations?.items) ? locations.items : [];
@@ -17394,7 +17399,7 @@ var DiscordGateway = class extends DurableObject {
     let rankingChecks = 0;
     for (let index = 0; index < rankingRequests.length; index++) {
       const result = rankingResults[index];
-      if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+      if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) { hadApiFailure = true; continue; }
       rankingChecks++;
       const { locationId, type, label } = rankingRequests[index];
       const locationName = locationMap.get(locationId) || (String(globalLocation?.id) === locationId ? "Global" : locationId);
@@ -17416,7 +17421,11 @@ var DiscordGateway = class extends DurableObject {
       }
       await this.ctx.storage.put(storageKey, { checkedAt: now, items: nextItems });
     }
-    await this.ctx.storage.put(globalPollKey, now);
+    if (hadApiFailure) {
+      await markExtraPollFailure(this.ctx.storage, globalPollKey, { message: "One or more global API requests failed." }, now);
+    } else {
+      await markExtraPollSuccess(this.ctx.storage, globalPollKey, now);
+    }
     if (changes.length) {
       const lines = [locale === "en" ? "🔔 **Global Clash of Clans API data changed**" : "🔔 **Dữ liệu API Clash of Clans toàn cục thay đổi**"];
       for (const change of changes) {

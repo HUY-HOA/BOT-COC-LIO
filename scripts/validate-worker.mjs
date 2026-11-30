@@ -8,6 +8,7 @@ function extractFunction(name) {
   const marker = `function ${name}(`;
   const start = source.indexOf(marker);
   assert.notEqual(start, -1, `Missing function: ${name}`);
+  const functionStart = source.slice(0, start).endsWith("async ") ? start - 6 : start;
   const brace = source.indexOf("{", start);
   let depth = 0;
   let quote = null;
@@ -28,7 +29,7 @@ function extractFunction(name) {
     if (ch === "/" && next === "*") { blockComment = true; i++; continue; }
     if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
     if (ch === "{") depth++;
-    if (ch === "}" && --depth === 0) return source.slice(start, i + 1);
+    if (ch === "}" && --depth === 0) return source.slice(functionStart, i + 1);
   }
   throw new Error(`Unterminated function: ${name}`);
 }
