@@ -101,7 +101,7 @@ Keep the existing Components V2 layout and icon placement. Every part contains a
 6. End-to-end Discord tests confirm VI/EN isolation, DM category filters, one independent owner-channel report, numbered parts in order and icon/text separation on phone and desktop.
 7. Only then prepare a new Worker version. Keep v298 deployed as rollback until the new deployment is fully verified.
 
-**Important:** This branch does not modify `worker/index.js` or deploy a new Worker. It is a tested foundation for the repair, not a claim that production notifications are fixed.
+**Important:** The reference helper modules remain standalone; a separate inline implementation is now present in the recovered `worker/index.js` bundle on this feature branch only. No new Worker was deployed and production v298 remains unchanged. The recovered bundle still requires Durable Object and Discord end-to-end verification.
 
 
 ## Addendum — legacy migration helper and validation (2026-12-01)
