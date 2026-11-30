@@ -250,3 +250,16 @@ test("Wrangler production config preserves the current Worker and Durable Object
   assert.equal("exports" in config, false, "retain the existing v1 migration flow in this first Wrangler config");
 });
 
+test("Worker imports delivery target builder with the original icon sanitizer", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/notifications\/delivery_targets\.js["']/);
+  assert.match(workerSource, /sanitizeIconUrl:\s*safeTrackingIconUrl/);
+  assert.doesNotMatch(workerSource, /function buildTrackingDeliveryTargets\s*\(/);
+  assert.doesNotMatch(workerSource, /function normalizePeople\s*\(/);
+});
+
+test("Worker does not retain helper references removed from subscriber module", () => {
+  for (const name of ["USER_ID_PATTERN", "CHANNEL_ID_PATTERN", "safeText6", "localeValue"]) {
+    assert.doesNotMatch(workerSource, new RegExp("\\\\b" + name + "\\\\b"));
+  }
+});
+
