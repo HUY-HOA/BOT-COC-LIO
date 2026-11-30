@@ -3,25 +3,26 @@
 ## Bot Discord gốc — phải bảo toàn
 
 - [ ] Xác nhận danh sách slash command thật trên Discord sau đồng bộ; mã nguồn hiện đăng ký `/coc` là slash command chính.
-- [ ] Kiểm thử trên Discord điện thoại: mở `/coc` v282; thử theo dõi Player/Clan, danh sách theo dõi, Thông báo DM và Quản trị bot. Không có tra cứu Player/Clan trong bot.
-- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xử lý trong giao diện v282.
+- [ ] Kiểm thử trên Discord điện thoại: mở `/coc` v283; thử theo dõi Player/Clan, danh sách theo dõi, Thông báo DM và Quản trị bot. Không có tra cứu Player/Clan trong bot.
+- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xử lý trong giao diện v283.
 - [ ] Kết nối web dashboard mới vào Discord Activity/URL Mapping khi có cấu hình ứng dụng và quyền tương ứng; hiện web app vẫn mở bằng URL riêng.
 - [ ] Không thay Worker `bot-coc-lio`, slash command `/coc`, Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu bot gốc khi chỉ sửa dashboard.
 
-## Discord bot — giao diện /coc v282 (2026-11-30)
+## Discord bot — giao diện /coc v283 (2026-11-30)
 
 - [x] Bỏ các thẻ mô tả dài và phần chân trang trong bảng điều khiển chính; giữ một tiêu đề và dòng mô tả ngắn.
 - [x] Bot Discord chỉ có nút Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
 - [x] Tra cứu Player/Clan ở web app; bot Discord không cung cấp chức năng tra cứu.
 - [x] Danh sách người chơi/bang hội mở trực tiếp từ bảng điều khiển.
 - [x] Giữ nút quản trị chỉ cho chủ bot và nút mở Activity nếu cấu hình Activity được bật.
-- [x] Deploy Cloudflare Worker version 278, version ID `0f5d77d8-fe6d-49ee-af6f-a13b302f79b4`, deployment ID `895ee46d-697e-4c87-b721-03d6a063de9d`, 100% traffic.
+- [x] Deploy Cloudflare Worker version 283, version ID `fbf81352-e42c-4a76-b36b-0fdd3811aaab`, deployment ID `c3288ab3-e71b-445f-b06b-886a7c84ca55`, 100% traffic.
 - [x] Giữ nguyên cả 16 bindings và Durable Object namespace SQLite `BOT_GATEWAY` (namespace ID `0dfe7b03a3824d6eb0bcee830927b57d`).
 - [ ] Kiểm thử thao tác thật trên Discord mobile: theo dõi, danh sách, thông báo DM và quyền chủ bot.
 - [x] v281: kênh chủ bot nhận một thông báo đầy đủ cho mỗi sự kiện, độc lập với bộ lọc DM của từng người đăng ký.
 - [x] v281: bỏ gửi bản sao theo từng DM; tránh trùng lặp và không làm mất nhóm thay đổi khi người đăng ký tắt DM category.
 - [x] v282: sửa mô tả dashboard và nhãn kênh chủ bot cho đúng vai trò tracking-only.
-- [x] Đồng bộ bundle Worker live v282 vào `worker/index.js` trên GitHub; không đưa secret hoặc dữ liệu Durable Object vào repo.
+- [x] v283: giữ cờ Components V2 khi cập nhật tin nhắn gốc V2; chuyển embed/nội dung legacy thành Components V2 và giữ các nút thao tác.
+- [x] Đồng bộ bundle Worker live v283 vào `worker/index.js` trên GitHub; không đưa secret hoặc dữ liệu Durable Object vào repo.
 - [ ] Kiểm thử thật trên Discord: một thay đổi có nhiều người theo dõi chỉ tạo một tin ở kênh chủ bot; các DM vẫn tuân theo từng bộ lọc riêng.
 - [ ] Kiểm thử thật trên Discord: người dùng thêm/xóa theo dõi Player/Clan, xem danh sách, xem lịch sử, bật/tắt từng nhóm DM.
 - [ ] Kiểm thử quyền chủ bot: đổi/xóa kênh thông báo chung, mở trang người dùng, xem chẩn đoán; tài khoản thường không truy cập được chức năng quản trị.
@@ -71,7 +72,7 @@
 - Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
 - Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
 - Worker Discord bot mới nhất nhận 100% traffic: version 278 (`0f5d77d8-fe6d-49ee-af6f-a13b302f79b4`), deployment `895ee46d-697e-4c87-b721-03d6a063de9d`. Web dashboard Worker version 5 (`26d26ce7-4099-4ee5-af6e-3031430defd3`), deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`.
-- [x] Đồng bộ `worker/index.js` theo snapshot Worker v282; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v282 giữ nguyên namespace dữ liệu cũ.
+- [x] Đồng bộ `worker/index.js` theo snapshot Worker v283; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v283 giữ nguyên namespace dữ liệu cũ.
 
 ## Bảo mật
 
