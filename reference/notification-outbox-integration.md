@@ -21,6 +21,8 @@ Therefore, the correct repair spans the complete event-to-delivery path.
 
 ## Modules in this branch
 
+- `reference/schema-diff.mjs`: recursively discovers endpoint field paths/types, merges an endpoint-specific field registry, emits field discovery/type/removal events (removals require a complete response), compares object snapshots, and matches arrays by configured stable identities. If no stable identity is configured, it compares an array as a whole instead of producing positional add/remove guesses. It preserves missing versus explicit null and refuses partial event output on budget overflow.
+
 - `reference/notification-chunking.mjs`: splits an already localized/rendered message at complete line boundaries; repeats its heading with part numbering; throws rather than truncate an oversized line or excessive part count.
 - `reference/notification-outbox-parts.mjs`: pure state transitions for a persisted `parts[]` array and `partIndex`. It supports deterministic per-part identity, restart continuation, retrying the same part and refusing stale acknowledgements.
 - `tests/notification-chunking.test.mjs`: chunk boundaries, preservation, CRLF, oversize line and maximum part handling.
