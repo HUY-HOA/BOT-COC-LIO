@@ -17082,6 +17082,146 @@ var DiscordGateway = class extends DurableObject {
     await this.ctx.storage.put(queueKey, pending.slice(-500));
     return { checked, notified, pending: pending.length };
   }
+  async pollGlobalApiChanges() {
+    const now = Date.now();
+    const globalPollKey = "coc_global_api_last_poll";
+    const lastPoll = Number(await this.ctx.storage.get(globalPollKey)) || 0;
+    if (now - lastPoll < 6 * 60 * 60 * 1000) return { checked: 0, changed: 0, skipped: true };
+    const guildId = await this.getOwnerAccessGuildId();
+    const channelId = await this.getOwnerNotificationChannel();
+    if (!/^\d{16,22}$/.test(String(guildId || "")) || !/^\d{16,22}$/.test(String(channelId || ""))) {
+      await this.ctx.storage.put(globalPollKey, now);
+      return { checked: 0, changed: 0, skipped: true, reason: "owner_channel_not_configured" };
+    }
+    const endpoints = [
+      ["leagues", "/leagues"],
+      ["league_tiers", "/leaguetiers"],
+      ["war_leagues", "/warleagues"],
+      ["builder_base_leagues", "/builderbaseleagues"],
+      ["capital_leagues", "/capitalleagues"],
+      ["player_labels", "/labels/players"],
+      ["clan_labels", "/labels/clans"],
+      ["goldpass_current", "/goldpass/seasons/current"],
+      ["locations", "/locations?limit=100"]
+    ];
+    const results = await Promise.allSettled(endpoints.map(([, path]) => this.cocTrackingRequest(path)));
+    const changes = [];
+    let checked = 0;
+    const add = (key, vi, en, before, after, type = "text") => {
+      if (changes.length >= 200) return;
+      changes.push({ key, type, labelVi: vi, labelEn: en, before, after });
+    };
+    const getList = (payload) => Array.isArray(payload?.items) ? payload.items : Array.isArray(payload) ? payload : isRecord14(payload) ? [payload] : [];
+    const getIdentity = (item, index) => String(item?.tag || item?.id || item?.seasonId || item?.name || item?.localizedName || item?.location?.id || index);
+    const describe = (item) => {
+      if (!item || typeof item !== "object") return String(item ?? "—");
+      const title = item.name || item.localizedName || item.tag || item.id || "Item";
+      const metrics = [];
+      for (const field of ["rank", "previousRank", "trophies", "clanPoints", "clanLevel", "capitalPoints", "builderBaseTrophies", "points", "startTime", "endTime"]) {
+        if (item[field] !== undefined && item[field] !== null) metrics.push(field + "=" + String(item[field]));
+      }
+      return String(title) + (item.tag ? " (" + item.tag + ")" : "") + (metrics.length ? " • " + metrics.join(" • ") : "");
+    };
+    for (let index = 0; index < endpoints.length; index++) {
+      const [key, path] = endpoints[index];
+      const result = results[index];
+      if (result.status !== "fulfilled" || !result.value || typeof result.value !== "object") continue;
+      checked++;
+      const payload = result.value;
+      const list = getList(payload);
+      const snapshot = { checkedAt: now, items: list.slice(0, 500), root: Array.isArray(payload?.items) ? null : payload };
+      const storageKey = "coc_global_api_snapshot:" + key;
+      const previous = await this.ctx.storage.get(storageKey);
+      if (previous && Array.isArray(previous.items)) {
+        const oldMap = new Map(previous.items.map((item, itemIndex) => [getIdentity(item, itemIndex), item]));
+        const newMap = new Map(snapshot.items.map((item, itemIndex) => [getIdentity(item, itemIndex), item]));
+        for (const [identity, oldItem] of oldMap) {
+          if (!newMap.has(identity)) add(key + ".removed." + identity, "Đã xóa khỏi " + key, "Removed from " + key, describe(oldItem), "Không còn trong danh sách");
+        }
+        for (const [identity, newItem] of newMap) {
+          const oldItem = oldMap.get(identity);
+          if (!oldItem) {
+            add(key + ".added." + identity, "Mục mới trong " + key, "New item in " + key, "Chưa có", describe(newItem));
+            continue;
+          }
+          const metricFields = ["rank", "previousRank", "trophies", "clanPoints", "clanLevel", "capitalPoints", "builderBaseTrophies", "points", "startTime", "endTime", "name", "localizedName", "iconUrls"];
+          for (const field of metricFields) {
+            const before = oldItem?.[field];
+            const after = newItem?.[field];
+            if (before === undefined || after === undefined || JSON.stringify(before) === JSON.stringify(after)) continue;
+            const labelVi = field === "rank" ? "Thứ hạng" : field === "previousRank" ? "Thứ hạng trước đó" : field === "name" || field === "localizedName" ? "Tên" : field === "startTime" ? "Thời điểm bắt đầu" : field === "endTime" ? "Thời điểm kết thúc" : field === "clanLevel" ? "Cấp Hội" : field === "clanPoints" ? "Điểm Hội" : field === "trophies" ? "Cúp" : field === "capitalPoints" ? "Điểm Thủ đô" : field === "builderBaseTrophies" ? "Cúp Căn cứ thợ xây" : field === "iconUrls" ? "Biểu tượng" : "Điểm";
+            const labelEn = field === "rank" ? "Rank" : field === "previousRank" ? "Previous rank" : field === "name" || field === "localizedName" ? "Name" : field === "startTime" ? "Start time" : field === "endTime" ? "End time" : field === "clanLevel" ? "Clan level" : field === "clanPoints" ? "Clan points" : field === "trophies" ? "Trophies" : field === "capitalPoints" ? "Capital points" : field === "builderBaseTrophies" ? "Builder Base trophies" : field === "iconUrls" ? "Icons" : "Points";
+            add(key + "." + identity + "." + field, labelVi + " • " + (newItem.name || newItem.tag || identity), labelEn + " • " + (newItem.name || newItem.tag || identity), typeof before === "object" ? JSON.stringify(before) : String(before), typeof after === "object" ? JSON.stringify(after) : String(after), typeof before === "number" && typeof after === "number" ? "number" : "text");
+          }
+        }
+      }
+      await this.ctx.storage.put(storageKey, snapshot);
+    }
+    const locations = await this.ctx.storage.get("coc_global_api_snapshot:locations");
+    const globalLocation = (Array.isArray(locations?.items) ? locations.items : []).find((item) => String(item?.name || item?.localizedName || "").toLowerCase() === "global");
+    let rankingChecks = 0;
+    if (globalLocation?.id !== undefined && globalLocation?.id !== null) {
+      const locationId = encodeURIComponent(String(globalLocation.id));
+      const rankingTypes = [
+        ["players", "Player rankings"],
+        ["clans", "Clan rankings"],
+        ["players-builder-base", "Builder Base player rankings"],
+        ["clans-builder-base", "Builder Base Clan rankings"],
+        ["capitals", "Capital rankings"]
+      ];
+      const rankingResults = await Promise.allSettled(rankingTypes.map(([type]) => this.cocTrackingRequest("/locations/" + locationId + "/rankings/" + type + "?limit=200")));
+      for (let index = 0; index < rankingTypes.length; index++) {
+        const result = rankingResults[index];
+        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+        rankingChecks++;
+        const [type, label] = rankingTypes[index];
+        const storageKey = "coc_global_api_snapshot:ranking:" + type;
+        const previous = await this.ctx.storage.get(storageKey);
+        const nextItems = result.value.items.slice(0, 200);
+        if (Array.isArray(previous?.items)) {
+          const oldMap = new Map(previous.items.map((item, i) => [getIdentity(item, i), item]));
+          const newMap = new Map(nextItems.map((item, i) => [getIdentity(item, i), item]));
+          for (const [identity, oldItem] of oldMap) {
+            if (!newMap.has(identity)) add("ranking." + type + ".left." + identity, "Rời danh sách xếp hạng • " + label, "Left leaderboard • " + label, describe(oldItem), "Không còn trong 200 vị trí đầu");
+          }
+          for (const [identity, newItem] of newMap) {
+            const oldItem = oldMap.get(identity);
+            if (!oldItem) add("ranking." + type + ".entered." + identity, "Vào danh sách xếp hạng • " + label, "Entered leaderboard • " + label, "Chưa có", describe(newItem));
+            else if (oldItem.rank !== newItem.rank) add("ranking." + type + ".rank." + identity, "Thay đổi thứ hạng • " + (newItem.name || newItem.tag || identity), "Rank changed • " + (newItem.name || newItem.tag || identity), oldItem.rank ?? "—", newItem.rank ?? "—", "number");
+          }
+        }
+        await this.ctx.storage.put(storageKey, { checkedAt: now, items: nextItems });
+      }
+    }
+    await this.ctx.storage.put(globalPollKey, now);
+    if (changes.length) {
+      const locale = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase().startsWith("en") ? "en" : "vi";
+      const lines = [locale === "en" ? "🔔 **Global Clash of Clans API data changed**" : "🔔 **Dữ liệu API Clash of Clans toàn cục thay đổi**"];
+      for (const change of changes) {
+        const before = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
+        const after = locale === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
+        const label = locale === "en" ? change.labelEn : change.labelVi;
+        const beforeLabel = locale === "en" ? "Before" : "Trước";
+        const afterLabel = locale === "en" ? "After" : "Sau";
+        lines.push("• " + label + "\n" + beforeLabel + ": " + before + "\n" + afterLabel + ": " + after);
+      }
+      const content = lines.join("\n\n");
+      await this.queueChangeNotification({
+        kind: "system",
+        guildId: String(guildId),
+        tag: "GLOBAL",
+        channelId: String(channelId),
+        subscribers: [],
+        locale,
+        content,
+        changes,
+        previousLastPollAt: lastPoll,
+        previousSnapshot: { checkedAt: lastPoll },
+        nextSnapshot: { checkedAt: now, changes }
+      });
+    }
+    return { checked, rankingChecks, changed: changes.length, skipped: false };
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -17115,9 +17255,10 @@ var DiscordGateway = class extends DurableObject {
       }
     }
     const departures = await run(() => this.pollClanDepartureQueue(2));
+    const globalApi = await run(() => this.pollGlobalApiChanges());
     const delivery = await run(() => this.flushChangeNotificationOutbox());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, departures, delivery, earlyDelivery
+      at: Date.now(), players, clans, departures, globalApi, delivery, earlyDelivery
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
