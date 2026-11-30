@@ -26,9 +26,9 @@ function extractFunction(name) {
     if (ch === "(") parameterDepth++;
     if (ch === ")" && --parameterDepth === 0) { parameterClose = i; break; }
   }
-  assert.notEqual(parameterClose, -1, \`Unclosed parameter list: \${name}\`);
+  assert.notEqual(parameterClose, -1, "Unclosed parameter list: " + name);
   const brace = source.indexOf("{", parameterClose + 1);
-  assert.notEqual(brace, -1, \`Missing function body: \${name}\`);
+  assert.notEqual(brace, -1, "Missing function body: " + name);
   let depth = 0;
   let quote = null;
   let escaped = false;
