@@ -18192,12 +18192,14 @@ var DiscordGateway = class extends DurableObject {
   }
   async runDailyTrackingReport() {
     const now = Date.now();
-    const utcNow = new Date(now);
-    if (utcNow.getUTCHours() === 0 && utcNow.getUTCMinutes() < 5) {
+    const localNow = new Date(now + 7 * 60 * 60 * 1000);
+    if (localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
       return { state: "waiting", reason: "daily_boundary_grace_period" };
     }
 
-    const previousDay = new Date(Date.UTC(utcNow.getUTCFullYear(), utcNow.getUTCMonth(), utcNow.getUTCDate()) - 86400000)
+    // API metrics and user-facing dates in this Worker use Asia/Ho_Chi_Minh (UTC+7).
+    const localToday = getVietnamDayKey2(now);
+    const previousDay = new Date(Date.parse(localToday + "T00:00:00.000Z") - 86400000)
       .toISOString().slice(0, 10);
     const lastReportedDay = String(await this.ctx.storage.get("tracking_daily_report_last_day") || "");
     let reportDay = previousDay;
@@ -18215,7 +18217,7 @@ var DiscordGateway = class extends DurableObject {
       if (!/^\d{16,22}$/.test(configuredOwnerChannel)) {
         return { state: "disabled", reason: "owner_channel_not_configured", reportDay };
       }
-      const startAt = Date.parse(reportDay + "T00:00:00.000Z");
+      const startAt = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
       const endAt = startAt + 86400000;
       const collected = [];
       const seen = new Set();
@@ -18263,21 +18265,37 @@ var DiscordGateway = class extends DurableObject {
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
           change && (String(change.key || "").includes("RANK_CHANGED") || String(change.key || "").includes("rank"))
         ).length : 0), 0);
+      const apiMetricsRecord = await this.ctx.storage.get("api_metrics_daily:" + reportDay);
+      const apiMetrics = apiMetricsRecord?.day === reportDay
+        ? formatService(apiMetricsRecord.services?.coc)
+        : null;
+      const apiRequestCount = Number(apiMetrics?.requests || 0);
+      const apiSuccessCount = Number(apiMetrics?.successes || 0);
+      const apiFailureCount = Number(apiMetrics?.failedRequests || 0);
+      const apiRateLimitCount = Number(apiMetrics?.rateLimited || 0);
+      const apiTimeoutCount = Number(apiMetrics?.timeouts || 0);
+      const apiRetryCount = Number(apiMetrics?.retries || 0);
 
       const lines = [
-        isEnglish ? "BOT-COC-LIO | DAILY TRACKING REPORT | " + reportDay + " UTC"
-          : "BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY " + reportDay + " (UTC)",
+        isEnglish ? "BOT-COC-LIO | DAILY TRACKING REPORT | " + reportDay + " (Asia/Ho_Chi_Minh)"
+          : "BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY " + reportDay + " (giờ Việt Nam)",
         isEnglish
           ? "Events: " + collected.length + " | Players: " + playerEvents + " | Clans: " + clanEvents + " | Changes: " + changeCount
           : "Sự kiện: " + collected.length + " | Người chơi: " + playerEvents + " | Clan: " + clanEvents + " | Thay đổi: " + changeCount,
         isEnglish
           ? "API schema events: " + schemaChangeCount + " | Ranking changes: " + rankChangeCount
-          : "Thay đổi schema API: " + schemaChangeCount + " | Thay đổi thứ hạng: " + rankChangeCount
+          : "Thay đổi schema API: " + schemaChangeCount + " | Thay đổi thứ hạng: " + rankChangeCount,
+        apiMetrics
+          ? (isEnglish
+              ? "Clash API requests: " + apiRequestCount + " | Success: " + apiSuccessCount + " | Errors: " + apiFailureCount + " | 429: " + apiRateLimitCount + " | Timeouts: " + apiTimeoutCount + " | Retries: " + apiRetryCount
+              : "Yêu cầu Clash API: " + apiRequestCount + " | Thành công: " + apiSuccessCount + " | Lỗi: " + apiFailureCount + " | 429: " + apiRateLimitCount + " | Timeout: " + apiTimeoutCount + " | Retry: " + apiRetryCount)
+          : (isEnglish ? "Clash API request metrics: no data recorded for this day."
+            : "Số liệu yêu cầu Clash API: không có dữ liệu được ghi nhận trong ngày này.")
       ];
       if (!collected.length) {
         lines.push("");
-        lines.push(isEnglish ? "No tracked changes were recorded for this UTC day."
-          : "Không ghi nhận thay đổi theo dõi nào trong ngày UTC này.");
+        lines.push(isEnglish ? "No tracked changes were recorded for this Vietnam-time day."
+          : "Không ghi nhận thay đổi theo dõi nào trong ngày theo giờ Việt Nam.");
       } else {
         const displayValue = (value) => {
           if (value === undefined || value === null || value === "") return "—";
@@ -18289,12 +18307,21 @@ var DiscordGateway = class extends DurableObject {
         };
         for (const event of collected) {
           const kindLabel = event.kind === "player" ? "PLAYER" : event.kind === "clan" ? "CLAN" : "API";
-          const time = new Date(Number(event.detectedAt)).toISOString().slice(11, 19);
+          const time = new Date(Number(event.detectedAt)).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false
+          });
           const tag = displayValue(event.tag || "—");
           const guild = displayValue(event.guildId || "—");
           const changes = Array.isArray(event.changes) ? event.changes : [];
           lines.push("");
-          lines.push("[" + kindLabel + "] " + displayValue(event.entityName || tag) + " (" + tag + ") | Guild " + guild + " | " + time + " UTC | " + changes.length +
+          lines.push("[" + kindLabel + "] " + displayValue(event.entityName || tag) + " (" + tag + ") | Guild " + guild + " | " + time + " | " + changes.length +
             (isEnglish ? " changes" : " thay đổi"));
           if (!changes.length) {
             lines.push("- " + displayValue(event.content || (isEnglish ? "No change details stored." : "Không có chi tiết thay đổi.")));
