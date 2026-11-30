@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 — Isolated local build harness (separate branch)
+
+- Added `wrangler.local.jsonc` for `bot-coc-lio-local-test`, with a local SQLite Durable Object binding and no production namespace ID.
+- Added local package scripts, a secrets-placeholder template, `.gitignore` for local secrets/state, and `LOCAL_DEVELOPMENT.md`.
+- Confirmed package/config JSON syntax and 27 pure helper tests pass. Wrangler dry-run has not been executed because Wrangler is not installed in the current environment.
+- Harness exists on `feature/notification-chunking-safe`; production Worker v298 remains unchanged.
+
 ## 2026-12-01 — Prototype no-loss notification and schema diff (separate branch)
 
 - Created branch `feature/notification-chunking-safe` with lossless line-based notification splitting, durable per-target part state transitions, recursive JSON field discovery and recursive snapshot diff helpers.
