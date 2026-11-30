@@ -82,9 +82,9 @@ function makeContext(storage) {
   return { ctx, ready: () => ready };
 }
 
-async function instantiateGateway(storage) {
+async function instantiateGateway(storage, extraEnv = {}) {
   const { ctx, ready } = makeContext(storage);
-  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY" });
+  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY", ...extraEnv });
   await ready();
   return gateway;
 }
@@ -128,6 +128,36 @@ class FailingAtomicStorage extends MemoryStorage {
     }
     return super.put(key, value);
   }
+}
+
+function installCocCatalogueMock() {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, after: url.searchParams.get("after") || "" });
+    if (url.pathname === "/v1/leagues") {
+      if (!url.searchParams.get("after")) {
+        return Response.json({
+          items: [{ id: 29000022, name: "Legend League", iconUrls: { small: "https://example.test/legend.png" } }],
+          paging: { cursors: { after: "PAGE_TWO_CURSOR" } }
+        }, { status: 200 });
+      }
+      if (url.searchParams.get("after") === "PAGE_TWO_CURSOR") {
+        return Response.json({
+          items: [{ id: 29000023, name: "Master League", customRuntimeField: false }],
+          paging: { cursors: {} }
+        }, { status: 200 });
+      }
+    }
+    throw new Error("Unexpected mocked Clash API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
 }
 
 async function configureOwner(gateway, locale = "en") {
@@ -451,4 +481,61 @@ test("pending v298 legacy target migrates as one exact part without re-rendering
     mock.restoreFetch();
   }
 });
+test("global catalogue collector resumes a paged scan after restart and publishes only complete snapshots", async () => {
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+  const mock = installCocCatalogueMock();
+  try {
+    const firstGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const first = await firstGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(first.state, "partial");
+    assert.equal(first.checkedPages, 1);
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].after, "");
+    assert.equal(await storage.get("coc_api_snapshot:global:leagues:head"), undefined);
+
+    const savedState = await storage.get("global_api_catalogue_state");
+    assert.equal(savedState.jobs.leagues.progress.pages.length, 1);
+    assert.equal(savedState.jobs.leagues.progress.cursor, "PAGE_TWO_CURSOR");
+    assert.ok((await storage.list({ prefix: "global_api_page:leagues:" })).size > 0);
+
+    const restartedGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const second = await restartedGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(second.state, "complete");
+    assert.equal(second.pageCount, 2);
+    assert.equal(mock.requests.length, 2);
+    assert.equal(mock.requests[1].after, "PAGE_TWO_CURSOR");
+
+    const head = await storage.get("coc_api_snapshot:global:leagues:head");
+    assert.ok(head);
+    assert.equal(head.complete, true);
+    const keys = Array.from({ length: head.chunkCount }, (_, index) =>
+      "coc_api_snapshot:global:leagues:v:" + head.currentVersion + ":" + String(index).padStart(3, "0")
+    );
+    const chunks = await storage.get(keys);
+    const snapshot = JSON.parse(keys.map((key) => chunks.get(key)).join(""));
+    assert.equal(snapshot.complete, true);
+    assert.equal(snapshot.pageCount, 2);
+    assert.deepEqual(snapshot.items.map((item) => item.id), [29000022, 29000023]);
+    assert.equal(snapshot.items[1].customRuntimeField, false);
+    assert.equal(snapshot.pageMetadata.length, 2);
+
+    const registry = await storage.get("coc_api_snapshot:global:leagues:fields");
+    assert.ok(registry.some((row) => row.path === "items[].customRuntimeField" && row.types.includes("boolean")));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_detail_29000022"));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_seasons_29000022"));
+    assert.equal((await storage.list({ prefix: "global_api_page:leagues:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
 }
