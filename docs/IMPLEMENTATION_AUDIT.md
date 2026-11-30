@@ -461,3 +461,28 @@ Static scan module sau khi tách: **9/9 PASS** gồm import mới, bỏ inline m
 Đã thêm `tests/components-v2.test.mjs` với 12 bài test cho constants, flag handling, text limits, recursive counting, container filtering, sanitizer injection, embed conversion/chunking, pagination/overflow, flags/allowed_mentions và lỗi payload. Test file đã được thêm vào repo; hiện chưa có kết quả thực thi vì runner GitHub Actions không khởi chạy và Node local không thể tải dependencies qua registry. Trạng thái 12 test: **NOT RUN**, không báo PASS.
 
 Production vẫn v283; Components V2 module chưa được upload/deploy từ nhánh này.
+
+
+## 21. Cloudflare module validation v288 (2026-11-30)
+
+Đã upload module graph sau khi tách Components V2 layout bằng endpoint Upload Version; không gọi Create Deployment:
+
+- Version number `288`, ID `c7cc04d4-9672-4fab-9174-ab0d1c131c15`.
+- Source commit `3aea8bba54cbfe1353517f29f67d7e201f9f05e0`.
+- 8 file ESM: Worker + 7 source modules (thêm `src/ui/components_v2.js`).
+- Upload API trả `success: true`, errors rỗng.
+- `has_preview: false`, nên chưa có request preview để chạy kiểm thử trực tiếp.
+- Compatibility date `2026-11-24`, Durable Object export `DiscordGateway` storage SQLite, migration tag `v1`.
+- 16 bindings được giữ, trong đó `BOT_GATEWAY` tiếp tục gắn namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+
+### Xác minh production sau upload
+- Deployment vẫn `c3288ab3-e71b-445f-b06b-886a7c84ca55`, version v283 `fbf81352-e42c-4a76-b36b-0fdd3811aaab` ở 100%.
+- Version v288 không xuất hiện trong deployment list.
+- Namespace vẫn class `DiscordGateway`, script `bot-coc-lio`, `use_sqlite: true`, namespace ID cũ.
+- Không có binding/secret/migration/data change trên production.
+
+### Kiểm thử Components V2
+- Static scan Worker sau tách module: **9/9 PASS**.
+- Đã thêm `tests/components-v2.test.mjs` với 12 trường hợp, nhưng **NOT RUN** do GitHub Actions runner hiện không khởi chạy và chưa có môi trường Node cục bộ/preview runtime để thực thi file test.
+- Cloudflare upload thành công chứng minh module graph/metadata được chấp nhận, không chứng minh hành vi Components V2 trên Discord client.
+- Chưa triển khai v288.
