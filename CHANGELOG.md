@@ -1,4 +1,12 @@
-# Changelog
+# CHANGELOG — BOT-COC-LIO
+
+## 2026-12-01 — BOT-COC-LIO specification consolidated
+
+- Bổ sung BOT_SPEC.md làm tài liệu chuẩn hợp nhất: kiến trúc, quyền Guild, theo dõi API chính thức, phát hiện schema, lịch sử, thông báo không mất dữ liệu, song ngữ, bảo mật, AI service độc lập và tiêu chí phát hành.
+- Cập nhật README và TODO để phân biệt trạng thái production v298, prototype trên nhánh feature và các hạng mục chưa nghiệm thu.
+- Đối chiếu kết quả mới nhất của nhánh prototype: 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công; chưa thay thế kiểm thử Durable Object/Discord E2E.
+- Không thay đổi mã Worker production, secrets, bindings, Durable Object namespace, Cron hoặc Alarm.
+
 
 ## 2026-12-01 — Isolated local build harness (separate branch)
 
