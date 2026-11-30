@@ -6307,18 +6307,18 @@ function appendCapitalRaidLogChanges(changes, beforeLog, afterLog, kind) {
   if (!Array.isArray(beforeLog) || !Array.isArray(afterLog)) return;
   const oldEntries = new Map(beforeLog.map((entry) => [String(entry.clanTag || entry.clanName || ""), entry]));
   for (const entry of afterLog) {
-    if (changes.length >= 200) return;
+    if (changes.length >= 1000) return;
     const enemyKey = String(entry.clanTag || entry.clanName || "unknown");
     const oldEntry = oldEntries.get(enemyKey);
     const headingVi = kind === "attack" ? "Tấn công Thủ đô" : "Phòng thủ Thủ đô";
     const headingEn = kind === "attack" ? "Capital attack" : "Capital defense";
     if (!oldEntry) { changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey, type: "text", labelVi: headingVi + " • " + (entry.clanName || enemyKey), labelEn: headingEn + " • " + (entry.clanName || enemyKey), before: "Chưa có", after: String(entry.attackCount ?? 0) + " lượt đánh • " + String(entry.districtsDestroyed ?? 0) + " khu vực bị phá" }); continue; }
-    for (const [field, labelVi, labelEn] of [["attackCount", "Lượt đánh", "Attacks"], ["districtsDestroyed", "Khu vực bị phá", "Districts destroyed"]]) { const beforeValue = numberOrNull8(oldEntry[field]); const afterValue = numberOrNull8(entry[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + "." + field, type: "number", labelVi: labelVi + " • " + (entry.clanName || enemyKey), labelEn: labelEn + " • " + (entry.clanName || enemyKey), before: beforeValue, after: afterValue }); }
+    for (const [field, labelVi, labelEn] of [["attackCount", "Lượt đánh", "Attacks"], ["districtsDestroyed", "Khu vực bị phá", "Districts destroyed"]]) { const beforeValue = numberOrNull8(oldEntry[field]); const afterValue = numberOrNull8(entry[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 1000) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + "." + field, type: "number", labelVi: labelVi + " • " + (entry.clanName || enemyKey), labelEn: labelEn + " • " + (entry.clanName || enemyKey), before: beforeValue, after: afterValue }); }
     const oldDistricts = new Map((oldEntry.districts || []).map((district) => [String(district.id ?? district.name), district]));
-    for (const district of entry.districts || []) { const districtKey = String(district.id ?? district.name); const oldDistrict = oldDistricts.get(districtKey); if (!oldDistrict) { if (changes.length < 200) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey, type: "text", labelVi: headingVi + " • " + (district.name || districtKey), labelEn: headingEn + " • " + (district.name || districtKey), before: "Chưa có", after: String(district.stars ?? 0) + " sao • " + String(district.destructionPercent ?? 0) + "% • " + String(district.totalLooted ?? 0) + " vàng" }); continue; }
-      for (const [field, labelVi, labelEn] of [["stars", "Sao", "Stars"], ["destructionPercent", "Phá hủy", "Destruction"], ["attackCount", "Lượt đánh", "Attacks"], ["totalLooted", "Vàng cướp được", "Capital Gold looted"], ["districtHallLevel", "Cấp khu vực", "District Hall level"]]) { const beforeValue = numberOrNull8(oldDistrict[field]); const afterValue = numberOrNull8(district[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + "." + field, type: "number", labelVi: labelVi + " • " + (district.name || districtKey), labelEn: labelEn + " • " + (district.name || districtKey), before: beforeValue, after: afterValue }); }
+    for (const district of entry.districts || []) { const districtKey = String(district.id ?? district.name); const oldDistrict = oldDistricts.get(districtKey); if (!oldDistrict) { if (changes.length < 1000) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey, type: "text", labelVi: headingVi + " • " + (district.name || districtKey), labelEn: headingEn + " • " + (district.name || districtKey), before: "Chưa có", after: String(district.stars ?? 0) + " sao • " + String(district.destructionPercent ?? 0) + "% • " + String(district.totalLooted ?? 0) + " vàng" }); continue; }
+      for (const [field, labelVi, labelEn] of [["stars", "Sao", "Stars"], ["destructionPercent", "Phá hủy", "Destruction"], ["attackCount", "Lượt đánh", "Attacks"], ["totalLooted", "Vàng cướp được", "Capital Gold looted"], ["districtHallLevel", "Cấp khu vực", "District Hall level"]]) { const beforeValue = numberOrNull8(oldDistrict[field]); const afterValue = numberOrNull8(district[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 1000) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + "." + field, type: "number", labelVi: labelVi + " • " + (district.name || districtKey), labelEn: labelEn + " • " + (district.name || districtKey), before: beforeValue, after: afterValue }); }
       const oldAttacks = new Set((oldDistrict.attacks || []).map((attack) => String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent)));
-      for (const attack of district.attacks || []) { const attackKey = String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent); if (oldAttacks.has(attackKey) || changes.length >= 200) continue; changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + ".attack." + attackKey, type: "text", labelVi: "Đòn đánh mới • " + (district.name || districtKey), labelEn: "New raid attack • " + (district.name || districtKey), before: "Chưa có", after: (attack.attackerName || attack.attackerTag || "Người chơi") + " • " + String(attack.stars ?? 0) + " sao • " + String(attack.destructionPercent ?? 0) + "%" }); }
+      for (const attack of district.attacks || []) { const attackKey = String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent); if (oldAttacks.has(attackKey) || changes.length >= 1000) continue; changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + ".attack." + attackKey, type: "text", labelVi: "Đòn đánh mới • " + (district.name || districtKey), labelEn: "New raid attack • " + (district.name || districtKey), before: "Chưa có", after: (attack.attackerName || attack.attackerTag || "Người chơi") + " • " + String(attack.stars ?? 0) + " sao • " + String(attack.destructionPercent ?? 0) + "%" }); }
     }
   }
 }
@@ -6623,7 +6623,7 @@ function diffTrackedClanSnapshots(previous, current) {
     const currentMembers = new Map(after.memberList.map((member) => [member.tag, member]));
     for (const [tag, member] of previousMembers) {
       if (currentMembers.has(tag)) continue;
-      if (changes.length < 200) changes.push({
+      if (changes.length < 1000) changes.push({
         key: "clan.member." + tag + ".left",
         type: "text",
         labelVi: "Th\xE0nh vi\xEAn r\u1EDDi H\u1ED9i",
@@ -6635,7 +6635,7 @@ function diffTrackedClanSnapshots(previous, current) {
     for (const [tag, member] of currentMembers) {
       const previousMember = previousMembers.get(tag);
       if (!previousMember) {
-        if (changes.length < 200) changes.push({
+        if (changes.length < 1000) changes.push({
           key: "clan.member." + tag + ".joined",
           type: "text",
           labelVi: "Th\xE0nh vi\xEAn gia nh\u1EADp H\u1ED9i",
@@ -6663,7 +6663,7 @@ function diffTrackedClanSnapshots(previous, current) {
         const oldValue = previousMember[field2] ?? null;
         const newValue = member[field2] ?? null;
         if (oldValue === null || newValue === null || oldValue === newValue) continue;
-        if (changes.length >= 200) break;
+        if (changes.length >= 1000) break;
         changes.push({
           key: "clan.member." + tag + "." + field2,
           type,
@@ -6673,49 +6673,49 @@ function diffTrackedClanSnapshots(previous, current) {
           after: newValue
         });
       }
-      if (changes.length >= 200) break;
+      if (changes.length >= 1000) break;
     }
   }
   if (Array.isArray(previous.capitalDistricts) && Array.isArray(after.capitalDistricts)) {
     const oldDistricts = new Map(previous.capitalDistricts.map((district) => [String(district.id ?? district.name), district]));
     const newDistricts = new Map(after.capitalDistricts.map((district) => [String(district.id ?? district.name), district]));
-    for (const [districtKey, district] of newDistricts) if (!oldDistricts.has(districtKey) && changes.length < 200) changes.push({ key: "clan.capitalDistrict." + districtKey + ".added", type: "text", labelVi: "Khu vực Thủ đô mới", labelEn: "New Capital district", before: "Chưa mở", after: district.name || districtKey });
-    for (const [districtKey, district] of oldDistricts) if (!newDistricts.has(districtKey) && changes.length < 200) changes.push({ key: "clan.capitalDistrict." + districtKey + ".removed", type: "text", labelVi: "Khu vực Thủ đô không còn trong dữ liệu", labelEn: "Capital district no longer listed", before: district.name || districtKey, after: "Không còn trong danh sách" });
+    for (const [districtKey, district] of newDistricts) if (!oldDistricts.has(districtKey) && changes.length < 1000) changes.push({ key: "clan.capitalDistrict." + districtKey + ".added", type: "text", labelVi: "Khu vực Thủ đô mới", labelEn: "New Capital district", before: "Chưa mở", after: district.name || districtKey });
+    for (const [districtKey, district] of oldDistricts) if (!newDistricts.has(districtKey) && changes.length < 1000) changes.push({ key: "clan.capitalDistrict." + districtKey + ".removed", type: "text", labelVi: "Khu vực Thủ đô không còn trong dữ liệu", labelEn: "Capital district no longer listed", before: district.name || districtKey, after: "Không còn trong danh sách" });
     for (const district of after.capitalDistricts) {
       const oldDistrict = oldDistricts.get(String(district.id ?? district.name));
       if (!oldDistrict) continue;
-      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level && changes.length < 200) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
+      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level && changes.length < 1000) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
     }
   }
   const oldCwl = previous.cwlGroup;
   const newCwl = after.cwlGroup;
   if (isRecord14(oldCwl) && isRecord14(newCwl)) {
-    if (oldCwl.season !== newCwl.season && newCwl.season && changes.length < 200) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
-    if (oldCwl.state !== newCwl.state && newCwl.state && changes.length < 200) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
+    if (oldCwl.season !== newCwl.season && newCwl.season && changes.length < 1000) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
+    if (oldCwl.state !== newCwl.state && newCwl.state && changes.length < 1000) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
     if (Array.isArray(oldCwl.clans) && Array.isArray(newCwl.clans)) {
       const oldCwlClans = new Map(oldCwl.clans.filter((entry) => entry?.tag).map((entry) => [entry.tag, entry]));
       const newCwlClans = new Map(newCwl.clans.filter((entry) => entry?.tag).map((entry) => [entry.tag, entry]));
-      for (const [clanTag, oldClan] of oldCwlClans) if (!newCwlClans.has(clanTag) && changes.length < 200) changes.push({ key: "clan.cwl.clan." + clanTag + ".removed", type: "text", labelVi: "Hội rời nhóm CWL", labelEn: "Clan left CWL group", before: oldClan.name || clanTag, after: "Không còn trong nhóm" });
+      for (const [clanTag, oldClan] of oldCwlClans) if (!newCwlClans.has(clanTag) && changes.length < 1000) changes.push({ key: "clan.cwl.clan." + clanTag + ".removed", type: "text", labelVi: "Hội rời nhóm CWL", labelEn: "Clan left CWL group", before: oldClan.name || clanTag, after: "Không còn trong nhóm" });
       for (const [clanTag, newClan] of newCwlClans) {
         const oldClan = oldCwlClans.get(clanTag);
-        if (!oldClan) { if (changes.length < 200) changes.push({ key: "clan.cwl.clan." + clanTag + ".added", type: "text", labelVi: "Hội tham gia nhóm CWL", labelEn: "Clan joined CWL group", before: "Chưa có", after: newClan.name || clanTag }); continue; }
-        if (oldClan.clanLevel !== null && newClan.clanLevel !== null && oldClan.clanLevel !== newClan.clanLevel && changes.length < 200) changes.push({ key: "clan.cwl.clan." + clanTag + ".level", type: "number", labelVi: "Cấp Hội trong nhóm CWL • " + (newClan.name || clanTag), labelEn: "Clan level in CWL group • " + (newClan.name || clanTag), before: oldClan.clanLevel, after: newClan.clanLevel });
+        if (!oldClan) { if (changes.length < 1000) changes.push({ key: "clan.cwl.clan." + clanTag + ".added", type: "text", labelVi: "Hội tham gia nhóm CWL", labelEn: "Clan joined CWL group", before: "Chưa có", after: newClan.name || clanTag }); continue; }
+        if (oldClan.clanLevel !== null && newClan.clanLevel !== null && oldClan.clanLevel !== newClan.clanLevel && changes.length < 1000) changes.push({ key: "clan.cwl.clan." + clanTag + ".level", type: "number", labelVi: "Cấp Hội trong nhóm CWL • " + (newClan.name || clanTag), labelEn: "Clan level in CWL group • " + (newClan.name || clanTag), before: oldClan.clanLevel, after: newClan.clanLevel });
         if (!Array.isArray(oldClan.members) || !Array.isArray(newClan.members)) continue;
         const oldMembers = new Map(oldClan.members.filter((member) => member?.tag).map((member) => [member.tag, member]));
         const newMembers = new Map(newClan.members.filter((member) => member?.tag).map((member) => [member.tag, member]));
-        for (const [playerTag, oldMember] of oldMembers) if (!newMembers.has(playerTag) && changes.length < 200) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".removed", type: "text", labelVi: "Thành viên rời danh sách nhóm CWL", labelEn: "Member removed from CWL group roster", before: oldMember.name || playerTag, after: "Không còn trong danh sách" });
+        for (const [playerTag, oldMember] of oldMembers) if (!newMembers.has(playerTag) && changes.length < 1000) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".removed", type: "text", labelVi: "Thành viên rời danh sách nhóm CWL", labelEn: "Member removed from CWL group roster", before: oldMember.name || playerTag, after: "Không còn trong danh sách" });
         for (const [playerTag, newMember] of newMembers) {
           const oldMember = oldMembers.get(playerTag);
-          if (!oldMember) { if (changes.length < 200) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".added", type: "text", labelVi: "Thành viên mới trong danh sách nhóm CWL", labelEn: "New member in CWL group roster", before: "Chưa có", after: newMember.name || playerTag }); continue; }
-          if (oldMember.name !== newMember.name && oldMember.name && newMember.name && changes.length < 200) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".name", type: "text", labelVi: "Tên thành viên trong nhóm CWL", labelEn: "Member name in CWL group", before: oldMember.name, after: newMember.name });
-          if (oldMember.townHallLevel !== null && newMember.townHallLevel !== null && oldMember.townHallLevel !== newMember.townHallLevel && changes.length < 200) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".townHall", type: "number", labelVi: "Cấp Nhà chính trong nhóm CWL • " + (newMember.name || playerTag), labelEn: "Town Hall level in CWL group • " + (newMember.name || playerTag), before: oldMember.townHallLevel, after: newMember.townHallLevel });
+          if (!oldMember) { if (changes.length < 1000) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".added", type: "text", labelVi: "Thành viên mới trong danh sách nhóm CWL", labelEn: "New member in CWL group roster", before: "Chưa có", after: newMember.name || playerTag }); continue; }
+          if (oldMember.name !== newMember.name && oldMember.name && newMember.name && changes.length < 1000) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".name", type: "text", labelVi: "Tên thành viên trong nhóm CWL", labelEn: "Member name in CWL group", before: oldMember.name, after: newMember.name });
+          if (oldMember.townHallLevel !== null && newMember.townHallLevel !== null && oldMember.townHallLevel !== newMember.townHallLevel && changes.length < 1000) changes.push({ key: "clan.cwl.roster." + clanTag + "." + playerTag + ".townHall", type: "number", labelVi: "Cấp Nhà chính trong nhóm CWL • " + (newMember.name || playerTag), labelEn: "Town Hall level in CWL group • " + (newMember.name || playerTag), before: oldMember.townHallLevel, after: newMember.townHallLevel });
         }
       }
     }
     for (let roundIndex = 0; roundIndex < (newCwl.rounds || []).length; roundIndex++) {
       const oldTags = new Set(oldCwl.rounds?.[roundIndex]?.warTags || []);
       for (const warTag of newCwl.rounds[roundIndex]?.warTags || []) {
-        if (!warTag || warTag === "#0" || oldTags.has(warTag) || changes.length >= 200) continue;
+        if (!warTag || warTag === "#0" || oldTags.has(warTag) || changes.length >= 1000) continue;
         changes.push({ key: "clan.cwl.round." + (roundIndex + 1) + "." + warTag, type: "text", labelVi: "Mã trận Liên minh • Vòng " + (roundIndex + 1), labelEn: "CWL war tag • Round " + (roundIndex + 1), before: "Chưa có", after: warTag });
       }
     }
@@ -6731,15 +6731,15 @@ function diffTrackedClanSnapshots(previous, current) {
         changes[changeIndex].labelVi = "CWL • " + changes[changeIndex].labelVi;
         changes[changeIndex].labelEn = "CWL • " + changes[changeIndex].labelEn;
       }
-      if (changes.length > 200) changes.length = 200;
-      if (changes.length >= 200) break;
+      if (changes.length > 1000) changes.length = 200;
+      if (changes.length >= 1000) break;
     }
   }
   if (Array.isArray(previous.warLog) && Array.isArray(after.warLog)) {
     const oldWars = new Map(previous.warLog.map((war) => [String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war]));
     for (const war of after.warLog) {
       const key = String(war.endTime || "") + "|" + String(war.opponent?.tag || "");
-      if (oldWars.has(key) || changes.length >= 200) continue;
+      if (oldWars.has(key) || changes.length >= 1000) continue;
       const score = (war.clan?.stars ?? "—") + "–" + (war.opponent?.stars ?? "—") + " sao";
       changes.push({ key: "clan.warlog.new." + key, type: "text", labelVi: "Trận mới trong nhật ký chiến tranh", labelEn: "New war log entry", before: "Chưa có", after: (war.result || "Kết quả chưa rõ") + " • " + (war.opponent?.name || war.opponent?.tag || "Đối thủ") + " • " + score });
     }
@@ -6748,26 +6748,26 @@ function diffTrackedClanSnapshots(previous, current) {
   const newRaid = after.capitalRaidSeason;
   if (isRecord14(oldRaid) && isRecord14(newRaid)) {
     if (oldRaid.startTime && newRaid.startTime && oldRaid.startTime !== newRaid.startTime) {
-      if (changes.length < 200) changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
+      if (changes.length < 1000) changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
     } else if (oldRaid.startTime && oldRaid.startTime === newRaid.startTime) {
       const raidFields = [["capitalTotalLoot", "Tổng vàng Thủ đô cướp được", "Total Capital Gold looted"], ["raidsCompleted", "Số cuộc đột kích hoàn thành", "Completed raids"], ["totalAttacks", "Tổng lượt tấn công", "Total attacks"], ["enemyDistrictsDestroyed", "Khu vực đối phương bị phá hủy", "Enemy districts destroyed"], ["offensiveReward", "Thưởng tấn công", "Offensive reward"], ["defensiveReward", "Thưởng phòng thủ", "Defensive reward"]];
-      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
+      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 1000) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
       appendCapitalRaidLogChanges(changes, oldRaid.attackLog, newRaid.attackLog, "attack");
       appendCapitalRaidLogChanges(changes, oldRaid.defenseLog, newRaid.defenseLog, "defense");
       if (Array.isArray(oldRaid.members) && Array.isArray(newRaid.members)) {
       const oldRaidMembers = new Map(oldRaid.members.map((member) => [member.tag, member]));
       const newRaidMembers = new Map(newRaid.members.map((member) => [member.tag, member]));
-      for (const [playerTag, oldMember] of oldRaidMembers) if (!newRaidMembers.has(playerTag) && changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".removed", type: "text", labelVi: "Người chơi rời danh sách Đột kích", labelEn: "Player left Raid roster", before: oldMember.name || playerTag, after: "Không còn trong danh sách" });
+      for (const [playerTag, oldMember] of oldRaidMembers) if (!newRaidMembers.has(playerTag) && changes.length < 1000) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".removed", type: "text", labelVi: "Người chơi rời danh sách Đột kích", labelEn: "Player left Raid roster", before: oldMember.name || playerTag, after: "Không còn trong danh sách" });
       for (const [playerTag, member] of newRaidMembers) {
         const oldMember = oldRaidMembers.get(playerTag);
         if (!oldMember) {
-          if (changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".added", type: "text", labelVi: "Người chơi mới tham gia Đột kích", labelEn: "New Capital Raid participant", before: "Chưa có", after: member.name || playerTag });
+          if (changes.length < 1000) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".added", type: "text", labelVi: "Người chơi mới tham gia Đột kích", labelEn: "New Capital Raid participant", before: "Chưa có", after: member.name || playerTag });
           continue;
         }
         for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) {
           const beforeValue = numberOrNull8(oldMember[field]);
           const afterValue = numberOrNull8(member[field]);
-          if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || playerTag), labelEn: labelEn + " • " + (member.name || playerTag), before: beforeValue, after: afterValue });
+          if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 1000) changes.push({ key: "clan.capitalRaid.member." + playerTag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || playerTag), labelEn: labelEn + " • " + (member.name || playerTag), before: beforeValue, after: afterValue });
         }
       }
       }
@@ -15576,7 +15576,7 @@ var DiscordGateway = class extends DurableObject {
       outboxKey,
       detectedAt: now,
       content: String(input.content || "").slice(0, 200000),
-      changes: Array.isArray(input.changes) ? input.changes.slice(0, 200) : [],
+      changes: Array.isArray(input.changes) ? input.changes.slice(0, 1000) : [],
       iconUrl,
       deliveryStatus: "pending"
     };
@@ -15615,7 +15615,7 @@ var DiscordGateway = class extends DurableObject {
         channelId,
         locale: String(input.locale || "vi").slice(0, 12),
         content: String(input.content || "").slice(0, 200000),
-        changes: Array.isArray(input.changes) ? input.changes.slice(0, 200) : [],
+        changes: Array.isArray(input.changes) ? input.changes.slice(0, 1000) : [],
         iconUrl,
         targets,
         historyKey,
@@ -17123,7 +17123,7 @@ var DiscordGateway = class extends DurableObject {
     const changes = [];
     let checked = 0;
     const add = (key, vi, en, before, after, type = "text") => {
-      if (changes.length >= 200) return;
+      if (changes.length >= 1000) return;
       changes.push({ key, type, labelVi: vi, labelEn: en, before, after });
     };
     const getList = (payload) => Array.isArray(payload?.items) ? payload.items : Array.isArray(payload) ? payload : isRecord14(payload) ? [payload] : [];
@@ -17303,7 +17303,7 @@ var DiscordGateway = class extends DurableObject {
     let detailed = 0;
     for (const event of events) {
       for (const change of event.changes) {
-        if (detailed >= 160) break;
+        if (detailed >= 1000) break;
         const label = locale === "en" ? change.labelEn || change.key : change.labelVi || change.key;
         const beforeRaw = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
         const afterRaw = locale === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
@@ -17315,7 +17315,7 @@ var DiscordGateway = class extends DurableObject {
         reportChanges.push({ key: "daily." + event.kind + "." + event.tag + "." + detailed, type: "text", labelVi: scope + " • " + label, labelEn: scope + " • " + (change.labelEn || change.key), before: String(before ?? "—"), after: String(after ?? "—") });
         detailed++;
       }
-      if (detailed >= 160) break;
+      if (detailed >= 1000) break;
     }
     if (totalChanges > detailed) lines.push(locale === "en" ? "Additional changes are preserved in event history: " + (totalChanges - detailed) : "Các thay đổi còn lại vẫn được lưu trong lịch sử sự kiện: " + (totalChanges - detailed));
     const content = lines.join("\n\n");
