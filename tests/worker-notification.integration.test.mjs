@@ -122,7 +122,7 @@ class FailingAtomicStorage extends MemoryStorage {
     if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
       const names = Object.keys(key);
       if (names.some((name) => name.startsWith("change_alert_outbox:")) &&
-          names.some((name) => name.startsWith("tracked_player_history:") || name.startsWith("tracked_clan_history:"))) {
+          names.some((name) => name.startsWith("tracked_player_history") || name.startsWith("tracked_clan_history"))) {
         throw new Error("simulated atomic commit failure");
       }
     }
