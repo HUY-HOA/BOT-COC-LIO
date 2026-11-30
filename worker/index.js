@@ -10227,8 +10227,36 @@ async function completeDeferredInteraction(interaction, env, work) {
     if (workTimer) clearTimeout(workTimer);
   }
   const deferredEditFlags = getCocDeferredEditFlags(messageData.flags);
-  if (deferredEditFlags !== null) messageData.flags = deferredEditFlags;
-  else delete messageData.flags;
+  const sourceMessageFlags = Number(interaction?.message?.flags || 0);
+  const sourceMessageUsesComponentsV2 = Number.isSafeInteger(sourceMessageFlags) && (sourceMessageFlags & COC_COMPONENTS_V2_FLAG) !== 0;
+  const mustUseComponentsV2 = deferredEditFlags !== null || sourceMessageUsesComponentsV2;
+  if (mustUseComponentsV2) {
+    const convertedContent = [];
+    const legacyContent = String(messageData.content || "").trim();
+    if (legacyContent) convertedContent.push(...buildCocV2EmbedComponents({ description: legacyContent }));
+    for (const embed of Array.isArray(messageData.embeds) ? messageData.embeds : []) {
+      convertedContent.push(...buildCocV2EmbedComponents(embed));
+    }
+    const rawComponents = Array.isArray(messageData.components) ? messageData.components : [];
+    const existingPages = paginateCocComponents(rawComponents).pages;
+    const existingComponents = existingPages[0] || [];
+    const existingComponentCount = existingComponents.reduce((total, component) => total + countCocComponents(component), 0);
+    const existingTextCharacters = existingComponents.reduce((total, component) => total + countCocTextCharacters(component), 0);
+    const convertedPages = paginateCocComponents(convertedContent, {
+      maxComponents: COC_MAX_COMPONENTS,
+      reservedComponents: Math.min(COC_MAX_COMPONENTS, existingComponentCount),
+      maxTextCharacters: Math.max(1, COC_MAX_TEXT_CHARACTERS - Math.min(COC_MAX_TEXT_CHARACTERS - 1, existingTextCharacters))
+    }).pages;
+    const components = [...(convertedPages[0] || []), ...existingComponents];
+    if (!components.length) components.push(buildCocTextDisplay(tr(interaction, "Không có nội dung để hiển thị.", "There is no content to display.")));
+    messageData = {
+      flags: COC_COMPONENTS_V2_FLAG,
+      components,
+      allowed_mentions: messageData.allowed_mentions && typeof messageData.allowed_mentions === "object" && !Array.isArray(messageData.allowed_mentions) ? messageData.allowed_mentions : { parse: [] }
+    };
+  } else {
+    delete messageData.flags;
+  }
   if (!Array.isArray(messageData.components)) messageData.components = [];
   messageData.components = dedupeComponentCustomIds(messageData.components);
   if (!messageData.allowed_mentions) messageData.allowed_mentions = { parse: [] };
