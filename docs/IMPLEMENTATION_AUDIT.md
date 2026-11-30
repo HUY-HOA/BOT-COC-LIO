@@ -458,7 +458,7 @@ GitHub Actions run `46399874259` trên commit `1516606129971331cf0168a8ebac3bc7a
 
 Static scan module sau khi tách: **9/9 PASS** gồm import mới, bỏ inline module cũ, các exports cần thiết, sanitizer truyền qua đủ call sites, tracking icon call, dashboard/deferred use, giới hạn 40/4000 và không còn implementation duplicate.
 
-Đã thêm `tests/components-v2.test.mjs` với 12 bài test cho constants, flag handling, text limits, recursive counting, container filtering, sanitizer injection, embed conversion/chunking, pagination/overflow, flags/allowed_mentions và lỗi payload. Test file đã được thêm vào repo; hiện chưa có kết quả thực thi vì runner GitHub Actions không khởi chạy và Node local không thể tải dependencies qua registry. Trạng thái 12 test: **NOT RUN**, không báo PASS.
+Đã thêm `tests/components-v2.test.mjs` với 12 bài test cho constants, flag handling, text limits, recursive counting, container filtering, sanitizer injection, embed conversion/chunking, pagination/overflow, flags/allowed_mentions và lỗi payload. Test file đã được thực thi thành công trong GitHub Actions; 12 test Components V2 nằm trong bộ 75 Node tests PASS được ghi tại mục 22.
 
 Production vẫn v283; Components V2 module chưa được upload/deploy từ nhánh này.
 
@@ -484,7 +484,7 @@ Production vẫn v283; Components V2 module chưa được upload/deploy từ nh
 ### Kiểm thử Components V2
 - Static scan Worker sau tách module: **9/9 PASS**.
 - Đã kiểm thử trực tiếp file module có Git blob SHA `fe8e39fb7de4bdbb1da7ea88e5f86c417728d912` bằng Node.js v22.16.0: **13/13 tình huống PASS**; kiểm tra cú pháp `node --check` cũng PASS.
-- Đã thêm `tests/components-v2.test.mjs` với 12 test definitions. Chưa chạy file test đó qua `node --test`; thay vào đó đã chạy 13 tình huống kiểm thử trực tiếp trên đúng source module SHA nêu trên bằng Node.js v22.16.0, tất cả PASS. Toàn bộ test file/repository vẫn **NOT RUN** qua CI do runner không khởi chạy.
+- File `tests/components-v2.test.mjs` có 12 test definitions và đã được thực thi trong GitHub Actions; 75 Node tests của repository đều PASS. Kết quả CI đầy đủ được ghi tại mục 22.
 - Cloudflare upload thành công chứng minh module graph/metadata được chấp nhận, không chứng minh hành vi Components V2 trên Discord client.
 - Chưa triển khai v288.
 
@@ -495,3 +495,43 @@ Production vẫn v283; Components V2 module chưa được upload/deploy từ nh
 - Node.js `v22.16.0`: 13/13 tình huống PASS.
 - Các tình huống gồm: constants, deferred flags, Text Display, đếm component lồng nhau/accessory, lọc child types trong Container, injected image sanitizer, fallback text, embed fields/footer, chunking, pagination, overflow, flags/allowed_mentions và từ chối payload sai/oversized.
 - Đây là kiểm thử module thật bằng harness trực tiếp; không phải xác nhận toàn bộ `npm test`, Worker runtime hay Discord end-to-end.
+
+
+## 22. Durable Object + Discord REST delivery integration (2026-11-30)
+
+Đã bổ sung kiểm thử Workers runtime sử dụng `@cloudflare/vitest-plugin`, Vitest và MSW Cloudflare network mocks. Test chạy trên Durable Object local do harness cấp; không kết nối production namespace hoặc gửi request ra Discord thật.
+
+### Kiểm thử Durable Object outbox — 5/5 PASS
+- Queue cùng một snapshot transition hai lần chỉ tạo một event/outbox record.
+- Owner channel nhận full event; DM target giữ nội dung đã lọc theo từng subscriber.
+- Owner channel bị tắt không làm mất DM hợp lệ.
+- Không có subscriber DM và owner destination thì history ghi `cancelled`, không tạo outbox.
+- Outbox/history tồn tại sau khi Durable Object bị evict và khởi tạo lại.
+
+### Kiểm thử Discord REST delivery giả lập — 5/5 PASS
+- Success path: tạo DM channel cho từng user, gửi 2 DM cá nhân và 1 owner-channel full event; outbox kết thúc và history `delivered`.
+- Discord 503: target DM bị lỗi giữ trạng thái pending với backoff 60 giây; các target khác vẫn được gửi.
+- Discord 429: phản hồi retry_after 5 giây vượt ngưỡng retry nội bộ 2.5 giây nên target được lưu pending với backoff.
+- Discord 403/missing permissions: DM đó thành failed vĩnh viễn; target còn lại và owner channel gửi thành công; history kết thúc `partial`.
+- Retry sau 503: ép cả `item.nextAttemptAt` và `target.nextAttemptAt` đến hạn, gửi lại target và xác nhận cùng nonce SHA-256 24 ký tự được dùng lại với `enforce_nonce: true`; history cuối `delivered`.
+
+### CI hoàn chỉnh
+GitHub Actions run **`46402709051`**, commit **`367c4566e008f8283b10c2a321b207a0c0039192`**, job **`141793017783`** hoàn tất `success`:
+- Node syntax check cho Worker entrypoint và 7 source modules: PASS.
+- `node --test tests/*.test.mjs`: **75 tests, 75 pass, 0 fail**.
+- Workers Vitest: **2 test files, 10 tests, 10 pass** (5 outbox + 5 delivery).
+- Wrangler `4.169.1` dry-run: PASS, `1097.34 KiB` tổng upload / `235.74 KiB` gzip; dry-run thoát trước bước deploy.
+- Tổng số test tự động trong lượt CI này: **85/85 PASS**.
+- Các response 503/429/403 trong log là lỗi giả lập có chủ đích của test, không phải lỗi test hay lỗi production.
+
+### Ranh giới kiểm chứng
+- PASS: luồng lưu outbox Durable Object, tạo delivery targets, tạo DM channel giả lập, gửi payload Components V2 giả lập, xử lý 503/429/403, retry/backoff, partial delivery và nonce idempotency.
+- NOT TESTED: Discord bot thật, quyền/DM privacy trên tài khoản thật, rate limit thực, timeout thật sau khi Discord đã nhận message, Cron/Alarm dài hạn.
+- Không dùng bot token thật trong MSW; test không gửi tin nhắn lên Discord thật.
+
+### Trạng thái production và branch
+- GitHub `main` vẫn là baseline v283; nhánh `work/complete-bot-spec` chưa merge.
+- Worker source hiện tại có SHA `2eb9d1ca6a5ddd54d84dcd3089bfae341825e1ac`; code Worker không thay đổi bởi các bổ sung test MSW mới.
+- Cloudflare v288 đã được upload để kiểm tra module graph trước test MSW; chưa có version mới được upload cho test-only changes.
+- Deployment production vẫn v283 ở 100% traffic, cùng deployment ID `c3288ab3-e71b-445f-b06b-886a7c84ca55`; namespace SQLite giữ nguyên.
+- Không deploy, không tạo deployment, không thay binding/secret/migration, không chuyển traffic và không thay đổi dữ liệu production.
