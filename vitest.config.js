@@ -11,6 +11,7 @@ export default defineConfig({
   ],
   test: {
     include: ["tests/workers/**/*.test.mjs"],
+    setupFiles: ["./tests/workers/setup.js"],
     testTimeout: 15_000,
     hookTimeout: 15_000
   }
