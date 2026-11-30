@@ -160,6 +160,38 @@ function installCocCatalogueMock() {
   };
 }
 
+function installCocRankingMock() {
+  const requests = [];
+  let version = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, query: url.search });
+    if (url.pathname === "/v1/locations/global/rankings/players") {
+      version += 1;
+      const rank = version === 1 ? 5 : 2;
+      return Response.json({
+        items: [{
+          tag: PLAYER_TAG,
+          name: "Ranking Player",
+          rank,
+          previousRank: version === 1 ? 6 : 5,
+          expLevel: 120,
+          trophies: 5800
+        }],
+        paging: { cursors: {} }
+      }, { status: 200 });
+    }
+    throw new Error("Unexpected mocked ranking API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
 async function configureOwner(gateway, locale = "en") {
   await gateway.setOwnerAccessGuildId(GUILD);
   await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
@@ -532,6 +564,67 @@ test("global catalogue collector resumes a paged scan after restart and publishe
     assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_detail_29000022"));
     assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_seasons_29000022"));
     assert.equal((await storage.list({ prefix: "global_api_page:leagues:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
+test("owner-configured rankings poll only selected routes and emit RANK_CHANGED events", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{
+        key: "leagues",
+        path: "/leagues?limit=50",
+        intervalMs: 7 * 24 * 60 * 60 * 1000,
+        expand: "leagues"
+      }],
+      jobs: {
+        leagues: { nextPollAt: now + 24 * 60 * 60 * 1000 }
+      }
+    }
+  });
+  const mock = installCocRankingMock();
+  try {
+    const gateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const saved = await gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 12
+    }]);
+    assert.deepEqual(saved, [{ locationId: "global", rankingType: "players", intervalHours: 12, enabled: true }]);
+    assert.deepEqual(await gateway.getOwnerRankingConfigurations(), saved);
+    await assert.rejects(gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 2
+    }]), /interval/);
+
+    const baseline = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(baseline.state, "complete");
+    assert.equal(baseline.endpoint, "rank_p_global");
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].path, "/v1/locations/global/rankings/players");
+    const firstState = await storage.get("global_api_catalogue_state");
+    assert.ok(firstState.definitions.some((item) => item.key === "rank_p_global"));
+    assert.ok(!firstState.definitions.some((item) => item.key === "rank_c_global"));
+
+    firstState.jobs.rank_p_global.nextPollAt = 0;
+    await storage.put("global_api_catalogue_state", firstState);
+    const changed = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(changed.state, "complete");
+    assert.equal(mock.requests.length, 2);
+
+    const pending = await storage.get("coc_api_snapshot:global:rank_p_global:pending_schema");
+    const rankEvent = pending.find((event) => event.eventType === "RANK_CHANGED");
+    assert.ok(rankEvent);
+    assert.equal(rankEvent.beforeValue, "5");
+    assert.equal(rankEvent.afterValue, "2");
+    assert.match(rankEvent.path, /\.rank$/);
   } finally {
     mock.restoreFetch();
   }
