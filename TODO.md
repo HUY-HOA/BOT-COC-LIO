@@ -6,11 +6,11 @@
 - [x] Phân trang War Log và Capital Raid; lưu trạng thái cursor/retry và tránh so sánh lặp cùng trang.
 - [x] Durable outbox v3 chia phần, cursor bền vững, retry cùng nonce, tiếp tục sau restart và migration target v298 đang chờ gửi.
 - [x] Lịch sử sự kiện Player/Clan theo từng event; retention 90 ngày và legacy mirror tương thích.
-- [x] Báo cáo ngày gửi kênh owner, VI/EN độc lập, múi giờ Asia/Ho_Chi_Minh, tổng hợp Player/Clan/schema/ranking và số liệu Clash API (request/success/error/429/timeout/retry); outbox lưu trước, chia phần, retry cùng nonce sau restart.
+- [x] Báo cáo ngày gửi kênh owner, VI/EN độc lập, múi giờ Asia/Ho_Chi_Minh, tổng hợp Player/Clan/schema/ranking và số liệu Clash API; metrics được gom theo route template, mã HTTP, 429, retry, lỗi và độ trễ, không lưu tag thô trong route key; outbox lưu trước, chia phần, retry cùng nonce sau restart.
 - [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
-- [x] GitHub Actions trên commit hiện tại: 61 tests (59 nền + 2 kiểm thử báo cáo ngày), 61 passed / 0 failed; Worker syntax check, Wrangler local dry-run và repository secret scan đều thành công. Xác nhận CI: runs 46540000126, 46539992227 và 46540000084.
+- [x] GitHub Actions trên commit hiện tại: **62/62 tests đạt**; Worker syntax check, Wrangler local dry-run và repository secret scan đều thành công. CI runs 46540843276, 46540836731 và 46540843153.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
 - [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
