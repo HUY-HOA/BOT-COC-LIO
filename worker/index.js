@@ -16158,18 +16158,21 @@ var DiscordGateway = class extends DurableObject {
     });
   }
   async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
-    const safeKind = kind === "player" ? "player" : kind === "clan" ? "clan" : "";
-    const safeGuild = String(guildId || "");
-    const safeTag = safeKind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
+    const isGlobal = kind === "global";
+    const safeKind = kind === "player" ? "player" : kind === "clan" ? "clan" : isGlobal ? "global" : "";
+    const safeGuild = isGlobal ? "" : String(guildId || "");
+    const safeTag = isGlobal ? "" : safeKind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
     const safeEndpoint = String(endpoint || "").toLowerCase();
-    if (!safeKind || !/^\d{16,22}$/.test(safeGuild) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag) || !/^[a-z][a-z0-9_]{1,39}$/.test(safeEndpoint)) {
+    if (!safeKind || (!isGlobal && (!/^\d{16,22}$/.test(safeGuild) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag))) || !/^[a-z][a-z0-9_]{1,39}$/.test(safeEndpoint)) {
       throw new TypeError("Invalid API snapshot identity.");
     }
     const raw = JSON.stringify(payload);
     if (typeof raw !== "string") throw new TypeError("API response is not JSON serializable.");
     const encoder = new TextEncoder();
     const byteLength = encoder.encode(raw).byteLength;
-    const root = "coc_api_snapshot:" + safeKind + ":" + safeGuild + ":" + safeTag.slice(1) + ":" + safeEndpoint;
+    const root = isGlobal
+      ? "coc_api_snapshot:global:" + safeEndpoint
+      : "coc_api_snapshot:" + safeKind + ":" + safeGuild + ":" + safeTag.slice(1) + ":" + safeEndpoint;
     const headKey = root + ":head";
     const registryKey = root + ":fields";
     const pendingKey = root + ":pending_schema";
@@ -16538,9 +16541,14 @@ var DiscordGateway = class extends DurableObject {
     });
   }
   async acknowledgeApiSchemaChanges(kind, guildId, tag, endpoint, eventKeys) {
-    const safeTag = kind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
-    if (!/^(player|clan)$/.test(String(kind || "")) || !/^\d{16,22}$/.test(String(guildId || "")) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag)) return;
-    const root = "coc_api_snapshot:" + kind + ":" + guildId + ":" + safeTag.slice(1) + ":" + String(endpoint || "");
+    const isGlobal = kind === "global";
+    const safeTag = isGlobal ? "" : kind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
+    if (isGlobal) {
+      if (!/^[a-z][a-z0-9_]{1,39}$/.test(String(endpoint || "").toLowerCase())) return;
+    } else if (!/^(player|clan)$/.test(String(kind || "")) || !/^\d{16,22}$/.test(String(guildId || "")) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag)) return;
+    const root = isGlobal
+      ? "coc_api_snapshot:global:" + String(endpoint || "").toLowerCase()
+      : "coc_api_snapshot:" + kind + ":" + guildId + ":" + safeTag.slice(1) + ":" + String(endpoint || "").toLowerCase();
     const pendingKey = root + ":pending_schema";
     const current = await this.ctx.storage.get(pendingKey);
     if (!Array.isArray(current)) return;
