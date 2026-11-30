@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — Prototype no-loss notification and schema diff (separate branch)
+
+- Created branch `feature/notification-chunking-safe` with lossless line-based notification splitting, durable per-target part state transitions, recursive JSON field discovery and recursive snapshot diff helpers.
+- Added 27 Node.js tests covering content preservation, restart/retry, field discovery, schema changes, stable-key collection comparison and incomplete-page safety; local run: 27 passed, 0 failed.
+- Prototype is not merged into `main`, is not imported by the production Worker bundle and has not been deployed. Original source modules, Durable Object integration tests and Discord E2E remain required.
+
 ## 2026-12-01 — Audit field coverage v298
 
 - Added FIELD_COVERAGE_GAP.md with direct comparison between published Player/Clan/War/CWL/Capital Raid schemas and the live v298 normalizers/snapshots.
