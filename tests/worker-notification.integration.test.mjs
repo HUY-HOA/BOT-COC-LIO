@@ -192,6 +192,21 @@ function installCocRankingMock() {
   };
 }
 
+function installCocStatusMock(status, headers = {}) {
+  let calls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ message: "mock API status " + status }, { status, headers });
+  };
+  return {
+    get calls() { return calls; },
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
 async function configureOwner(gateway, locale = "en") {
   await gateway.setOwnerAccessGuildId(GUILD);
   await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
@@ -681,6 +696,47 @@ test("Worker delivers an oversized single API field across continuation parts wi
   }
 });
 
+
+
+test("global collector blocks terminal 403 and respects Retry-After on 429", async () => {
+  const makeState = () => new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+
+  const forbiddenStorage = makeState();
+  const forbiddenMock = installCocStatusMock(403);
+  try {
+    const gateway = await instantiateGateway(forbiddenStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "blocked");
+    assert.equal(forbiddenMock.calls, 1);
+    const state = await forbiddenStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 23 * 60 * 60 * 1000);
+    assert.equal(await forbiddenStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    forbiddenMock.restoreFetch();
+  }
+
+  const limitedStorage = makeState();
+  const limitedMock = installCocStatusMock(429, { "Retry-After": "300" });
+  try {
+    const gateway = await instantiateGateway(limitedStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "retry");
+    assert.equal(limitedMock.calls, 1);
+    const state = await limitedStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 295000);
+    assert.equal(await limitedStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    limitedMock.restoreFetch();
+  }
+});
 
 
 }
