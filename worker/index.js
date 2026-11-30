@@ -5868,7 +5868,7 @@ __name(clipped, "clipped");
 function buildOwnerTrackingBroadcastContent({ content = "" } = {}) {
   // Legacy compatibility: use the normal notification body only.
   // Do not append owner/global labels, subscriber lists, guild IDs, or duplicate tags.
-  return clipped(String(content || "").trim(), 1800);
+  return clipped(String(content || "").trim(), 200000);
 }
 __name(buildOwnerTrackingBroadcastContent, "buildOwnerTrackingBroadcastContent");
 function normalizePeople(source) {
@@ -5887,7 +5887,7 @@ function normalizePeople(source) {
       displayName: safeText6(item?.displayName || item?.username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD c\u0169"), 80),
       channelId,
       locale: localeValue(item?.locale),
-      content: clipped(item?.content || "", 1800)
+      content: clipped(item?.content || "", 200000)
     });
   }
   return people;
@@ -5912,13 +5912,14 @@ function buildTrackingDeliveryTargets({
     const dmTargetId = "dm:" + person.userId;
     const dmContent = clipped(
       person.content + (person.locale === "en" ? "\n\nYou receive this private alert because you subscribed to this village or clan." : "\n\nBạn nhận thông báo riêng này vì đã đăng ký theo dõi Làng hoặc Hội."),
-      1950
+      200000
     );
     targets.push({
       id: dmTargetId,
       kind: "dm",
       destinationId: person.userId,
       content: dmContent,
+      locale: person.locale,
       iconUrl: safeIconUrl,
       state: "pending",
       attempts: 0,
@@ -5926,12 +5927,12 @@ function buildTrackingDeliveryTargets({
       leaseUntil: 0
     });
   }
-  if (ownerChannelEnabled && clipped(content, 1950)) {
+  if (ownerChannelEnabled && clipped(content, 200000)) {
     targets.push({
       id: "owner-channel",
       kind: "owner_channel",
       destinationId: selectedChannelId,
-      content: clipped(content, 1950),
+      content: clipped(content, 200000),
       iconUrl: safeIconUrl,
       state: "pending",
       attempts: 0,
@@ -12153,45 +12154,46 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
   return embeds;
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
-function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {
+function buildTrackingChangeComponents({ kind = "player", tag = "", content = "", iconUrl = "", locale = "vi" } = {}) {
   const newline = String.fromCharCode(10);
-  const raw = String(content || '').replaceAll(String.fromCharCode(13), '').slice(0, 1950);
-  const lines = raw.includes(newline) ? raw.split(newline) : raw.split(String.fromCharCode(92) + 'n');
-  const heading = String(lines.shift() || '').trim();
-  const isClan = kind === 'clan';
-  const isVietnamese = /Dữ liệu|Bang hội|Người đăng ký|THÔNG BÁO/i.test(raw);
-  const cleanHeading = heading.replaceAll('🔔', '').replaceAll('**', '').trim();
-  const colon = cleanHeading.indexOf(':');
+  const raw = String(content || "").replaceAll(String.fromCharCode(13), "");
+  const language = String(locale || "").toLowerCase().startsWith("en") ? "en" : "vi";
+  const isVietnamese = language === "vi";
+  const isClan = kind === "clan";
+  const lines = raw.split(newline);
+  const heading = String(lines.shift() || "").trim();
+  const cleanHeading = heading.replaceAll("🔔", "").replaceAll("**", "").trim();
+  const colon = cleanHeading.indexOf(":");
   let subject = colon >= 0 ? cleanHeading.slice(colon + 1).trim() : cleanHeading;
-  const displayTag = String(tag || '').trim().slice(0, 24);
-  const suffix = ' (' + displayTag + ')';
+  const displayTag = String(tag || "").trim().slice(0, 24);
+  const suffix = " (" + displayTag + ")";
   if (displayTag && subject.endsWith(suffix)) subject = subject.slice(0, -suffix.length);
-  subject = subject.slice(0, 100);
+  subject = subject.slice(0, 120);
   const groups = new Map();
   const notes = [];
   for (const rawLine of lines) {
-    const line = String(rawLine || '').trim();
+    const line = String(rawLine || "").trim();
     if (!line) continue;
-    if (['•', '*', '-'].includes(line[0])) {
+    if (["•", "*", "-"].includes(line[0])) {
       const body = line.slice(1).trim();
-      const splitAt = body.indexOf(':');
-      const arrowAt = body.indexOf('→', splitAt + 1);
+      const splitAt = body.indexOf(":");
+      const arrowAt = body.indexOf("→", splitAt + 1);
       if (splitAt > 0 && arrowAt > splitAt) {
-        const label = body.slice(0, splitAt).trim().slice(0, 90);
-        const before = body.slice(splitAt + 1, arrowAt).trim().slice(0, 180) || '—';
+        const label = body.slice(0, splitAt).trim();
+        const before = body.slice(splitAt + 1, arrowAt).trim() || "—";
         const afterRaw = body.slice(arrowAt + 1).trim();
-        const deltaMarkers = [' | Chênh lệch: ', ' | Δ: '];
+        const deltaMarkers = isVietnamese ? [" | Chênh lệch: ", " | Δ: "] : [" | Delta: ", " | Δ: "];
         let deltaAt = -1;
-        let deltaMarker = '';
+        let deltaMarker = "";
         for (const candidate of deltaMarkers) {
           const found = afterRaw.lastIndexOf(candidate);
           if (found > deltaAt) { deltaAt = found; deltaMarker = candidate; }
         }
-        const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim().slice(0, 180) || '—';
-        const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim().slice(0, 80) : '';
+        const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim() || "—";
+        const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim() : "";
         const category = classifyTrackingChange(label, isClan);
         if (!groups.has(category)) groups.set(category, []);
-        groups.get(category).push({ name: label || (isVietnamese ? 'Thay đổi' : 'Change'), before, after, delta });
+        groups.get(category).push({ name: label, before, after, delta });
       } else {
         notes.push(body);
       }
@@ -12199,36 +12201,56 @@ function buildTrackingChangeComponents({ kind = 'player', tag = '', content = ''
       notes.push(line);
     }
   }
-  if (groups.size === 0) groups.set(isClan ? 'clan' : 'village', []);
-  const order = ['war', 'capital', 'heroes', 'magic', 'army', 'resources', 'trophies', 'village', 'achievements', 'clan'];
+  if (groups.size === 0) groups.set(isClan ? "clan" : "village", []);
+  const order = ["war", "capital", "heroes", "magic", "army", "resources", "trophies", "village", "achievements", "clan"];
   const sorted = [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-  const headerTitle = subject || displayTag || (isClan ? (isVietnamese ? 'Hội' : 'Clan') : (isVietnamese ? 'Người chơi' : 'Player'));
-  const headerContent = ['**' + headerTitle + '**', displayTag].filter(Boolean).join(newline);
-  const headerSection = buildCocIconSection({ content: headerContent, iconUrl: safeTrackingIconUrl(iconUrl), altText: headerTitle });
-  const headerChildren = [headerSection || buildCocTextDisplay(headerContent)].filter(Boolean);
-  if (notes.length) headerChildren.push(buildCocTextDisplay(notes.join(newline).slice(0, 700)));
-  headerChildren.push(buildCocTextDisplay('*BOT-COC-LIO • Clash of Clans*'));
-  const components = [buildCocContainer(headerChildren, { accentColor: 0x00FF00 })].filter(Boolean);
+  const headerTitle = subject || displayTag || (isClan ? (isVietnamese ? "Hội" : "Clan") : (isVietnamese ? "Người chơi" : "Player"));
+  const makeTextContainer = (text, accentColor = 0x00FF00) => buildCocContainer([buildCocTextDisplay(text)], { accentColor });
+  const components = [];
+  const headerLines = ["**" + headerTitle + "**", displayTag].filter(Boolean);
+  components.push(makeTextContainer(headerLines.join(newline), 0x00FF00));
+  const pushLongText = (text, accentColor) => {
+    const maxChunk = 3400;
+    let remaining = String(text || "").trim();
+    while (remaining.length > maxChunk) {
+      let splitAt = remaining.lastIndexOf(newline, maxChunk);
+      if (splitAt < Math.floor(maxChunk * 0.55)) splitAt = maxChunk;
+      components.push(makeTextContainer(remaining.slice(0, splitAt).trim(), accentColor));
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) components.push(makeTextContainer(remaining, accentColor));
+  };
+  if (notes.length) pushLongText(notes.join(newline), 0x00FF00);
   for (const [category, items] of sorted) {
-    const meta = TRACKING_CHANGE_CATEGORIES[category] || TRACKING_CHANGE_CATEGORIES[isClan ? 'clan' : 'village'];
-    const categoryName = category === 'clan' ? (isVietnamese ? 'THÔNG TIN HỘI' : 'CLAN INFO') : (isVietnamese ? meta.vi : meta.en);
-    const groupTitle = (meta.emoji || '•') + ' ' + categoryName;
+    const meta = TRACKING_CHANGE_CATEGORIES[category] || TRACKING_CHANGE_CATEGORIES[isClan ? "clan" : "village"];
+    const categoryName = category === "clan" ? (isVietnamese ? "THÔNG TIN HỘI" : "CLAN INFORMATION") : (isVietnamese ? meta.vi : meta.en);
+    const groupTitle = (meta.emoji || "•") + " " + categoryName;
+    components.push(makeTextContainer("**" + groupTitle + "**", meta.color));
+    if (!items.length) {
+      pushLongText(isVietnamese ? "Đã phát hiện thay đổi mới." : "A new change was detected.", meta.color);
+      continue;
+    }
     const detailLines = items.map((item) => {
-      const delta = String(item.delta || '').trim();
-      const status = delta.startsWith('+') ? '🟢' : delta.startsWith('-') ? '🔴' : (delta === '0' || delta.startsWith('0 ') || delta.startsWith('0 (')) ? '⚪' : '';
-      const deltaLine = delta ? newline + [status, delta].filter(Boolean).join(' ') : '';
-      return '**' + item.name + '**' + newline + (isVietnamese ? 'Trước' : 'Before') + ': ' + item.before + ' → ' + (isVietnamese ? 'Sau' : 'After') + ': ' + item.after + deltaLine;
+      const label = String(item.name || (isVietnamese ? "Thay đổi" : "Change"));
+      const delta = String(item.delta || "").trim();
+      const status = delta.startsWith("+") ? "🟢" : delta.startsWith("-") ? "🔴" : (delta === "0" || delta.startsWith("0 ") || delta.startsWith("0 (")) ? "⚪" : "";
+      const deltaLine = delta ? newline + (status ? status + " " : "") + (isVietnamese ? "Chênh lệch" : "Delta") + ": " + delta : "";
+      return "**" + label + "**" + newline + (isVietnamese ? "Trước" : "Before") + ": " + item.before + newline + (isVietnamese ? "Sau" : "After") + ": " + item.after + deltaLine;
     });
-    const bodyText = detailLines.length ? detailLines.join(newline + newline) : (isVietnamese ? 'Có thay đổi mới được phát hiện.' : 'A new change was detected.');
-    const groupContainer = buildCocContainer([
-      buildCocTextDisplay('**' + groupTitle + '**'),
-      buildCocTextDisplay(bodyText.slice(0, 3000))
-    ], { accentColor: meta.color });
-    if (groupContainer) components.push(groupContainer);
+    pushLongText(detailLines.join(newline + newline), meta.color);
   }
-  return components;
+  components.push(makeTextContainer("*BOT-COC-LIO • Clash of Clans*", 0x00FF00));
+  const safeImageUrl = safeTrackingIconUrl(iconUrl);
+  if (safeImageUrl) {
+    const gallery = {
+      type: COC_COMPONENT_TYPES.MEDIA_GALLERY,
+      items: [{ media: { url: safeImageUrl }, description: headerTitle.slice(0, MAX_THUMBNAIL_DESCRIPTION) }]
+    };
+    const imageContainer = buildCocContainer([gallery], { accentColor: 0x00FF00 });
+    if (imageContainer) components.push(imageContainer);
+  }
+  return components.filter(Boolean);
 }
-__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');
 
 async function discord(env, path, method = "GET", body, reason, metricTarget = null) {
   try {
@@ -15410,8 +15432,8 @@ var DiscordGateway = class extends DurableObject {
       eventId,
       outboxKey,
       detectedAt: now,
-      content: String(input.content || "").slice(0, 1800),
-      changes: Array.isArray(input.changes) ? input.changes.slice(0, 80) : [],
+      content: String(input.content || "").slice(0, 200000),
+      changes: Array.isArray(input.changes) ? input.changes.slice(0, 200) : [],
       iconUrl,
       deliveryStatus: "pending"
     };
@@ -15432,7 +15454,7 @@ var DiscordGateway = class extends DurableObject {
       const targets = buildTrackingDeliveryTargets({
         subscribers: dmSubscribers,
         ownerChannelId,
-        content: String(input.content || "").slice(0, 1800),
+        content: String(input.content || "").slice(0, 200000),
         guildId,
         kind,
         tag,
@@ -15449,8 +15471,8 @@ var DiscordGateway = class extends DurableObject {
         tag,
         channelId,
         locale: String(input.locale || "vi").slice(0, 12),
-        content: String(input.content || "").slice(0, 1800),
-        changes: Array.isArray(input.changes) ? input.changes.slice(0, 80) : [],
+        content: String(input.content || "").slice(0, 200000),
+        changes: Array.isArray(input.changes) ? input.changes.slice(0, 200) : [],
         iconUrl,
         targets,
         historyKey,
@@ -15569,7 +15591,7 @@ var DiscordGateway = class extends DurableObject {
       const currentOwnerChannelId = targets.some((target) => ["dm", "channel_mirror", "owner_channel"].includes(String(target?.kind || "")))
         ? await this.getOwnerNotificationChannel()
         : "";
-      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && clipped(item.content || "", 1950)) {
+      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && clipped(item.content || "", 200000)) {
         let ownerTarget = targets.find((target) => target.kind === "owner_channel");
         if (!ownerTarget) {
           ownerTarget = {
@@ -15587,7 +15609,7 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
         } else {
           if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
-          const fullContent = clipped(item.content || ownerTarget.content || "", 1950);
+          const fullContent = clipped(item.content || ownerTarget.content || "", 200000);
           if (fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
           if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
