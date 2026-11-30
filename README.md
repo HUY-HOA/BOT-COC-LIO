@@ -78,3 +78,6 @@ Các lệnh dự án:
 ### Cloudflare validation
 
 Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 để xác thực module graph. Version này chưa được triển khai. Deployment đang hoạt động vẫn giữ Worker v283 với 100% traffic; Durable Object namespace và dữ liệu hiện tại không bị thay đổi. CI GitHub chưa có runner, vì vậy kiểm thử Discord end-to-end và build pipeline vẫn là bước chưa nghiệm thu.
+
+
+Cloudflare đã chấp nhận module graph 7 file thành version 287 để kiểm tra upload. Version này chưa được deploy và không có preview runtime. Worker v283 vẫn nhận 100% production traffic; namespace SQLite và dữ liệu theo dõi không thay đổi.
