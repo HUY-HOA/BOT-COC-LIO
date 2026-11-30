@@ -10063,7 +10063,7 @@ function isDeferredOwnerManagementInteraction(interaction) {
   if (customId === "coc_action_menu" || customId === "coc_menu:clans") {
     return String(interaction.data?.values?.[0] || "") === "owner_users";
   }
-  return customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  return customId === "coc_owner_access_guild_set" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
 }
 __name(isDeferredOwnerManagementInteraction, "isDeferredOwnerManagementInteraction");
 function isDeferredComponentInteraction(interaction) {
