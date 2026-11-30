@@ -56,10 +56,11 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 
 ## Phát triển và kiểm tra
 
-Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Ba module đã tách:
+Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Bốn module đã tách:
 - `src/tracking/subscribers.js`: subscriber và 10 nhóm DM.
 - `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
 - `src/security/control_security.js`: kiểm tra shared secret.
+- `src/notifications/delivery_targets.js`: tách DM cá nhân và kênh chủ bot thành các đích gửi độc lập.
 
 Các lệnh dự án:
 - `npm install`: cài phụ thuộc đã pin.
