@@ -6,9 +6,9 @@ const source = await readFile(new URL('../worker/index.js', import.meta.url), 'u
 
 function functionBody(sourceText, startMarker, endMarker) {
   const start = sourceText.indexOf(startMarker);
-  assert.notEqual(start, -1, \`Missing source marker: \${startMarker}\`);
+  assert.notEqual(start, -1, `Missing source marker: ${startMarker}`);
   const end = sourceText.indexOf(endMarker, start + startMarker.length);
-  assert.notEqual(end, -1, \`Missing end marker: \${endMarker}\`);
+  assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
   return sourceText.slice(start, end);
 }
 
