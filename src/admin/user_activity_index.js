@@ -11,7 +11,7 @@ function normalizeIds(source) {
   const seen = /* @__PURE__ */ new Set();
   for (const value of Array.isArray(source) ? source : []) {
     const id = String(value || "");
-    if (!USER_ID_PATTERN3.test(id) || seen.has(id)) continue;
+    if (!USER_ID_PATTERN.test(id) || seen.has(id)) continue;
     seen.add(id);
     result.push(id);
   }
@@ -58,7 +58,7 @@ export async function ensureUserActivityIndex(storage) {
 }
 export async function addUserActivityIndex(storage, userId) {
   const id = String(userId || "");
-  if (!USER_ID_PATTERN3.test(id)) return null;
+  if (!USER_ID_PATTERN.test(id)) return null;
   const meta = await ensureUserActivityIndex(storage);
   if (meta.pageCount > 0) {
     const headId = meta.nextPageId - 1;
@@ -153,4 +153,3 @@ export async function runUserActivityRetentionBatch(storage, { now = Date.now(),
   await storage.put("user_activity_retention_cleanup_state", nextState);
   return { status: "ok", complete, retentionDays: retention, pageScanned: currentPageId, scannedProfiles: ids.length, deletedProfiles: expired.length, totalDeletedProfiles: nextState.deletedProfiles };
 }
-__name(runUserActivityRetentionBatch, "runUserActivityRetentionBatch");
