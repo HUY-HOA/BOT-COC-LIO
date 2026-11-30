@@ -15399,12 +15399,10 @@ var DiscordGateway = class extends DurableObject {
     event.outboxKey = outboxKey;
     event.iconUrl = iconUrl || event.iconUrl || "";
     if (!previousEvent) history.push(event);
-    await this.ctx.storage.put(
-      historyKey,
-      history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
-    );
+    const retainedHistory = history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS));
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
+    let nextOutboxRecord = null;
     if (!pending) {
       const subscribers = Array.isArray(input.subscribers) ? input.subscribers : [];
       const selectedAccessGuildId = await this.getOwnerAccessGuildId();
@@ -15438,35 +15436,40 @@ var DiscordGateway = class extends DurableObject {
       if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
-      await this.ctx.storage.put(outboxKey, {
-        version: 3,
-        eventId,
-        nonce: eventId,
-        kind,
-        guildId,
-        tag,
-        channelId,
-        locale: String(input.locale || "vi").slice(0, 12),
-        content: String(input.content || ""),
-        ownerContent,
-        ownerLocale,
-        changes: Array.isArray(input.changes) ? input.changes : [],
-        iconUrl,
-        targets,
-        historyKey,
-        createdAt: Number(event.detectedAt || now),
-        attempts: 0,
-        state: "pending",
-        nextAttemptAt: now,
-        leaseUntil: 0
-      });
+        nextOutboxRecord = {
+          version: 3,
+          eventId,
+          nonce: eventId,
+          kind,
+          guildId,
+          tag,
+          channelId,
+          locale: String(input.locale || "vi").slice(0, 12),
+          content: String(input.content || ""),
+          ownerContent,
+          ownerLocale,
+          changes: Array.isArray(input.changes) ? input.changes : [],
+          iconUrl,
+          targets,
+          historyKey,
+          createdAt: Number(event.detectedAt || now),
+          attempts: 0,
+          state: "pending",
+          nextAttemptAt: now,
+          leaseUntil: 0
+        };
       } else {
         event.deliveryStatus = "cancelled";
-        await this.ctx.storage.put(
-          historyKey,
-          history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
-        );
       }
+    }
+    if (nextOutboxRecord) {
+      // One multi-key Durable Object write commits history and its outbox record together.
+      await this.ctx.storage.put({
+        [historyKey]: retainedHistory,
+        [outboxKey]: nextOutboxRecord
+      });
+    } else {
+      await this.ctx.storage.put(historyKey, retainedHistory);
     }
     return { queued: !pending && hasDeliveryTargets, eventId };
   }
