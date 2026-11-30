@@ -9931,6 +9931,60 @@ function getModalValue(interaction) {
   return "";
 }
 __name(getModalValue, "getModalValue");
+
+async function modalForOwnerRankingConfig(interaction, env) {
+  const stub = env.BOT_GATEWAY.getByName("primary");
+  const current = await stub.getOwnerRankingConfigurations();
+  const locations = [...new Set(current.map((entry) => entry.locationId))].join(", ");
+  const rankingTypes = [...new Set(current.map((entry) => entry.rankingType))].join(", ");
+  const interval = current[0]?.intervalHours || 24;
+  const vi = isVietnamese4(interaction);
+  const field = (customId, label, placeholder, value, maxLength, minLength = 1) => ({
+    type: 1,
+    components: [{
+      type: 4,
+      custom_id: customId,
+      style: 1,
+      label,
+      placeholder,
+      value: value || undefined,
+      required: true,
+      min_length: minLength,
+      max_length: maxLength
+    }]
+  });
+  return json({
+    type: 9,
+    data: {
+      custom_id: "coc_modal:owner_ranking_config",
+      title: vi ? "CẤU HÌNH BẢNG XẾP HẠNG API" : "CONFIGURE API RANKINGS",
+      components: [
+        field(
+          "ranking_locations",
+          vi ? "Location ID (tối đa 4)" : "Location IDs (up to 4)",
+          vi ? "global hoặc ID số, ví dụ: global, 32000000" : "global or numeric API IDs, e.g. global, 32000000",
+          locations,
+          80
+        ),
+        field(
+          "ranking_types",
+          vi ? "Loại bảng xếp hạng" : "Ranking types",
+          "players, clans, players-builder-base, clans-builder-base, capitals",
+          rankingTypes,
+          180
+        ),
+        field(
+          "ranking_interval",
+          vi ? "Chu kỳ cập nhật (6–168 giờ)" : "Refresh interval (6–168 hours)",
+          "24",
+          String(interval),
+          3
+        )
+      ]
+    }
+  });
+}
+
 async function renderSearchHistory(interaction, env, notice = "", update = false) {
   const userId = interactionUserId(interaction);
   const storedItems = await env.BOT_GATEWAY.getByName("primary").getSearchHistory(userId);
@@ -10407,6 +10461,7 @@ async function renderOwnerDashboard(interaction, env) {
   const ownerAccessGuildId = await stub.getOwnerAccessGuildId();
   const ownerNotificationChannel = await stub.getOwnerNotificationChannel();
   const ownerNotificationLocale = await stub.getOwnerNotificationLocale();
+  const ownerRankingConfigurations = await stub.getOwnerRankingConfigurations();
   const ownerChannelLabel = ownerNotificationChannel ? (await resolveDiscordChannelLabels(env, [ownerNotificationChannel], vi ? "Tên kênh không khả dụng" : "Channel name unavailable")).get(ownerNotificationChannel) : "";
   const resourceAlertStatus = buildResourceAlertConfiguration({
     channelId: env.BOT_OWNER_ALERT_CHANNEL_ID || ownerNotificationChannel,
@@ -10452,7 +10507,8 @@ async function renderOwnerDashboard(interaction, env) {
           { name: tr(interaction, "H\u1ED9i \u0111ang theo d\xF5i", "Tracked clans"), value: String(new Set(trackedClansInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "M\xE1y ch\u1EE7 \u0111\u01B0\u1EE3c ph\xE9p cho ng\u01B0\u1EDDi d\xF9ng", "Allowed server for members"), value: ownerAccessGuildId || tr(interaction, "Ch\u01B0a ch\u1ECDn m\xE1y ch\u1EE7", "No server selected"), inline: false },
           { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false },
-          { name: tr(interaction, "Ngôn ngữ kênh chủ bot", "Owner channel language"), value: ownerNotificationLocale === "en" ? "English" : "Tiếng Việt", inline: false }
+          { name: tr(interaction, "Ngôn ngữ kênh chủ bot", "Owner channel language"), value: ownerNotificationLocale === "en" ? "English" : "Tiếng Việt", inline: false },
+          { name: tr(interaction, "Bảng xếp hạng đang cấu hình", "Configured rankings"), value: ownerRankingConfigurations.length ? ownerRankingConfigurations.map((entry) => entry.locationId + " • " + entry.rankingType + " • " + entry.intervalHours + "h").join("\\n").slice(0, 900) : tr(interaction, "Chưa bật. Collector không quét bảng xếp hạng ngoài cấu hình.", "Disabled. The collector does not scan unconfigured rankings."), inline: false }
         ]
       }
     ));
@@ -10478,6 +10534,13 @@ async function renderOwnerDashboard(interaction, env) {
       custom_id: "coc_system_check",
       label: tr(interaction, "Ki\u1EC3m tra h\u1EC7 th\u1ED1ng", "System check"),
       emoji: { name: "\u{1FA7A}" }
+    },
+    {
+      type: 2,
+      style: 4,
+      custom_id: "coc_owner_ranking_config",
+      label: tr(interaction, "Cấu hình BXH API", "Configure API rankings"),
+      emoji: { name: "\u{1F4CA}" }
     },
     {
       type: 2,
@@ -10794,7 +10857,7 @@ async function handleComponentInteraction(interaction, env, ctx) {
   const accessDenied = await selectedGuildAccessDenied(interaction, env);
   if (accessDenied) return accessDenied;
   const customId = String(interaction.data?.custom_id || "");
-  const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId === "coc_owner_ranking_config" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
     return responseMessage(tr(
       interaction,
@@ -10874,6 +10937,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
       return responseMessage(tr(interaction, "Con tr\u1ECF ph\xE2n trang nh\xE3n kh\xF4ng h\u1EE3p l\u1EC7. H\xE3y m\u1EDF l\u1EA1i danh m\u1EE5c.", "The label pagination cursor is invalid. Reopen the catalogue."), void 0, interaction);
     }
     return COC_API_VIEWS.renderLabels(env, interaction, kind, { direction, cursor }, page);
+  }
+  if (customId === "coc_owner_ranking_config") {
+    if (!await isBotOwner(interaction, env)) {
+      return responseMessage(tr(interaction, "Chỉ chủ bot mới được cấu hình bảng xếp hạng.", "Only the bot owner can configure rankings."), void 0, interaction);
+    }
+    return modalForOwnerRankingConfig(interaction, env);
   }
   if (customId === "coc_owner_alert_channel_locale_vi" || customId === "coc_owner_alert_channel_locale_en") {
     if (!await isBotOwner(interaction, env)) {
@@ -11934,6 +12003,48 @@ async function handleModalSubmit(interaction, env, ctx) {
   if (accessDenied) return accessDenied;
   const customId = String(interaction.data?.custom_id || "");
   const action = customId.startsWith("coc_modal:") ? customId.slice("coc_modal:".length) : "";
+  if (action === "owner_ranking_config") {
+    if (!await isBotOwner(interaction, env)) {
+      return responseMessage(tr(interaction, "Chỉ chủ bot mới được cấu hình bảng xếp hạng.", "Only the bot owner can configure rankings."), void 0, interaction);
+    }
+    const input = (fieldId) => {
+      for (const row of interaction.data?.components || []) {
+        for (const component of row.components || []) {
+          if (component.custom_id === fieldId) return String(component.value || "").trim();
+        }
+      }
+      return "";
+    };
+    const locations = [...new Set(input("ranking_locations").split(/[\\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
+    const rankingTypes = [...new Set(input("ranking_types").split(/[\\s,;]+/).map((value) => value.toLowerCase()).filter(Boolean))];
+    const intervalHours = Number(input("ranking_interval"));
+    const allowedLocations = locations.length > 0 && locations.length <= 4 && locations.every((value) => value === "global" || /^\\d{1,12}$/.test(value));
+    const allowedTypes = ["players", "clans", "players-builder-base", "clans-builder-base", "capitals"];
+    if (!allowedLocations || !rankingTypes.length || rankingTypes.length > 5 || rankingTypes.some((value) => !allowedTypes.includes(value)) ||
+        !Number.isInteger(intervalHours) || intervalHours < 6 || intervalHours > 168 || locations.length * rankingTypes.length > 20) {
+      return responseMessage(tr(
+        interaction,
+        "Cấu hình không hợp lệ. Location dùng global hoặc ID số; loại BXH phải thuộc danh sách cho phép; chu kỳ 6–168 giờ và tối đa 20 tổ hợp.",
+        "Invalid configuration. Use global or numeric Location IDs, supported ranking types, a 6–168 hour interval, and no more than 20 combinations."
+      ), void 0, interaction);
+    }
+    const configurations = locations.flatMap((locationId) => rankingTypes.map((rankingType) => ({
+      locationId,
+      rankingType,
+      intervalHours,
+      enabled: true
+    })));
+    try {
+      await env.BOT_GATEWAY.getByName("primary").setOwnerRankingConfigurations(configurations);
+      return renderOwnerDashboard(interaction, env);
+    } catch (error) {
+      return responseMessage(tr(
+        interaction,
+        "Không lưu được cấu hình BXH. Hãy kiểm tra dữ liệu rồi thử lại.",
+        "Could not save the ranking configuration. Check the values and try again."
+      ), void 0, interaction);
+    }
+  }
   const config = MODAL_ACTIONS[action];
   const value = getModalValue(interaction);
   const allowedActions = /* @__PURE__ */ new Set([
