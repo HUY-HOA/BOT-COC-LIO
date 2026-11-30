@@ -746,5 +746,33 @@ test("global collector blocks terminal 403 and respects Retry-After on 429", asy
   }
 });
 
+test("Worker schema snapshots use stable identity for War Tags and typed Player House elements", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const firstWar = { rounds: [{ warTags: ["#2PP", "#8VV"] }] };
+  const nextWar = { rounds: [{ warTags: ["#8VV", "#2PP"] }] };
+  const firstProfile = {
+    playerHouseElements: [
+      { type: "roof", id: 7, name: "Decoration", level: 1 },
+      { type: "ground", id: 7, name: "Decoration", level: 2 }
+    ]
+  };
+  const nextProfile = {
+    playerHouseElements: [
+      { type: "ground", id: 7, name: "Decoration", level: 2 },
+      { type: "roof", id: 7, name: "Decoration", level: 1 }
+    ]
+  };
+
+  await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", firstWar, true);
+  await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", firstProfile, true);
+  const warChanges = await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", nextWar, true);
+  const playerChanges = await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", nextProfile, true);
+
+  assert.equal(warChanges.length, 0, "War Tag ordering is not a data change");
+  assert.equal(playerChanges.length, 0, "Player House elements use (type, id), not array position or name alone");
+});
+
+
 
 }
