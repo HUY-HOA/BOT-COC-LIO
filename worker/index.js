@@ -15426,7 +15426,15 @@ var DiscordGateway = class extends DurableObject {
         tag,
         iconUrl
       });
-      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify({ event, targets, changes: Array.isArray(input.changes) ? input.changes : [] })).byteLength;
+      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify({
+        version: 3,
+        event,
+        content: String(input.content || ""),
+        ownerContent,
+        ownerLocale,
+        targets,
+        changes: Array.isArray(input.changes) ? input.changes : []
+      })).byteLength;
       if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
