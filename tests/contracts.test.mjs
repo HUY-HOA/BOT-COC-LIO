@@ -1,18 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import {
+  TRACKING_PREFERENCE_KEYS,
+  normalizeTrackingPreferences,
+  normalizeTrackingSubscribers,
+  upsertTrackingSubscriber,
+  removeTrackingSubscriber
+} from "../src/tracking/subscribers.js";
 
 const workerUrl = new URL("../worker/index.js", import.meta.url);
-const source = await readFile(workerUrl, "utf8");
+const workerSource = await readFile(workerUrl, "utf8");
 
 function capture(pattern, label) {
-  const match = source.match(pattern);
+  const match = workerSource.match(pattern);
   assert.ok(match, label);
   return match[1];
 }
 
-test("worker bundle exists and is not empty", () => {
-  assert.ok(source.length > 100_000, "worker/index.js must contain the deployed bundle");
+test("Worker entrypoint remains non-empty and imports the extracted subscriber module", () => {
+  assert.ok(workerSource.length > 100_000);
+  assert.match(workerSource, /from ["']\.\.\/src\/tracking\/subscribers\.js["']/);
+  assert.doesNotMatch(workerSource, /function normalizeTrackingSubscribers\s*\(/);
 });
 
 test("Discord command registry exposes only /coc", () => {
@@ -22,56 +31,184 @@ test("Discord command registry exposes only /coc", () => {
 });
 
 test("Durable Object class and binding contract remain present", () => {
-  assert.match(source, /var\s+DiscordGateway\s*=\s*class\s+extends\s+DurableObject/);
-  assert.match(source, /env\.BOT_GATEWAY\.getByName\("primary"\)/);
+  assert.match(workerSource, /var\s+DiscordGateway\s*=\s*class\s+extends\s+DurableObject/);
+  assert.match(workerSource, /env\.BOT_GATEWAY\.getByName\("primary"\)/);
 });
 
-test("DM preference contract contains exactly the ten supported categories", () => {
-  const body = capture(/var TRACKING_PREFERENCE_KEYS\s*=\s*\[([^\]]+)\]/, "DM preference keys not found");
-  const keys = [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(keys, [
+test("DM preference module defines the ten supported categories", () => {
+  assert.deepEqual(TRACKING_PREFERENCE_KEYS, [
     "war", "capital", "heroes", "magic", "army",
     "resources", "trophies", "village", "achievements", "clan"
   ]);
-  assert.match(source, /typeof source\[key\]\s*===\s*"boolean"\s*\?\s*source\[key\]\s*:\s*true/);
 });
 
-test("tracking storage keys retain guild and tag identity", () => {
-  assert.match(source, /"tracked_player:"\s*\+\s*guild\s*\+\s*":"\s*\+\s*tag/);
-  assert.match(source, /"tracked_player_tags:"\s*\+\s*guild/);
-  assert.match(source, /"tracked_clans"/);
+test("DM preferences default to enabled, preserve explicit booleans, and ignore unknown keys", () => {
+  const preferences = normalizeTrackingPreferences({
+    war: false,
+    heroes: true,
+    not_a_category: false
+  });
+
+  assert.equal(preferences.war, false);
+  assert.equal(preferences.heroes, true);
+  assert.equal(preferences.clan, true);
+  assert.equal(Object.keys(preferences).length, 10);
+  assert.equal(Object.hasOwn(preferences, "not_a_category"), false);
+});
+
+test("subscriber normalization validates IDs, sanitizes text, and removes duplicates", () => {
+  const subscribers = normalizeTrackingSubscribers({
+    subscribers: [
+      {
+        userId: "123456789012345678",
+        channelId: "223456789012345678",
+        username: "  user\none  ",
+        displayName: "User\u0000 One",
+        locale: "en-US",
+        addedAt: 1000,
+        preferences: { war: false }
+      },
+      {
+        userId: "123456789012345678",
+        channelId: "323456789012345678",
+        username: "duplicate"
+      },
+      {
+        userId: "bad-id",
+        channelId: "not-a-channel"
+      },
+      null
+    ]
+  });
+
+  assert.equal(subscribers.length, 1);
+  assert.equal(subscribers[0].userId, "123456789012345678");
+  assert.equal(subscribers[0].channelId, "223456789012345678");
+  assert.equal(subscribers[0].username, "user one");
+  assert.equal(subscribers[0].displayName, "User One");
+  assert.equal(subscribers[0].locale, "en");
+  assert.equal(subscribers[0].preferences.war, false);
+  assert.equal(subscribers[0].addedAt, 1000);
+});
+
+test("legacy channel-only records remain readable", () => {
+  const subscribers = normalizeTrackingSubscribers({
+    channelId: "223456789012345678",
+    locale: "en",
+    addedAt: 5000
+  });
+
+  assert.equal(subscribers.length, 1);
+  assert.equal(subscribers[0].userId, "");
+  assert.equal(subscribers[0].channelId, "223456789012345678");
+  assert.equal(subscribers[0].locale, "en");
+  assert.equal(subscribers[0].addedAt, 5000);
+});
+
+test("upserting the same user updates the channel but preserves preferences and original date", () => {
+  const existing = {
+    subscribers: [{
+      userId: "123456789012345678",
+      channelId: "223456789012345678",
+      locale: "vi",
+      addedAt: 1000,
+      preferences: { war: false, clan: false }
+    }]
+  };
+
+  const result = upsertTrackingSubscriber(existing, {
+    userId: "123456789012345678",
+    channelId: "323456789012345678",
+    username: "Test User",
+    locale: "en"
+  }, 9000);
+
+  assert.equal(result.added, false);
+  assert.equal(result.subscribers.length, 1);
+  assert.equal(result.subscriber.channelId, "323456789012345678");
+  assert.equal(result.subscriber.locale, "en");
+  assert.equal(result.subscriber.addedAt, 1000);
+  assert.equal(result.subscriber.preferences.war, false);
+  assert.equal(result.subscriber.preferences.clan, false);
+});
+
+test("different subscribers keep independent DM preferences", () => {
+  const first = upsertTrackingSubscriber(null, {
+    userId: "123456789012345678",
+    channelId: "223456789012345678"
+  }, 1000);
+  const second = upsertTrackingSubscriber(
+    { subscribers: first.subscribers },
+    {
+      userId: "323456789012345678",
+      channelId: "423456789012345678"
+    },
+    2000
+  );
+
+  const firstEdited = {
+    ...second.subscribers[0],
+    preferences: { ...second.subscribers[0].preferences, war: false }
+  };
+  const record = { subscribers: [firstEdited, second.subscribers[1]] };
+
+  assert.equal(record.subscribers[0].preferences.war, false);
+  assert.equal(record.subscribers[1].preferences.war, true);
+});
+
+test("unfollowing removes only the requested subscriber", () => {
+  const record = {
+    subscribers: [
+      { userId: "123456789012345678", channelId: "223456789012345678" },
+      { userId: "323456789012345678", channelId: "423456789012345678" }
+    ]
+  };
+
+  const result = removeTrackingSubscriber(record, "123456789012345678");
+
+  assert.equal(result.removed, true);
+  assert.equal(result.subscribers.length, 1);
+  assert.equal(result.subscribers[0].userId, "323456789012345678");
+});
+
+test("empty subscriber ID retains the existing secret-protected whole-record removal behavior", () => {
+  const result = removeTrackingSubscriber({
+    subscribers: [{ userId: "123456789012345678", channelId: "223456789012345678" }]
+  });
+
+  assert.equal(result.removed, true);
+  assert.deepEqual(result.subscribers, []);
+});
+
+test("tracking storage keys remain guild-scoped and unchanged", () => {
+  assert.match(workerSource, /"tracked_player:"\s*\+\s*guild\s*\+\s*":"\s*\+\s*tag/);
+  assert.match(workerSource, /"tracked_player_tags:"\s*\+\s*guild/);
+  assert.match(workerSource, /"tracked_clans"/);
 });
 
 test("Player and Clan limits and bounded history remain present", () => {
-  assert.match(source, /tags\.length\s*>=\s*100/);
-  assert.match(source, /MAX_TRACKED_CLANS_PER_GUILD\s*=\s*50/);
-  assert.match(source, /MAX_TRACKED_PLAYER_HISTORY_ITEMS\s*=\s*50/);
-  assert.match(source, /MAX_TRACKED_CLAN_HISTORY_ITEMS\s*=\s*50/);
-  assert.match(source, /TRACKED_PLAYER_HISTORY_RETENTION_MS\s*=\s*90\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1e3/);
-  assert.match(source, /TRACKED_CLAN_HISTORY_RETENTION_MS\s*=\s*90\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1e3/);
+  assert.match(workerSource, /tags\.length\s*>=\s*100/);
+  assert.match(workerSource, /MAX_TRACKED_CLANS_PER_GUILD\s*=\s*50/);
+  assert.match(workerSource, /MAX_TRACKED_PLAYER_HISTORY_ITEMS\s*=\s*50/);
+  assert.match(workerSource, /MAX_TRACKED_CLAN_HISTORY_ITEMS\s*=\s*50/);
+  assert.match(workerSource, /TRACKED_PLAYER_HISTORY_RETENTION_MS\s*=\s*90\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1e3/);
+  assert.match(workerSource, /TRACKED_CLAN_HISTORY_RETENTION_MS\s*=\s*90\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1e3/);
 });
 
-test("unfollow removes only the requesting subscriber", () => {
-  assert.match(source, /const result\s*=\s*removeTrackingSubscriber\(record,\s*userId\)/);
-  assert.match(source, /const removal\s*=\s*removeTrackingSubscriber\(record,\s*userId\)/);
-  assert.match(source, /if\s*\(result\.subscribers\.length\)\s*\{/);
-  assert.match(source, /if\s*\(removal\.subscribers\.length\)\s*\{/);
-});
-
-test("notification outbox and owner destination remain separate from subscriber preferences", () => {
-  assert.match(source, /change_alert_outbox:/);
-  assert.match(source, /async getOwnerNotificationChannel\(\)/);
-  assert.match(source, /async setOwnerNotificationChannel\(channelId\)/);
-  assert.match(source, /buildTrackingDeliveryTargets\(\{[\s\S]{0,700}ownerChannelId/);
-  assert.match(source, /filterTrackingChangesForSubscriber/);
+test("tracking outbox and owner-channel notification route remain present", () => {
+  assert.match(workerSource, /change_alert_outbox:/);
+  assert.match(workerSource, /async getOwnerNotificationChannel\(\)/);
+  assert.match(workerSource, /async setOwnerNotificationChannel\(channelId\)/);
+  assert.match(workerSource, /buildTrackingDeliveryTargets\(\{[\s\S]{0,700}ownerChannelId/);
+  assert.match(workerSource, /filterTrackingChangesForSubscriber/);
 });
 
 test("tracking poll batch ceilings remain bounded", () => {
-  assert.match(source, /Math\.min\(12,\s*entries\.length/);
-  assert.match(source, /Math\.min\(6,\s*entries\.length/);
+  assert.match(workerSource, /Math\.min\(12,\s*entries\.length/);
+  assert.match(workerSource, /Math\.min\(6,\s*entries\.length/);
 });
 
-test("Components V2 deferred-update regression guard remains in the bundle", () => {
-  assert.match(source, /sourceMessageUsesComponentsV2/);
-  assert.match(source, /mustUseComponentsV2/);
+test("Components V2 deferred-update regression guards remain in the bundle", () => {
+  assert.match(workerSource, /sourceMessageUsesComponentsV2/);
+  assert.match(workerSource, /mustUseComponentsV2/);
 });
