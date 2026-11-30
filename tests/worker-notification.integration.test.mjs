@@ -817,6 +817,22 @@ test("daily report summarizes Player and Clan history once and stores owner loca
           before: "5",
           after: "2"
         }]
+      },
+      ["api_metrics_daily:2026-12-01"]: {
+        day: "2026-12-01",
+        services: {
+          coc: {
+            requests: 10,
+            successes: 8,
+            clientErrors: 1,
+            serverErrors: 1,
+            transportErrors: 1,
+            invalidPayloads: 0,
+            rateLimited: 2,
+            timeouts: 1,
+            retries: 3
+          }
+        }
       }
     });
 
@@ -833,6 +849,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /DAILY TRACKING REPORT/);
     assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Changes: 2/);
     assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
+    assert.match(sent.content, /Clash API requests: 10 \| Success: 8 \| Errors: 3 \| 429: 2 \| Timeouts: 1 \| Retries: 3/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
     assert.match(sent.content, /New API field: missing → true/);
