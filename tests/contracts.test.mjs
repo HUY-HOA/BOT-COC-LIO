@@ -296,3 +296,11 @@ test("Worker imports the Components V2 layout module and preserves sanitizer dep
   assert.doesNotMatch(workerSource, /function buildCocV2MessagePayload\s*\(/);
 });
 
+test("Worker delegates owner verification to the dedicated authorizer module", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/security\/bot_owner\.js["']/);
+  assert.match(workerSource, /createBotOwnerAuthorizer/);
+  assert.match(workerSource, /const isBotOwner = ownerAuthorization\.isOwner/);
+  assert.match(workerSource, /const isCachedBotOwner = ownerAuthorization\.isCachedOwner/);
+  assert.doesNotMatch(workerSource, /BOT_OWNER_IDS_CACHE/);
+});
+
