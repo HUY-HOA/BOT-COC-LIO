@@ -224,7 +224,7 @@ test("Wrangler production config preserves the current Worker and Durable Object
   assert.equal(config.workers_dev, true);
   assert.equal(config.preview_urls, true);
   assert.equal(config.keep_vars, true);
-  assert.equal(config.usage_model, "standard");
+  assert.equal("usage_model" in config, false, "usage_model is runtime metadata, not a top-level Wrangler config field");
 
   assert.deepEqual(config.durable_objects.bindings, [
     { name: "BOT_GATEWAY", class_name: "DiscordGateway" }
