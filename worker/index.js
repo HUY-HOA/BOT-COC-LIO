@@ -15619,11 +15619,12 @@ var DiscordGateway = class extends DurableObject {
         }
       }
       let targetLoopStopped = false;
-      for (const target of targets) {
-        if (checked >= 20) {
-          targetLoopStopped = true;
-          break;
-        }
+      targetDeliveryLoop: for (let partPass = 0; partPass < 5; partPass++) {
+        for (const target of targets) {
+          if (checked >= 20) {
+            targetLoopStopped = true;
+            break targetDeliveryLoop;
+          }
         if (["delivered", "failed", "cancelled"].includes(String(target.state || ""))) continue;
         const dueAt = Number(target.nextAttemptAt || 0);
         const leaseUntil = Number(target.leaseUntil || 0);
@@ -15762,7 +15763,7 @@ var DiscordGateway = class extends DurableObject {
             target.deliveredAt = partDeliveredAt;
           } else {
             target.state = "pending";
-            target.nextAttemptAt = partDeliveredAt;
+            target.nextAttemptAt = 0;
           }
           itemChanged = true;
         } catch (error) {
@@ -15790,6 +15791,7 @@ var DiscordGateway = class extends DurableObject {
           )
         };
         await this.ctx.storage.put(key, item);
+        }
       }
       const terminal = targets.every(
         (target) => ["delivered", "failed", "cancelled"].includes(String(target.state || ""))
