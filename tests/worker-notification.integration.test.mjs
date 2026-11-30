@@ -683,12 +683,14 @@ test("Worker delivers an oversized single API field across continuation parts wi
     assert.ok(ownerMessages.every((message) => message.length <= 1700));
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
-    let reconstructed = "";
-    for (const message of ownerMessages) {
-      const body = message.split("\n").slice(1).join("\n");
-      if (body.startsWith("↳ ")) reconstructed += body.slice(2);
-      else reconstructed = body;
-    }
+    const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("→ "));
+    assert.ok(firstValueLine, "the first message must include the field label and value");
+    const fragments = [
+      firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
+      ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
+    ];
+    const reconstructed = fragments.join("");
     assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
     assert.ok(reconstructed.endsWith("-END"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
