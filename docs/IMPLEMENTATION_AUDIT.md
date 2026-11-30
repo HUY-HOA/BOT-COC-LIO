@@ -87,3 +87,26 @@
 
 ## 6. Kết luận kỹ thuật
 Không nên sửa trực tiếp bundle 1 MB như quy trình phát triển chính. Lộ trình an toàn là dựng source module có thể build lại, dùng bundle v283 làm baseline đối chiếu, bổ sung kiểm thử hợp đồng trước, sau đó viết test hành vi cho storage/subscriber/delivery và mới chuyển dần sang kiểm thử Discord thật. Chưa có bằng chứng đủ để kết luận mọi chức năng đang chạy ổn định end-to-end.
+
+## 7. Bổ sung kiểm tra tự động ban đầu (2026-11-30)
+
+- Đã thêm `package.json` với các lệnh `check:syntax`, `test` và `check`.
+- Đã thêm `tests/contracts.test.mjs` để khóa các hợp đồng nguồn quan trọng: command `/coc`, class và binding Durable Object, 10 nhóm DM, storage keys, giới hạn tracking/history, thao tác bỏ theo dõi theo subscriber, owner channel/outbox, poll batch và Components V2.
+- Đã thực hiện một lượt static source scan trực tiếp trên bundle v283 trong phiên làm việc: **25/25 điều kiện kiểm tra đạt**. Đây là kiểm tra cấu trúc mã nguồn bằng pattern, không phải unit test thực thi hàm hoặc kiểm thử hành vi runtime.
+- Đã thêm workflow `.github/workflows/ci.yml` để chạy Node.js 22, `node --check worker/index.js` và `node --test tests/*.test.mjs` trên push/PR.
+- GitHub Actions run đầu tiên: `46390537339` (branch `work/complete-bot-spec`) có trạng thái failure trước khi khởi chạy runner; job có `runner_id=0`, `steps=[]`, không có logs khả dụng (API log trả 404). Vì vậy **chưa thể xác nhận Node syntax check hay Node tests đã chạy**. Cần xử lý khả năng Actions runner/permission bị chặn hoặc chạy lại trong môi trường CI có runner.
+- Các test trong repo đã được sửa pattern để khớp đúng bundle (esbuild biểu diễn class dưới dạng `var DiscordGateway = class extends DurableObject`); test không yêu cầu literal lỗi Discord API vốn không có trong bundle.
+- Chưa có build từ source module, unit/integration runtime test, Discord client end-to-end test hoặc deployment mới.
+
+## 8. Tệp và thay đổi đã tạo trên nhánh phát triển
+
+Nhánh: `work/complete-bot-spec` (tách từ main v283; main không bị thay đổi).
+
+- `docs/PROJECT_SPEC.md`: bản đặc tả tổng thể nhận từ yêu cầu dự án.
+- `docs/IMPLEMENTATION_AUDIT.md`: kiểm kê kỹ thuật và trạng thái kiểm chứng.
+- `package.json`: lệnh kiểm tra ban đầu; Node.js tối thiểu 22.
+- `tests/contracts.test.mjs`: kiểm thử hợp đồng tĩnh cho bundle v283.
+- `.github/workflows/ci.yml`: quy trình CI ban đầu; hiện bị BLOCKED trước runner, chưa có test result.
+
+Chưa thay đổi `worker/index.js`, `webapp/`, cấu hình Cloudflare, bindings, secrets, Durable Object namespace hoặc dữ liệu đang chạy.
+
