@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — Discord bot v296: sửa defer nút quản trị
+
+- Log trên v295 vẫn ghi nhận `404 Unknown Webhook` ở luồng owner panel; lỗi xuất hiện trên tương tác component sau khi đã ACK.
+- Chuyển component quản trị từ cập nhật ngay `type 7` sang deferred message update `type 6` khi tin nhắn gốc là ephemeral.
+- Dùng chung `completeDeferredInteraction` với các component khác để xử lý kết quả và PATCH phản hồi gốc theo cùng một luồng; giữ nhánh deferred ephemeral `type 5` cho tin nhắn gốc không ephemeral.
+- Giữ việc ưu tiên `interaction.application_id` từ v295, quyền chủ bot, giới hạn Guild theo kênh thông báo v294 và toàn bộ chức năng khác.
+- Deployment: version `8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`; deployment `0885a3f0-ada4-4cf4-bbde-43ef8690c6bc`; traffic 100%.
+- Xác minh đủ 16 bindings, 7 Secret; SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` giữ nguyên.
+- Cần kiểm thử lại bằng thao tác Discord thật; chưa thể khẳng định lỗi đã hết cho đến khi chủ bot mở lại Quản trị bot thành công.
+
 ## 2026-11-30 — Discord bot v295: sửa phản hồi bảng quản trị bị Unknown Webhook
 
 - Sửa `completeDeferredOwnerManagement`: ưu tiên `interaction.application_id` do Discord gửi, chỉ dùng `DISCORD_APPLICATION_ID` trong Worker làm dự phòng.

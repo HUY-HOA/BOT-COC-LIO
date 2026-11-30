@@ -11,13 +11,13 @@ Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **295**
-- Live Version ID: `9a6ee15c-9d3e-4794-8849-7f0677c91ca5`
-- Live Deployment ID: `abef9cd6-e139-46b2-98d1-6536cc7dda88`
+- Phiên bản Cloudflare đang chạy: **296**
+- Live Version ID: `8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`
+- Live Deployment ID: `0885a3f0-ada4-4cf4-bbde-43ef8690c6bc`
 - Tỷ lệ traffic đã xác minh: **100%**
 - Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
 - Ngày cập nhật: 2026-11-30
-- `worker/index.js` đã được đồng bộ theo bundle live v295; bản này bao gồm sửa lỗi Components V2, tự xác định Guild từ kênh thông báo và sửa webhook phản hồi quản trị đã defer. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
+- `worker/index.js` đã được đồng bộ theo bundle live v296; bản này bao gồm sửa lỗi Components V2, tự xác định Guild từ kênh thông báo và xử lý defer/update bảng quản trị đúng callback của Discord. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
 - File: [worker/index.js](worker/index.js)
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.

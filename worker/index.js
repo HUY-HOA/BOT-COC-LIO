@@ -17104,21 +17104,13 @@ var index_default = {
         return json({ type: 5, data: { flags: EPHEMERAL } });
       }
       if (i.type === 3 && isDeferredOwnerManagementInteraction(i)) {
-        ctx.waitUntil(completeDeferredOwnerManagement(i, env, ctx).catch((error) => {
+        ctx.waitUntil(completeDeferredInteraction(i, env, () => handleComponentInteraction(i, env, ctx)).catch((error) => {
           console.error("BOT-COC-LIO deferred owner interaction failed:", String(error?.message || error).slice(0, 140));
         }));
         if (!isEphemeralSourceMessage(i)) {
           return json({ type: 5, data: { flags: EPHEMERAL } });
         }
-        return json({
-          type: 7,
-          data: {
-            content: tr(i, "\u0110ang t\u1EA3i qu\u1EA3n l\xFD ng\u01B0\u1EDDi d\xF9ng\u2026", "Loading user management\u2026"),
-            embeds: [],
-            components: [],
-            allowed_mentions: { parse: [] }
-          }
-        });
+        return json({ type: 6 });
       }
       if (i.type === 3 && isDeferredComponentInteraction(i)) {
         const activityAction = getUserActivityActionKey(i.data?.custom_id, i.data?.values?.[0]);
