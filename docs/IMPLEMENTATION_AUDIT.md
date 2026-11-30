@@ -606,3 +606,35 @@ GitHub Actions run **`46407054248`**, commit **`5afaf5ba7a39a2edddcc1f751c86ce86
 - **NOT TESTED:** DM thật, quyền gửi kênh thật, rate limit/timeout thật, cron/alarm dài hạn và khôi phục sau lỗi API thật.
 - MSW tests xác nhận logic trong Workers runtime test harness; không chứng minh Discord client thật hay account permission thực tế.
 - Không deploy v290 cho đến khi kiểm thử Discord thật và có yêu cầu triển khai rõ ràng.
+
+
+## 25. Kiểm thử quyền quản trị qua Worker Interaction thật trong Workers runtime (2026-11-30)
+
+Đã thêm `tests/workers/owner-management.test.mjs`. Bộ test gọi trực tiếp `default.fetch` của Worker bằng Discord Interaction payload ký Ed25519 hợp lệ; Cloudflare Workers runtime/MSW mô phỏng Discord Application API và webhook message edit.
+
+### 6/6 test quản trị PASS
+
+1. Tài khoản thường gọi `coc_owner_users_open`: Worker trả deferred ephemeral response, sau đó cập nhật message với nội dung chỉ dành cho chủ bot; không hiện trang `USER ACTIVITY`.
+2. Application owner gọi `coc_owner_users_open`: Worker tải và hiển thị trang `USER ACTIVITY`.
+3. Sửa user ID trong body sau khi ký: Worker trả HTTP 401 `Invalid signature` trước khi xác minh owner.
+4. Tài khoản thường gọi `coc_owner_alert_channel_clear`: kênh thông báo cũ vẫn giữ nguyên.
+5. Tài khoản thường gọi `coc_owner_alert_channel_select`: Worker không gọi endpoint xác minh kênh và không thay đổi kênh đang cấu hình.
+6. Tài khoản thường gọi `coc_owner_tracking_open:players`: Worker trả từ chối owner-only, không hiển thị danh sách toàn hệ thống.
+
+Những test này xác nhận kiểm tra quyền nằm trong luồng Worker handler, không chỉ nằm ở lớp ẩn/hiện nút. Các test sử dụng khóa Ed25519 và bot token giả lập; không gửi interaction hoặc tin nhắn lên Discord thật.
+
+### CI cuối sau bổ sung
+
+GitHub Actions run **`46408930032`**, commit **`f7275aa78813abc4b481e2bf50289ade8588af98`**, job **`141814419464`** hoàn tất `success`:
+- Node tests: **85/85 PASS**.
+- Workers runtime: **3 test files, 22/22 PASS** (9 outbox/polling/alarm + 7 delivery + 6 owner-management).
+- Wrangler `4.169.1` dry-run: PASS, **1098.58 KiB** / gzip **236.13 KiB**, thoát trước bước deploy.
+- Tổng **107/107 automated tests PASS**.
+
+Worker source vẫn có blob SHA `a7433f5b5b7ad495ffeef17ca24bacdb73b4340a`; đợt này chỉ thêm test, không thay đổi Worker code. Staged Cloudflare version v290 do đó vẫn chứa đúng Worker source đã được kiểm tra; không cần upload thêm version chỉ vì test file thay đổi.
+
+### Giới hạn vẫn còn
+
+- Chưa kiểm thử trên Discord client hoặc tài khoản Discord thật.
+- Chưa chạy DM thật, thử quyền gửi/thiếu quyền trong server thật, live rate limit và lỗi mạng thật.
+- Chưa deploy v290; production vẫn v283 ở 100% traffic.
