@@ -1,5 +1,15 @@
 # TODO — BOT-COC-LIO
 
+## Discord bot — quyền truy cập Guild v284
+
+- [x] Chủ bot chọn Guild bằng nút trong Quản trị bot khi mở /coc tại Guild muốn cho phép.
+- [x] Người dùng thường chỉ được dùng /coc, các nút/menu và biểu mẫu trong Guild được chọn.
+- [x] Chủ bot được sử dụng bot tại mọi Guild và DM.
+- [x] Kênh thông báo chung bị ràng buộc với Guild được chọn; chuyển Guild sẽ xóa kênh cũ.
+- [x] Chỉ gửi DM từ đăng ký thuộc Guild được chọn; hủy DM đang chờ từ Guild khác.
+- [ ] Kiểm thử trên Discord thật sau khi chủ bot chọn Guild: thành viên được phép ở Guild đó và bị chặn ở nơi khác.
+- [ ] Kiểm thử chuyển Guild và xác nhận kênh thông báo/DM cũ không còn gửi sai máy chủ.
+
 ## Bot Discord gốc — phải bảo toàn
 
 - [ ] Xác nhận danh sách slash command thật trên Discord sau đồng bộ; mã nguồn hiện đăng ký `/coc` là slash command chính.
@@ -11,7 +21,7 @@
 ## Discord bot — giao diện /coc v283 (2026-11-30)
 
 - [x] Bỏ các thẻ mô tả dài và phần chân trang trong bảng điều khiển chính; giữ một tiêu đề và dòng mô tả ngắn.
-- [x] Bot Discord chỉ có nút Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
+- [x] Dashboard gọn: Theo dõi người chơi/bang hội, Danh sách người chơi/bang hội và Làm mới; cài đặt DM nằm trong từng danh sách, không có nút DM trùng trên dashboard.
 - [x] Tra cứu Player/Clan ở web app; bot Discord không cung cấp chức năng tra cứu.
 - [x] Danh sách người chơi/bang hội mở trực tiếp từ bảng điều khiển.
 - [x] Giữ nút quản trị chỉ cho chủ bot và nút mở Activity nếu cấu hình Activity được bật.
