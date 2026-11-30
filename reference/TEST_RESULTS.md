@@ -9,9 +9,9 @@
 | Test suite | Tests | Passed | Failed |
 |---|---:|---:|---:|
 | Notification chunking | 7 | 7 | 0 |
-| Durable outbox part state transitions | 6 | 6 | 0 |
+| Durable outbox part state transitions | 10 | 10 | 0 |
 | Recursive schema discovery and JSON diff | 14 | 14 | 0 |
-| **Total** | **27** | **27** | **0** |
+| **Total** | **31** | **31** | **0** |
 
 ## Coverage
 
