@@ -15407,7 +15407,7 @@ var DiscordGateway = class extends DurableObject {
     event.outboxKey = outboxKey;
     event.historyKey = historyKey;
     event.historyEventKey = historyEventKey;
-    event.historyEventIndexKey = historyIndexKey;
+    event.historyEventIndexKey = useLegacyHistory ? "" : historyIndexKey;
     event.kind = kind;
     event.guildId = guildId;
     event.tag = tag;
@@ -15417,15 +15417,16 @@ var DiscordGateway = class extends DurableObject {
     const serializedEventBytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
     if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
 
-    // Stage event/history-index writes in memory. Commit them with the outbox below.
-    // A single multi-key put is one atomic storage write for the SQLite-backed Durable Object.
-    const historyWrites = {};
-    if (useLegacyHistory) {
-      historyWrites[historyKey] = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
-    } else {
+    // The old array is a compatibility mirror only; authoritative history is also stored per event.
+    // All history and outbox keys for a new notification commit in one Durable Object storage.put().
+    const historyMirror = [...legacyHistory.filter((entry) => entry?.eventId !== eventId), event]
+      .slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS));
+    const historyWrites = { [historyKey]: historyMirror };
+    if (!useLegacyHistory) {
       historyWrites[historyEventKey] = event;
       historyWrites[historyIndexKey] = historyEventKey;
     }
+
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
     if (!pending) {
@@ -15449,45 +15450,40 @@ var DiscordGateway = class extends DurableObject {
         tag,
         iconUrl
       });
-      const outboxPayload = {
-        version: 3,
-        eventId,
-        nonce: eventId,
-        kind,
-        guildId,
-        tag,
-        channelId,
-        locale: String(input.locale || "vi").slice(0, 12),
-        content: String(input.content || ""),
-        ownerContent,
-        ownerLocale,
-        changes: Array.isArray(input.changes) ? input.changes : [],
-        iconUrl,
-        targets,
-        historyKey,
-        historyEventKey,
-        historyEventIndexKey: useLegacyHistory ? "" : historyIndexKey,
-        createdAt: Number(event.detectedAt || now),
-        attempts: 0,
-        state: "pending",
-        nextAttemptAt: now,
-        leaseUntil: 0
-      };
-      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify(outboxPayload)).byteLength;
-      if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
+        const outboxPayload = {
+          version: 3,
+          eventId,
+          nonce: eventId,
+          kind,
+          guildId,
+          tag,
+          channelId,
+          locale: String(input.locale || "vi").slice(0, 12),
+          content: String(input.content || ""),
+          ownerContent,
+          ownerLocale,
+          changes: Array.isArray(input.changes) ? input.changes : [],
+          iconUrl,
+          targets,
+          historyKey,
+          historyEventKey,
+          historyEventIndexKey: useLegacyHistory ? "" : historyIndexKey,
+          createdAt: Number(event.detectedAt || now),
+          attempts: 0,
+          state: "pending",
+          nextAttemptAt: now,
+          leaseUntil: 0
+        };
+        const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify(outboxPayload)).byteLength;
+        if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
         historyWrites[outboxKey] = outboxPayload;
       } else {
         event.deliveryStatus = "cancelled";
-        if (useLegacyHistory) {
-          historyWrites[historyKey] = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
-        } else {
-          historyWrites[historyEventKey] = event;
-        }
+        if (!useLegacyHistory) historyWrites[historyEventKey] = event;
       }
     }
-    // Event body, event index, and new outbox record now commit together or not at all.
     await this.ctx.storage.put(historyWrites);
     return { queued: !pending && hasDeliveryTargets, eventId };
   }
