@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — API-wide monitoring catalogue (documentation only)
+
+- Added API_CATALOG.md with a 35-operation route inventory grouped by Player, Clan, War/CWL, League, Location/Ranking, Gold Pass and Labels.
+- Added recursive JSON field-coverage rules, schema discovery, stable collection identity, pagination completeness, error handling, event/outbox semantics and coverage boundaries.
+- Added 30 API-wide acceptance tests and five implementation gates.
+- Clarified that the official API cannot enumerate every Player or Clan globally; monitoring is limited to subscribed tags, reachable War Tags, global catalogues and configured ranking windows.
+- No Worker code, Durable Object schema/data, secrets, bindings or production deployment changed in this documentation update. API-wide collectors remain unimplemented.
+
 ## 2026-11-30 — Tối ưu polling và Durable Object Storage (Worker v298 đã deploy)
 
 - Player poller chỉ tải các record đã được chọn trong batch, thay vì đọc hồ sơ của toàn bộ Player được theo dõi trước khi chọn 12 mục.
