@@ -9682,7 +9682,6 @@ function dashboardComponents(interaction, includeOwnerControls = false, activity
       { type: 2, style: 2, custom_id: "coc_tracked_clans_open", label: vi ? "Danh sách bang hội" : "Clan list" }
     ] },
     { type: 1, components: [
-      { type: 2, style: 2, custom_id: "coc_npref_home", label: vi ? "Thông báo DM" : "DM alerts", emoji: { name: "🔔" } },
       { type: 2, style: 2, custom_id: "coc_home", label: vi ? "Làm mới" : "Refresh" },
       ...((activityEnabled && includeOwnerControls) ? [{ type: 2, style: 1, custom_id: "coc_launch_activity", label: vi ? "Mở COC-LIO App" : "Open COC-LIO App", emoji: { name: "🚀" } }] : [])
     ] }
