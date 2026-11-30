@@ -5428,7 +5428,8 @@ function mergeTrackedPlayerSnapshot(previous, current) {
 }
 __name(mergeTrackedPlayerSnapshot, "mergeTrackedPlayerSnapshot");
 function addChange(changes, change) {
-  if (changes.length < 80) changes.push(change);
+  if (changes.length >= 499) throw new Error("Player change batch exceeds the safe event limit; refusing partial notification.");
+  changes.push(change);
 }
 __name(addChange, "addChange");
 function diffTrackedPlayerSnapshots(previous, current) {
@@ -5539,7 +5540,7 @@ function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes,
   const tag = normalizePlayerTag(playerTag);
   const name = safeDiscordText(playerName || tag || (language === "en" ? "Unknown player" : "Ng\u01B0\u1EDDi ch\u01A1i ch\u01B0a r\xF5"));
   const lines = [language === "en" ? "\u{1F514} **Player data changed: " + name + " (" + tag + ")**" : "\u{1F514} **D\u1EEF li\u1EC7u ng\u01B0\u1EDDi ch\u01A1i thay \u0111\u1ED5i: " + name + " (" + tag + ")**"];
-  for (const change of Array.isArray(changes) ? changes.slice(0, 35) : []) {
+  for (const change of Array.isArray(changes) ? changes : []) {
     let selectedLabel = language === "en" ? change.labelEn : change.labelVi;
     if (language !== "en" && String(change.key || "").startsWith("achievements.")) {
       const labelParts = String(selectedLabel || "").split(" \u2022 ");
@@ -5555,11 +5556,8 @@ function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes,
     const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
     lines.push("\u2022 " + label + ": " + beforeText + " \u2192 " + afterText + (deltaText ? " | Chênh lệch: " + deltaText : ""));
   }
-  if (Array.isArray(changes) && changes.length > 35) {
-    lines.push(language === "en" ? "\u2026and " + (changes.length - 35) + " more changes." : "\u2026v\xE0 " + (changes.length - 35) + " thay \u0111\u1ED5i kh\xE1c.");
-  }
   const content = lines.join("\n");
-  return content.length <= 1800 ? content : content.slice(0, 1790) + "\n\u2026";
+  return content;
 }
 __name(buildTrackedPlayerNotificationContent, "buildTrackedPlayerNotificationContent");
 
@@ -5870,7 +5868,7 @@ function normalizePeople(source) {
       displayName: safeText6(item?.displayName || item?.username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD c\u0169"), 80),
       channelId,
       locale: localeValue(item?.locale),
-      content: clipped(item?.content || "", 1800)
+      content: String(item?.content || "")
     });
   }
   return people;
@@ -5893,10 +5891,8 @@ function buildTrackingDeliveryTargets({
   for (const person of people) {
     if (!person.userId || !person.content) continue;
     const dmTargetId = "dm:" + person.userId;
-    const dmContent = clipped(
-      person.content + (person.locale === "en" ? "\n\nYou receive this private alert because you subscribed to this village or clan." : "\n\nBạn nhận thông báo riêng này vì đã đăng ký theo dõi Làng hoặc Hội."),
-      1950
-    );
+    const footer = person.locale === "en" ? "\n\nYou receive this private alert because you subscribed to this village or clan." : "\n\nBạn nhận thông báo riêng này vì đã đăng ký theo dõi Làng hoặc Hội.";
+    const dmContent = person.content + footer;
     targets.push({
       id: dmTargetId,
       kind: "dm",
@@ -5909,12 +5905,12 @@ function buildTrackingDeliveryTargets({
       leaseUntil: 0
     });
   }
-  if (ownerChannelEnabled && clipped(content, 1950)) {
+  if (ownerChannelEnabled && String(content || "")) {
     targets.push({
       id: "owner-channel",
       kind: "owner_channel",
       destinationId: selectedChannelId,
-      content: clipped(content, 1950),
+      content: String(content || ""),
       iconUrl: safeIconUrl,
       state: "pending",
       attempts: 0,
@@ -5925,8 +5921,27 @@ function buildTrackingDeliveryTargets({
   return targets;
 }
 __name(buildTrackingDeliveryTargets, "buildTrackingDeliveryTargets");
-async function buildTrackingDeliveryNonce(eventId, targetId) {
-  const source = String(eventId || "").slice(0, 64) + "|" + String(targetId || "").slice(0, 120);
+function splitTrackingNotificationContent(content, maxChars = 1700, maxParts = 256) {
+  if (typeof content !== "string" || !content) throw new TypeError("Notification content is empty.");
+  const normalized = content.replace(/\r\n?/g, "\n");
+  const splitAt = normalized.indexOf("\n");
+  const title = splitAt < 0 ? normalized : normalized.slice(0, splitAt);
+  const body = splitAt < 0 ? "" : normalized.slice(splitAt + 1);
+  const budget = maxChars - title.length - (" (" + maxParts + "/" + maxParts + ")").length - 1;
+  if (!title.trim() || budget < 1) throw new RangeError("Notification title is too long.");
+  const groups=[]; let group=[]; let used=0;
+  for (const line of (body ? body.split("\n") : [])) {
+    if (line.length > budget) throw new RangeError("A line exceeds the part budget; nothing was truncated.");
+    const next=used+(group.length?1:0)+line.length;
+    if(group.length && next>budget){groups.push(group);group=[line];used=line.length;}else{group.push(line);used=next;}
+  }
+  if(group.length||!groups.length)groups.push(group);
+  if(groups.length>maxParts)throw new RangeError("Too many parts; nothing was truncated.");
+  return groups.map((lines,i)=>title+" ("+(i+1)+"/"+groups.length+")"+(lines.length?"\n"+lines.join("\n"):""));
+}
+
+async function buildTrackingDeliveryNonce(eventId, targetId, partNumber = null) {
+  const source = String(eventId || "").slice(0, 64) + "|" + String(targetId || "").slice(0, 120) + (partNumber == null ? "" : "|part:" + String(partNumber));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
   return Array.from(new Uint8Array(digest)).slice(0, 12).map((value) => value.toString(16).padStart(2, "0")).join("");
 }
@@ -6451,7 +6466,7 @@ function diffTrackedClanSnapshots(previous, current) {
     const currentMembers = new Map(after.memberList.map((member) => [member.tag, member]));
     for (const [tag, member] of previousMembers) {
       if (currentMembers.has(tag)) continue;
-      if (changes.length < 80) changes.push({
+      if (changes.length < 499) changes.push({
         key: "clan.member." + tag + ".left",
         type: "text",
         labelVi: "Th\xE0nh vi\xEAn r\u1EDDi H\u1ED9i",
@@ -6463,7 +6478,7 @@ function diffTrackedClanSnapshots(previous, current) {
     for (const [tag, member] of currentMembers) {
       const previousMember = previousMembers.get(tag);
       if (!previousMember) {
-        if (changes.length < 80) changes.push({
+        if (changes.length < 499) changes.push({
           key: "clan.member." + tag + ".joined",
           type: "text",
           labelVi: "Th\xE0nh vi\xEAn gia nh\u1EADp H\u1ED9i",
@@ -6491,7 +6506,7 @@ function diffTrackedClanSnapshots(previous, current) {
         const oldValue = previousMember[field2] ?? null;
         const newValue = member[field2] ?? null;
         if (oldValue === null || newValue === null || oldValue === newValue) continue;
-        if (changes.length >= 80) break;
+        if (changes.length >= 499) break;
         changes.push({
           key: "clan.member." + tag + "." + field2,
           type,
@@ -6501,7 +6516,7 @@ function diffTrackedClanSnapshots(previous, current) {
           after: newValue
         });
       }
-      if (changes.length >= 80) break;
+      if (changes.length >= 499) break;
     }
   }
   if (Array.isArray(previous.capitalDistricts) && Array.isArray(after.capitalDistricts)) {
@@ -6509,18 +6524,18 @@ function diffTrackedClanSnapshots(previous, current) {
     for (const district of after.capitalDistricts) {
       const oldDistrict = oldDistricts.get(String(district.id ?? district.name));
       if (!oldDistrict) continue;
-      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level && changes.length < 80) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
+      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level && changes.length < 499) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
     }
   }
   const oldCwl = previous.cwlGroup;
   const newCwl = after.cwlGroup;
   if (isRecord14(oldCwl) && isRecord14(newCwl)) {
-    if (oldCwl.season !== newCwl.season && newCwl.season && changes.length < 80) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
-    if (oldCwl.state !== newCwl.state && newCwl.state && changes.length < 80) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
+    if (oldCwl.season !== newCwl.season && newCwl.season && changes.length < 499) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
+    if (oldCwl.state !== newCwl.state && newCwl.state && changes.length < 499) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
     for (let roundIndex = 0; roundIndex < (newCwl.rounds || []).length; roundIndex++) {
       const oldTags = new Set(oldCwl.rounds?.[roundIndex]?.warTags || []);
       for (const warTag of newCwl.rounds[roundIndex]?.warTags || []) {
-        if (!warTag || warTag === "#0" || oldTags.has(warTag) || changes.length >= 80) continue;
+        if (!warTag || warTag === "#0" || oldTags.has(warTag) || changes.length >= 499) continue;
         changes.push({ key: "clan.cwl.round." + (roundIndex + 1) + "." + warTag, type: "text", labelVi: "Mã trận Liên minh • Vòng " + (roundIndex + 1), labelEn: "CWL war tag • Round " + (roundIndex + 1), before: "Chưa có", after: warTag });
       }
     }
@@ -6536,15 +6551,15 @@ function diffTrackedClanSnapshots(previous, current) {
         changes[changeIndex].labelVi = "CWL • " + changes[changeIndex].labelVi;
         changes[changeIndex].labelEn = "CWL • " + changes[changeIndex].labelEn;
       }
-      if (changes.length > 80) changes.length = 80;
-      if (changes.length >= 80) break;
+      
+      if (changes.length >= 499) break;
     }
   }
   if (Array.isArray(previous.warLog) && Array.isArray(after.warLog)) {
     const oldWars = new Map(previous.warLog.map((war) => [String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war]));
     for (const war of after.warLog) {
       const key = String(war.endTime || "") + "|" + String(war.opponent?.tag || "");
-      if (oldWars.has(key) || changes.length >= 80) continue;
+      if (oldWars.has(key) || changes.length >= 499) continue;
       const score = (war.clan?.stars ?? "—") + "–" + (war.opponent?.stars ?? "—") + " sao";
       changes.push({ key: "clan.warlog.new." + key, type: "text", labelVi: "Trận mới trong nhật ký chiến tranh", labelEn: "New war log entry", before: "Chưa có", after: (war.result || "Kết quả chưa rõ") + " • " + (war.opponent?.name || war.opponent?.tag || "Đối thủ") + " • " + score });
     }
@@ -6553,17 +6568,18 @@ function diffTrackedClanSnapshots(previous, current) {
   const newRaid = after.capitalRaidSeason;
   if (isRecord14(oldRaid) && isRecord14(newRaid)) {
     if (oldRaid.startTime && newRaid.startTime && oldRaid.startTime !== newRaid.startTime) {
-      if (changes.length < 80) changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
+      if (changes.length < 499) changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
     } else if (oldRaid.startTime && oldRaid.startTime === newRaid.startTime) {
       const raidFields = [["capitalTotalLoot", "Tổng vàng Thủ đô cướp được", "Total Capital Gold looted"], ["raidsCompleted", "Số cuộc đột kích hoàn thành", "Completed raids"], ["totalAttacks", "Tổng lượt tấn công", "Total attacks"], ["enemyDistrictsDestroyed", "Khu vực đối phương bị phá hủy", "Enemy districts destroyed"], ["offensiveReward", "Thưởng tấn công", "Offensive reward"], ["defensiveReward", "Thưởng phòng thủ", "Defensive reward"]];
-      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 80) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
+      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 499) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
       appendCapitalRaidLogChanges(changes, oldRaid.attackLog, newRaid.attackLog, "attack");
       appendCapitalRaidLogChanges(changes, oldRaid.defenseLog, newRaid.defenseLog, "defense");
       const oldRaidMembers = new Map((oldRaid.members || []).map((member) => [member.tag, member]));
-      for (const member of newRaid.members || []) { const oldMember = oldRaidMembers.get(member.tag); if (!oldMember) continue; for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) { const beforeValue = numberOrNull8(oldMember[field]); const afterValue = numberOrNull8(member[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 80) changes.push({ key: "clan.capitalRaid.member." + member.tag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || member.tag), labelEn: labelEn + " • " + (member.name || member.tag), before: beforeValue, after: afterValue }); } }
+      for (const member of newRaid.members || []) { const oldMember = oldRaidMembers.get(member.tag); if (!oldMember) continue; for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) { const beforeValue = numberOrNull8(oldMember[field]); const afterValue = numberOrNull8(member[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 499) changes.push({ key: "clan.capitalRaid.member." + member.tag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || member.tag), labelEn: labelEn + " • " + (member.name || member.tag), before: beforeValue, after: afterValue }); } }
     }
   }
   appendWarChanges(changes, before.currentWar, after.currentWar);
+  if (changes.length >= 499) throw new Error("Clan change batch exceeds the safe event limit; refusing partial notification.");
   return changes;
 }
 __name(diffTrackedClanSnapshots, "diffTrackedClanSnapshots");
@@ -6630,8 +6646,7 @@ function buildTrackedClanNotificationContent({ clanName, clanTag, changes, local
     lines.push("\u2022 " + label + ": " + before + " \u2192 " + after + (deltaText ? " | Chênh lệch: " + deltaText : ""));
   }
   const content = lines.join("\n");
-  if (content.length <= 1800) return content;
-  return content.slice(0, 1790) + "\n\u2026";
+  return content;
 }
 __name(buildTrackedClanNotificationContent, "buildTrackedClanNotificationContent");
 
@@ -15335,11 +15350,17 @@ var DiscordGateway = class extends DurableObject {
       eventId,
       outboxKey,
       detectedAt: now,
-      content: String(input.content || "").slice(0, 1800),
-      changes: Array.isArray(input.changes) ? input.changes.slice(0, 80) : [],
+      content: String(input.content || ""),
+      changes: Array.isArray(input.changes) ? input.changes : [],
       iconUrl,
       deliveryStatus: "pending"
     };
+    if (previousEvent) {
+      event.content = String(input.content || event.content || "");
+      event.changes = Array.isArray(input.changes) ? input.changes : (Array.isArray(event.changes) ? event.changes : []);
+    }
+    const serializedEventBytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
+    if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
     event.outboxKey = outboxKey;
     event.iconUrl = iconUrl || event.iconUrl || "";
     if (!previousEvent) history.push(event);
@@ -15357,16 +15378,18 @@ var DiscordGateway = class extends DurableObject {
       const targets = buildTrackingDeliveryTargets({
         subscribers: dmSubscribers,
         ownerChannelId,
-        content: String(input.content || "").slice(0, 1800),
+        content: String(input.content || ""),
         guildId,
         kind,
         tag,
         iconUrl
       });
+      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify({ event, targets, changes: Array.isArray(input.changes) ? input.changes : [] })).byteLength;
+      if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
       await this.ctx.storage.put(outboxKey, {
-        version: 2,
+        version: 3,
         eventId,
         nonce: eventId,
         kind,
@@ -15374,8 +15397,8 @@ var DiscordGateway = class extends DurableObject {
         tag,
         channelId,
         locale: String(input.locale || "vi").slice(0, 12),
-        content: String(input.content || "").slice(0, 1800),
-        changes: Array.isArray(input.changes) ? input.changes.slice(0, 80) : [],
+        content: String(input.content || ""),
+        changes: Array.isArray(input.changes) ? input.changes : [],
         iconUrl,
         targets,
         historyKey,
@@ -15477,12 +15500,6 @@ var DiscordGateway = class extends DurableObject {
         const savedEvent = Array.isArray(savedHistory) ? savedHistory.find((entry) => entry?.eventId === item.eventId) : null;
         notificationChanges = Array.isArray(savedEvent?.changes) ? savedEvent.changes : [];
       }
-      if (!activeSubscription || !activeSubscribers.length) {
-        await updateHistoryStatus(item, "cancelled");
-        await this.ctx.storage.delete(key);
-        cancelled++;
-        continue;
-      }
       if (!Array.isArray(item.targets) || item.targets.length === 0) {
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
@@ -15491,17 +15508,40 @@ var DiscordGateway = class extends DurableObject {
       }
       let targets = item.targets.map((target) => ({ ...target }));
       let itemChanged = false;
+      if (Number(item.version || 2) < 3) {
+        for (const target of targets) {
+          if (["delivered", "failed", "cancelled"].includes(String(target.state || ""))) continue;
+          if (!Array.isArray(target.parts)) {
+            const legacyContent = String(target.content || "");
+            if (!legacyContent || target.partIndex != null && Number(target.partIndex) !== 0) {
+              target.state = "failed";
+              target.lastError = "Legacy content cannot be migrated safely; stored text was not reconstructed.";
+              target.leaseUntil = 0;
+              failed++;
+              itemChanged = true;
+              continue;
+            }
+            target.parts = [legacyContent];
+            target.partIndex = 0;
+            target.partCount = 1;
+            target.legacySinglePart = true;
+            itemChanged = true;
+          }
+        }
+        item = { ...item, version: 3, targets };
+        await this.ctx.storage.put(key, item);
+      }
       const currentOwnerChannelId = targets.some((target) => ["dm", "channel_mirror", "owner_channel"].includes(String(target?.kind || "")))
         ? await this.getOwnerNotificationChannel()
         : "";
-      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && clipped(item.content || "", 1950)) {
+      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && String(item.content || "")) {
         let ownerTarget = targets.find((target) => target.kind === "owner_channel");
         if (!ownerTarget) {
           ownerTarget = {
             id: "owner-channel",
             kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            content: clipped(item.content, 1950),
+            content: String(item.content || ""),
             iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
@@ -15512,8 +15552,8 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
         } else {
           if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
-          const fullContent = clipped(item.content || ownerTarget.content || "", 1950);
-          if (fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
+          const fullContent = String(item.content || ownerTarget.content || "");
+          if (!Array.isArray(ownerTarget.parts) && fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
           if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
       }
@@ -15532,7 +15572,7 @@ var DiscordGateway = class extends DurableObject {
           if (!stillSubscribed) {
             target.state = "cancelled";
             itemChanged = true;
-          } else {
+          } else if (!Array.isArray(target.parts)) {
             const subscriber = activeSubscribers.find((entry) => entry.userId === destinationId);
             const selectedChanges = filterTrackingChangesForSubscriber(notificationChanges, subscriber, item.kind === "clan");
             if (!subscriber || !selectedChanges.length) {
@@ -15568,7 +15608,7 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            target.content = clipped(item.content || target.content || "", 1950);
+            if (!Array.isArray(target.parts)) target.content = String(item.content || target.content || "");
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {
@@ -15606,7 +15646,7 @@ var DiscordGateway = class extends DurableObject {
           }
           destinationId = String(currentChannelId);
           target.destinationId = destinationId;
-          target.content = clipped(item.content || target.content || "", 1950);
+          if (!Array.isArray(target.parts)) target.content = String(item.content || target.content || "");
           target.iconUrl = target.iconUrl || item.iconUrl || "";
         } else if (target.kind !== "dm" || target.ownerBroadcast === true) {
           target.state = "cancelled";
@@ -15621,8 +15661,48 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
           continue;
         }
-        const attempts = Math.max(0, Number(target.attempts) || 0) + 1;
-        if (!target.nonce) target.nonce = await buildTrackingDeliveryNonce(item.eventId, target.id);
+        if (!Array.isArray(target.parts)) {
+          try {
+            target.parts = splitTrackingNotificationContent(String(target.content || item.content || ""));
+            target.partIndex = 0;
+            target.partCount = target.parts.length;
+            target.partAttempts = 0;
+            itemChanged = true;
+          } catch (error) {
+            target.state = "failed";
+            target.lastError = String(error?.message || error).slice(0, 180);
+            target.leaseUntil = 0;
+            failed++;
+            itemChanged = true;
+            continue;
+          }
+        }
+        const partIndex = Number(target.partIndex ?? 0);
+        if (!target.parts.length || target.parts.some((part) => typeof part !== "string" || !part) || Number(target.partCount) !== target.parts.length || !Number.isInteger(partIndex) || partIndex < 0 || partIndex > target.parts.length) {
+          target.state = "failed";
+          target.lastError = "Persisted notification parts or cursor are invalid.";
+          target.leaseUntil = 0;
+          failed++;
+          itemChanged = true;
+          continue;
+        }
+        if (partIndex === target.parts.length) {
+          target.state = "delivered";
+          target.deliveredAt = Number(target.lastPartDeliveredAt || Date.now());
+          target.leaseUntil = 0;
+          itemChanged = true;
+          continue;
+        }
+        const partContent = target.parts[partIndex];
+        const partNumber = partIndex + 1;
+        const attempts = Math.max(0, Number(target.partAttempts ?? (target.legacySinglePart ? target.attempts : 0)) || 0) + 1;
+        target.partAttempts = attempts;
+        target.attempts = attempts;
+        if (target.legacySinglePart) {
+          if (!target.nonce) target.nonce = await buildTrackingDeliveryNonce(item.eventId, target.id);
+        } else {
+          target.nonce = await buildTrackingDeliveryNonce(item.eventId, target.id, partNumber);
+        }
         target.state = "sending";
         target.attempts = attempts;
         target.leaseUntil = now + 9e4;
@@ -15659,7 +15739,7 @@ var DiscordGateway = class extends DurableObject {
                 buildTrackingChangeComponents({
                   kind: item.kind,
                   tag,
-                  content: target.content || item.content || '',
+                  content: partContent,
                   iconUrl: target.iconUrl || item.iconUrl || ''
                 }),
                 { ephemeral: false, allowedMentions: { parse: [] } }
@@ -15670,10 +15750,20 @@ var DiscordGateway = class extends DurableObject {
             target.kind === "dm" ? "send subscriber private change notification" : "send independent owner channel change notification",
             this
           );
-          target.state = "delivered";
-          target.deliveredAt = Date.now();
+          const partDeliveredAt = Date.now();
+          target.partIndex = partIndex + 1;
+          target.lastPartDeliveredAt = partDeliveredAt;
+          target.partAttempts = 0;
+          target.attempts = 0;
           target.leaseUntil = 0;
           target.lastError = "";
+          if (target.partIndex >= target.parts.length) {
+            target.state = "delivered";
+            target.deliveredAt = partDeliveredAt;
+          } else {
+            target.state = "pending";
+            target.nextAttemptAt = partDeliveredAt;
+          }
           itemChanged = true;
         } catch (error) {
           const message = String(error?.message || error).slice(0, 180);
