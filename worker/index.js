@@ -5524,13 +5524,22 @@ function safeDiscordText(value) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().replace(/@/g, "@\u200B").replace(/([\\\x60*_{}\[\]()#+\-.!|>~])/g, "\\$1").slice(0, 180);
 }
 __name(safeDiscordText, "safeDiscordText");
+function escapeTrackingFieldText(value) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/@/g, "@\u200B")
+    .replace(/([\\\x60*_{}\[\]()#+\-.!|>~])/g, "\\$1");
+}
+__name(escapeTrackingFieldText, "escapeTrackingFieldText");
 function displayValue2(value, type, language) {
   if (value === null || value === void 0) return "\u2014";
   if (type === "number") return Number(value).toLocaleString(language === "en" ? "en-US" : "vi-VN");
   if (type === "boolean") return language === "en" ? value ? "Active" : "Inactive" : value ? "B\u1EADt" : "T\u1EAFt";
   const raw = String(value);
   if (raw === "unlocked") return language === "en" ? "Unlocked" : "\u0110\xE3 m\u1EDF kh\xF3a";
-  return safeDiscordText(raw);
+  return escapeTrackingFieldText(raw);
 }
 __name(displayValue2, "displayValue");
 function formatNumericDelta(before, after, language = "vi") { const delta = Number(after) - Number(before); if (!Number.isFinite(delta)) return ""; const amount = Math.abs(delta).toLocaleString(language === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }); if (delta > 0) return "+ " + amount; if (delta < 0) return "- " + amount; return language === "en" ? "0 (No change)" : "0 (Không đổi)"; }
@@ -6189,18 +6198,17 @@ function appendCapitalRaidLogChanges(changes, beforeLog, afterLog, kind) {
   if (!Array.isArray(beforeLog) || !Array.isArray(afterLog)) return;
   const oldEntries = new Map(beforeLog.map((entry) => [String(entry.clanTag || entry.clanName || ""), entry]));
   for (const entry of afterLog) {
-    if (changes.length >= 80) return;
     const enemyKey = String(entry.clanTag || entry.clanName || "unknown");
     const oldEntry = oldEntries.get(enemyKey);
     const headingVi = kind === "attack" ? "Tấn công Thủ đô" : "Phòng thủ Thủ đô";
     const headingEn = kind === "attack" ? "Capital attack" : "Capital defense";
     if (!oldEntry) { changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey, type: "text", labelVi: headingVi + " • " + (entry.clanName || enemyKey), labelEn: headingEn + " • " + (entry.clanName || enemyKey), before: "Chưa có", after: String(entry.attackCount ?? 0) + " lượt đánh • " + String(entry.districtsDestroyed ?? 0) + " khu vực bị phá" }); continue; }
-    for (const [field, labelVi, labelEn] of [["attackCount", "Lượt đánh", "Attacks"], ["districtsDestroyed", "Khu vực bị phá", "Districts destroyed"]]) { const beforeValue = numberOrNull8(oldEntry[field]); const afterValue = numberOrNull8(entry[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 80) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + "." + field, type: "number", labelVi: labelVi + " • " + (entry.clanName || enemyKey), labelEn: labelEn + " • " + (entry.clanName || enemyKey), before: beforeValue, after: afterValue }); }
+    for (const [field, labelVi, labelEn] of [["attackCount", "Lượt đánh", "Attacks"], ["districtsDestroyed", "Khu vực bị phá", "Districts destroyed"]]) { const beforeValue = numberOrNull8(oldEntry[field]); const afterValue = numberOrNull8(entry[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + "." + field, type: "number", labelVi: labelVi + " • " + (entry.clanName || enemyKey), labelEn: labelEn + " • " + (entry.clanName || enemyKey), before: beforeValue, after: afterValue }); }
     const oldDistricts = new Map((oldEntry.districts || []).map((district) => [String(district.id ?? district.name), district]));
-    for (const district of entry.districts || []) { const districtKey = String(district.id ?? district.name); const oldDistrict = oldDistricts.get(districtKey); if (!oldDistrict) { if (changes.length < 80) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey, type: "text", labelVi: headingVi + " • " + (district.name || districtKey), labelEn: headingEn + " • " + (district.name || districtKey), before: "Chưa có", after: String(district.stars ?? 0) + " sao • " + String(district.destructionPercent ?? 0) + "% • " + String(district.totalLooted ?? 0) + " vàng" }); continue; }
-      for (const [field, labelVi, labelEn] of [["stars", "Sao", "Stars"], ["destructionPercent", "Phá hủy", "Destruction"], ["attackCount", "Lượt đánh", "Attacks"], ["totalLooted", "Vàng cướp được", "Capital Gold looted"], ["districtHallLevel", "Cấp khu vực", "District Hall level"]]) { const beforeValue = numberOrNull8(oldDistrict[field]); const afterValue = numberOrNull8(district[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 80) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + "." + field, type: "number", labelVi: labelVi + " • " + (district.name || districtKey), labelEn: labelEn + " • " + (district.name || districtKey), before: beforeValue, after: afterValue }); }
+    for (const district of entry.districts || []) { const districtKey = String(district.id ?? district.name); const oldDistrict = oldDistricts.get(districtKey); if (!oldDistrict) { changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey, type: "text", labelVi: headingVi + " • " + (district.name || districtKey), labelEn: headingEn + " • " + (district.name || districtKey), before: "Chưa có", after: String(district.stars ?? 0) + " sao • " + String(district.destructionPercent ?? 0) + "% • " + String(district.totalLooted ?? 0) + " vàng" }); continue; }
+      for (const [field, labelVi, labelEn] of [["stars", "Sao", "Stars"], ["destructionPercent", "Phá hủy", "Destruction"], ["attackCount", "Lượt đánh", "Attacks"], ["totalLooted", "Vàng cướp được", "Capital Gold looted"], ["districtHallLevel", "Cấp khu vực", "District Hall level"]]) { const beforeValue = numberOrNull8(oldDistrict[field]); const afterValue = numberOrNull8(district[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + "." + field, type: "number", labelVi: labelVi + " • " + (district.name || districtKey), labelEn: labelEn + " • " + (district.name || districtKey), before: beforeValue, after: afterValue }); }
       const oldAttacks = new Set((oldDistrict.attacks || []).map((attack) => String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent)));
-      for (const attack of district.attacks || []) { const attackKey = String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent); if (oldAttacks.has(attackKey) || changes.length >= 80) continue; changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + ".attack." + attackKey, type: "text", labelVi: "Đòn đánh mới • " + (district.name || districtKey), labelEn: "New raid attack • " + (district.name || districtKey), before: "Chưa có", after: (attack.attackerName || attack.attackerTag || "Người chơi") + " • " + String(attack.stars ?? 0) + " sao • " + String(attack.destructionPercent ?? 0) + "%" }); }
+      for (const attack of district.attacks || []) { const attackKey = String(attack.attackerTag || attack.attackerName || "") + "|" + String(attack.stars) + "|" + String(attack.destructionPercent); if (oldAttacks.has(attackKey)) continue; changes.push({ key: "clan.capitalRaid." + kind + "." + enemyKey + ".district." + districtKey + ".attack." + attackKey, type: "text", labelVi: "Đòn đánh mới • " + (district.name || districtKey), labelEn: "New raid attack • " + (district.name || districtKey), before: "Chưa có", after: (attack.attackerName || attack.attackerTag || "Người chơi") + " • " + String(attack.stars ?? 0) + " sao • " + String(attack.destructionPercent ?? 0) + "%" }); }
     }
   }
 }
@@ -6649,11 +6657,11 @@ function buildTrackedClanNotificationContent({ clanName, clanTag, changes, local
   const title = language === "en" ? "\u{1F514} **Clan data changed: " + name + " (" + tag + ")**" : "\u{1F514} **D\u1EEF li\u1EC7u H\u1ED9i thay \u0111\u1ED5i: " + name + " (" + tag + ")**";
   const lines = [title];
   for (const change of Array.isArray(changes) ? changes : []) {
-    const label = safeDiscordText2(language === "en" ? change.labelEn : change.labelVi);
+    const label = escapeTrackingFieldText(language === "en" ? change.labelEn : change.labelVi);
     const beforeValue = displayValue3(change.before, change.type, language, change.key);
     const afterValue = displayValue3(change.after, change.type, language, change.key);
-    const before = change.type === "text" ? safeDiscordText2(beforeValue) : beforeValue;
-    const after = change.type === "text" ? safeDiscordText2(afterValue) : afterValue;
+    const before = change.type === "text" ? escapeTrackingFieldText(beforeValue) : beforeValue;
+    const after = change.type === "text" ? escapeTrackingFieldText(afterValue) : afterValue;
     const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
     lines.push("\u2022 " + label + ": " + before + " \u2192 " + after + (deltaText ? " | Chênh lệch: " + deltaText : ""));
   }
@@ -16550,7 +16558,7 @@ var DiscordGateway = class extends DurableObject {
             return events;
           } catch (error) {
             console.error("BOT-COC-LIO API snapshot capture failed [" + tag + "/" + endpoint + "]:", String(error?.message || error).slice(0, 160));
-            return [];
+            throw error;
           }
         };
         const discoveredSchemaChanges = [];
@@ -17021,7 +17029,7 @@ var DiscordGateway = class extends DurableObject {
             return events;
           } catch (error) {
             console.error("BOT-COC-LIO API snapshot capture failed [" + tag + "/" + endpoint + "]:", String(error?.message || error).slice(0, 160));
-            return [];
+            throw error;
           }
         };
         const discoveredSchemaChanges = [];
