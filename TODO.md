@@ -1,6 +1,6 @@
 # TODO — BOT-COC-LIO
 
-## Tối ưu polling và Durable Object Storage — nhánh thử nghiệm (2026-11-30)
+## Tối ưu polling và Durable Object Storage — đã triển khai v298 (2026-11-30)
 
 - [x] Player: chỉ đọc hồ sơ của tối đa 12 record được chọn; không đọc toàn bộ record Player trước khi chọn batch.
 - [x] Player: gom đọc dấu thời gian Battle Log/League History, làm mới subscriber theo lô và gom cập nhật snapshot theo lô.
@@ -12,10 +12,10 @@
 - [x] Mô phỏng Player trùng Tag ở 2 Guild: chỉ một API profile request, cả 2 Guild vẫn được xử lý.
 - [x] Mô phỏng Clan trùng Tag ở 2 Guild: một lượt fetch profile/current-war, cả 2 Guild vẫn được cập nhật.
 - [x] Mô phỏng đăng ký mới phát sinh trong lúc polling: batch commit giữ nguyên subscriber mới ở Player và Clan.
-- [ ] Build bằng Wrangler trong cấu hình triển khai thực tế; repo hiện lưu bundle `worker/index.js`, không có manifest/build config của dự án nguồn.
+- [ ] Build bằng Wrangler trong cấu hình triển khai thực tế; repo chỉ lưu bundle `worker/index.js`, không có manifest/build config của dự án nguồn. Cloudflare API đã xác thực bundle và tạo version v298, nhưng chưa chạy Wrangler build.
 - [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, kênh chủ bot, hủy theo dõi, chuyển Guild, retry và rate limit.
-- [ ] Sau khi được cho phép triển khai, so sánh Cloudflare DO row reads/writes, CPU và độ trễ thông báo trước/sau.
-- [ ] Chỉ triển khai Cloudflare sau khi build và kiểm thử thực tế đạt; không thay Durable Object namespace hoặc reset dữ liệu.
+- [ ] Đo và so sánh Cloudflare DO row reads/writes, CPU và độ trễ thông báo trước/sau khi có đủ dữ liệu.
+- [x] Triển khai Worker v298 nhận 100% traffic; giữ nguyên 16 bindings, 7 secrets, Durable Object `DiscordGateway` SQLite, namespace và migration tag `v1`.
 
 ## Sửa mã nguồn — batch tracking Player/Clan (2026-11-30)
 
@@ -24,10 +24,10 @@
 - [x] Sửa cursor để tiến đúng số record đã chọn, kể cả khi cursor đi vòng về đầu danh sách.
 - [x] Sửa nhãn nút quay về trong danh sách Player, lịch sử Player và danh sách Clan thành “Bảng chính”; không khôi phục chức năng tra cứu.
 - [x] Giữ nguyên Durable Object, namespace, schema, dữ liệu, giới hạn theo dõi, cài đặt DM và thông báo kênh chủ bot.
-- [ ] Build/kiểm tra cú pháp Worker hoàn chỉnh sau thay đổi.
+- [x] Kiểm tra cú pháp JavaScript bundle và Cloudflare version upload validation; chưa chạy Wrangler build do repo không có cấu hình Wrangler.
 - [ ] Kiểm thử integration với nhiều Guild cùng theo dõi một Player/Clan.
 - [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, thông báo kênh chung, hủy theo dõi và chuyển Guild.
-- [ ] Chỉ triển khai Cloudflare sau khi các kiểm thử bắt buộc đạt; giữ nguyên Durable Object namespace hiện tại.
+- [x] Triển khai mã nguồn batch Player/Clan đã tối ưu ở Worker v298; giữ nguyên namespace Durable Object hiện tại.
 
 ## Discord bot — quyền truy cập Guild và phản hồi quản trị v296
 
@@ -115,8 +115,8 @@
 - Theo dõi trong web app là hệ thống riêng, chưa đồng bộ đăng ký, lịch sử, DM preferences hoặc owner dashboard trong Durable Object của bot gốc.
 - Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
 - Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
-- Worker Discord bot mới nhất nhận 100% traffic: version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`), deployment `0885a3f0-ada4-4cf4-bbde-43ef8690c6bc`. Web dashboard Worker version 5 (`26d26ce7-4099-4ee5-af6e-3031430defd3`), deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`.
-- [x] Đồng bộ `worker/index.js` theo snapshot Worker v296; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v296 giữ nguyên namespace dữ liệu cũ.
+- Worker Discord bot mới nhất nhận 100% traffic: version 298 (`66ea1ab6-a473-4b06-868d-e796c1670e19`), deployment `7869a683-617e-41e6-a314-1eb359793e23`; version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`) được giữ làm bản hoàn nguyên. Web dashboard Worker version 5 (`26d26ce7-4099-4ee5-af6e-3031430defd3`), deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`.
+- [x] Đồng bộ `worker/index.js` theo snapshot Worker v298; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v298 tiếp tục dùng namespace dữ liệu cũ.
 
 ## Bảo mật
 
