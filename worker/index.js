@@ -15617,8 +15617,15 @@ var DiscordGateway = class extends DurableObject {
     event.kind = kind;
     event.guildId = guildId;
     event.tag = tag;
+    event.entityName = String(input.entityName || event.entityName || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80);
     event.content = String(input.content || event.content || "");
     event.changes = Array.isArray(input.changes) ? input.changes : (Array.isArray(event.changes) ? event.changes : []);
+    event.sourceEndpoints = [...new Set(event.changes.map((change) => String(change?.apiSchemaEndpoint || "")).filter(Boolean))].slice(0, 32);
+    event.snapshotVersions = [...new Set(event.changes.map((change) => {
+      const match = String(change?.apiSchemaEventKey || "").match(/^(?:diff|schema|schema-type|schema-removed|schema-returned)\|[a-f0-9]{24}\|([a-f0-9]{24})\|/);
+      return match ? match[1] : "";
+    }).filter(Boolean))].slice(0, 32);
+    event.verificationStatus = "successful_api_response";
     event.iconUrl = iconUrl || event.iconUrl || "";
     const serializedEventBytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
     if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
@@ -18249,7 +18256,7 @@ var DiscordGateway = class extends DurableObject {
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
-          change && (change.apiSchemaEndpoint || String(change.key || "").includes("FIELD_DISCOVERED") ||
+          change && (String(change.key || "").includes("FIELD_DISCOVERED") ||
             String(change.key || "").includes("FIELD_REMOVED") || String(change.key || "").includes("FIELD_TYPE_CHANGED"))
         ).length : 0), 0);
       const rankChangeCount = collected.reduce((sum, event) =>
@@ -18287,7 +18294,7 @@ var DiscordGateway = class extends DurableObject {
           const guild = displayValue(event.guildId || "—");
           const changes = Array.isArray(event.changes) ? event.changes : [];
           lines.push("");
-          lines.push("[" + kindLabel + "] " + tag + " | Guild " + guild + " | " + time + " UTC | " + changes.length +
+          lines.push("[" + kindLabel + "] " + displayValue(event.entityName || tag) + " (" + tag + ") | Guild " + guild + " | " + time + " UTC | " + changes.length +
             (isEnglish ? " changes" : " thay đổi"));
           if (!changes.length) {
             lines.push("- " + displayValue(event.content || (isEnglish ? "No change details stored." : "Không có chi tiết thay đổi.")));
