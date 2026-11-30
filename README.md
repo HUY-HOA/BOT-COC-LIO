@@ -53,3 +53,22 @@ Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron
 - Không xóa hoặc thay namespace Durable Object và dữ liệu vận hành khi chỉ sửa giao diện hay logic không liên quan.
 
 Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO.md](TODO.md) để theo dõi yêu cầu tiếp theo.
+
+## Phát triển và kiểm tra
+
+Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Ba module đã tách:
+- `src/tracking/subscribers.js`: subscriber và 10 nhóm DM.
+- `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
+- `src/security/control_security.js`: kiểm tra shared secret.
+
+Các lệnh dự án:
+- `npm install`: cài phụ thuộc đã pin.
+- `npm run check`: kiểm tra cú pháp và chạy test.
+- `npm run build`: Wrangler dry-run build, không deploy.
+- `npm run verify`: chạy check và build.
+- `npm run deploy`: triển khai thủ công lên Cloudflare.
+
+`wrangler.jsonc` được dựng theo metadata production đã đọc: tên Worker, entrypoint, compatibility date, binding `BOT_GATEWAY`, lớp `DiscordGateway`, migration tag hiện tại `v1`, Cron và observability. `keep_vars: true` giúp giữ biến dashboard; không ghi giá trị secret vào repo.
+
+**Cảnh báo:** `npm run deploy` là thao tác production. Chỉ chạy sau khi `npm run verify` đạt, đã xác minh binding/namespace và có yêu cầu triển khai. CI hiện mới được cấu hình; GitHub Actions runner chưa thực thi được nên chưa có kết quả CI xác nhận. Chưa triển khai phiên bản mới từ nhánh phát triển.
+
