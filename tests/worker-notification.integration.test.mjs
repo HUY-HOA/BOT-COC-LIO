@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { readFile, writeFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 globalThis.crypto ??= webcrypto;
 globalThis.DurableObject ??= class DurableObject {
@@ -10,19 +14,13 @@ globalThis.DurableObject ??= class DurableObject {
   }
 };
 
-let DiscordGateway = null;
-try {
-  ({ DiscordGateway } = await import("../worker/index.js"));
-} catch (error) {
-  if (error?.code === "ERR_UNSUPPORTED_ESM_URL_SCHEME" && String(error?.message || "").includes("cloudflare:")) {
-    test("Worker notification integration suite requires the Cloudflare Workers runtime", {
-      skip: "Run this suite in a Workers-aware test runner; Node's ESM loader cannot resolve cloudflare: modules."
-    }, () => {});
-  } else {
-    throw error;
-  }
-}
-
+const workerSource = await readFile(new URL("../worker/index.js", import.meta.url), "utf8");
+const cloudflareImport = 'import { DurableObject } from "cloudflare:workers";';
+assert.ok(workerSource.includes(cloudflareImport), "Worker bundle should declare its Cloudflare DurableObject import.");
+const tempWorkerPath = join(tmpdir(), "bot-coc-lio-worker-test-" + process.pid + ".mjs");
+await writeFile(tempWorkerPath, workerSource.replace(cloudflareImport, "const DurableObject = globalThis.DurableObject;"), "utf8");
+const { DiscordGateway } = await import(pathToFileURL(tempWorkerPath).href);
+await unlink(tempWorkerPath);
 
 
 if (DiscordGateway) {
