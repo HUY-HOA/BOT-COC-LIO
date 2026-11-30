@@ -1,262 +1,1380 @@
-# BOT-COC-LIO — Đặc tả tổng thể và tiêu chí nghiệm thu
+# ĐẶC TẢ TỔNG THỂ BOT-COC-LIO
+## Hệ thống thu thập, so sánh, lưu lịch sử và thông báo mọi thay đổi từ Clash of Clans API
 
-**Phiên bản tài liệu:** 1.0  
-**Ngày chốt:** 2026-12-01  
-**Phạm vi:** Discord bot, bộ thu thập dữ liệu Clash of Clans API chính thức, hệ thống lịch sử/thông báo, web app tra cứu và mô-đun AI độc lập.
+**Phạm vi:** Mở rộng toàn bộ khả năng theo dõi dữ liệu API chính thức Clash of Clans.  
+**Phiên bản nền:** Worker bot-coc-lio v298.  
+**Trạng thái:** Đặc tả kỹ thuật chuẩn hợp nhất, phiên bản 1.1; trạng thái mã nguồn và production được ghi riêng tại Chương XXVIII. Việc hoàn thiện tài liệu không đồng nghĩa đã triển khai chức năng.
 
-> Đây là tài liệu yêu cầu và tiêu chí nghiệm thu. Trạng thái trong tài liệu phân biệt rõ production, prototype và phần chưa triển khai; không coi yêu cầu được ghi thành tài liệu là chức năng đã hoạt động.
+---
 
-## 1. Mục tiêu và kiến trúc hệ thống
+# I. MỤC TIÊU VÀ NGUYÊN TẮC
 
-BOT-COC-LIO gồm các thành phần có ranh giới trách nhiệm riêng:
+Xây dựng hệ thống giám sát dữ liệu Clash of Clans theo nguyên tắc:
 
-| Thành phần | Trách nhiệm |
-|---|---|
-| Discord Worker | Theo dõi Player/Clan đã đăng ký, lưu thay đổi, gửi thông báo DM và kênh chủ bot, quản lý quyền truy cập |
-| Durable Object SQLite hiện tại | Lưu đăng ký, snapshot, lịch sử, hàng đợi và trạng thái vận hành của bot lõi |
-| Web app riêng | Tra cứu Player/Clan và các dữ liệu API có giao diện; không biến bot Discord thành bot tra cứu |
-| API collector | Lấy dữ liệu từ Clash of Clans API chính thức theo phạm vi đã cấu hình |
-| AI service riêng | Chỉ xử lý các chức năng AI được bật; triển khai và lưu trữ tách khỏi bot lõi |
+1. Thu thập tất cả trường dữ liệu có thể lấy từ các API chính thức nằm trong phạm vi hỗ trợ.
+2. Lưu lại dữ liệu từng lần thu thập để có thể so sánh với lần trước.
+3. Phát hiện mọi thay đổi, bao gồm thêm mới, xóa, tăng, giảm, đổi tên, đổi trạng thái và thay đổi quan hệ.
+4. Lưu lịch sử sự kiện, giá trị cũ, giá trị mới và thời điểm phát hiện.
+5. Gửi thông báo đầy đủ, không tự ý bỏ những thay đổi vượt quá giới hạn một tin nhắn.
+6. Có báo cáo tổng hợp theo ngày, mùa và từng đối tượng.
+7. Không báo sai khi API lỗi, thiếu dữ liệu hoặc trả về dữ liệu không đầy đủ.
+8. Tự nhận diện trường dữ liệu mới xuất hiện trong các phản hồi API đã tích hợp.
+9. Khi API chính thức bổ sung endpoint mới, phải rà soát và đưa vào kế hoạch mở rộng.
 
-Nguyên tắc bắt buộc: lỗi hoặc tắt web app, collector mở rộng hay AI service không được làm hỏng luồng Discord cốt lõi đang theo dõi Player/Clan và gửi thông báo.
+**Nguyên tắc cốt lõi:** Không chỉ theo dõi các trường đang được bot sử dụng. Phải đối chiếu toàn bộ mô hình dữ liệu của từng endpoint và xử lý các trường còn chưa được đưa vào bộ so sánh.
 
-## 2. Chức năng Discord bot
+# II. PHẠM VI API PHẢI KIỂM TRA
 
-### 2.1. Điểm vào và phạm vi chức năng
+## 1. Người chơi
+
+Các endpoint:
+- `/players/{playerTag}`
+- `/players/{playerTag}/battlelog`
+- `/players/{playerTag}/leaguehistory` nếu endpoint được API hiện hành hỗ trợ.
+- `/players/{playerTag}/verifytoken` chỉ dùng cho chức năng xác minh, không phải endpoint giám sát định kỳ.
+
+## 2. Clan
+
+Các endpoint:
+- `/clans/{clanTag}`
+- `/clans/{clanTag}/members`
+- `/clans/{clanTag}/currentwar`
+- `/clans/{clanTag}/warlog`
+- `/clans/{clanTag}/currentwar/leaguegroup`
+- `/clans/{clanTag}/capitalraidseasons`
+- `/clans` để tìm kiếm Clan khi có yêu cầu theo dõi truy vấn cụ thể.
+
+## 3. Chiến tranh và CWL
+
+- `/clanwarleagues/wars/{warTag}`
+- Tất cả War Tag được API trả về trong các vòng CWL.
+- Tất cả dữ liệu chiến tranh thông thường được endpoint Current War và War Log cung cấp.
+
+## 4. League và mùa giải
+
+- `/leagues`
+- `/leagues/{leagueId}`
+- `/leagues/{leagueId}/seasons`
+- `/leagues/{leagueId}/seasons/{seasonId}`
+- `/leaguetiers`
+- `/leaguetiers/{leagueTierId}`
+- `/warleagues`
+- `/warleagues/{leagueId}`
+- `/builderbaseleagues`
+- `/builderbaseleagues/{leagueId}`
+- `/capitalleagues`
+- `/capitalleagues/{leagueId}`
+- `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}` nếu endpoint được hỗ trợ.
+
+## 5. Vị trí và bảng xếp hạng
+
+- `/locations`
+- `/locations/{locationId}`
+- `/locations/{locationId}/rankings/players`
+- `/locations/{locationId}/rankings/clans`
+- `/locations/{locationId}/rankings/players-builder-base`
+- `/locations/{locationId}/rankings/clans-builder-base`
+- `/locations/{locationId}/rankings/capitals`
+
+## 6. Dữ liệu toàn cục
+
+- `/goldpass/seasons/current`
+- `/labels/players`
+- `/labels/clans`
+
+Các danh mục dữ liệu toàn cục cần được kiểm tra định kỳ để phát hiện mùa mới, thay đổi tên, ID, biểu tượng và dữ liệu mô tả.
+
+# III. CÁC DỮ LIỆU NGƯỜI CHƠI PHẢI THU THẬP
+
+## 1. Thông tin hồ sơ
+
+Theo dõi mọi trường được API trả về, bao gồm:
+
+- Player Tag.
+- Tên người chơi.
+- Cấp kinh nghiệm.
+- Town Hall Level.
+- Town Hall Weapon Level.
+- Cúp hiện tại.
+- Cúp cao nhất.
+- Cấp Builder Hall.
+- Cúp Builder Base hiện tại.
+- Cúp Builder Base cao nhất.
+- Clan hiện tại.
+- Clan Tag.
+- Cấp Clan.
+- Vai trò trong Clan.
+- War Preference.
+
+## 2. League và xếp hạng của người chơi
+
+Theo dõi riêng từng loại:
+
+- League: ID, tên và biểu tượng.
+- League Tier: ID, tên và biểu tượng.
+- Builder Base League: ID và tên.
+- Hạng hiện tại và hạng mùa trước nếu API cung cấp.
+- Legend Statistics.
+- Legend Trophies.
+- Current Season.
+- Previous Season.
+- Best Season.
+- Previous Builder Base Season.
+- Best Builder Base Season.
+- Season ID, Trophy và Rank tương ứng.
+- Current League Group Tag.
+- Previous League Group Tag.
+- Current và Previous League Season ID.
+
+Bắt buộc bổ sung trường `leagueTier`, bao gồm cả ID và tên, không chỉ lấy `league.name`.
+
+## 3. Chỉ số chiến đấu
+
+- Attack Wins.
+- Defense Wins.
+- War Stars.
+- Các chỉ số khác xuất hiện trong mô hình Player hiện hành.
+
+Mỗi giá trị phải có giá trị trước, giá trị sau và mức tăng hoặc giảm.
+
+## 4. Quân đội, phép và anh hùng
+
+Theo dõi đầy đủ các danh sách:
+
+- Troops.
+- Heroes.
+- Hero Equipment.
+- Spells.
+
+Với từng phần tử phải lưu:
+
+- Tên và định danh.
+- Level.
+- Max Level.
+- Village.
+- Super Troop Is Active.
+- Equipment hoặc dữ liệu liên quan khác nếu API trả về.
+
+Phải phát hiện:
+- Phần tử mới xuất hiện.
+- Phần tử biến mất.
+- Tăng hoặc giảm cấp.
+- Max Level thay đổi.
+- Trạng thái Super Troop bật hoặc tắt.
+- Thay đổi dữ liệu Equipment.
+- Thay đổi Village hoặc thuộc tính liên quan.
+
+Không được giữ lại phần tử cũ trong snapshot mới rồi bỏ qua việc nó biến mất.
+
+## 5. Thành tựu
+
+Theo dõi từng Achievement:
+
+- Tên.
+- Village.
+- Stars.
+- Value.
+- Target.
+- Info.
+- Completion Info.
+
+Thông báo khi tiến độ tăng, đạt mốc mới hoặc dữ liệu thành tựu thay đổi.
+
+## 6. Nhãn và Player House
+
+Theo dõi:
+- Player Labels.
+- Label ID.
+- Label Name.
+- Icon URL nếu có.
+- Player House Elements.
+- Element ID.
+- Element Type: Ground, Roof, Foot, Deco.
+
+Phải phát hiện phần tử được thêm, bị xóa hoặc thay đổi.
+
+## 7. Đóng góp tài nguyên và Clan
+
+- Donations.
+- Donations Received.
+- Clan Capital Contributions.
+- Clan hiện tại.
+- Clan Tag.
+- Clan Role.
+
+Phát hiện việc gia nhập, rời, chuyển Clan và các thay đổi liên quan.
+
+# IV. THEO DÕI GIA NHẬP, RỜI VÀ CHUYỂN CLAN
+
+Đây là một trong những chức năng ưu tiên cao nhất.
+
+## 1. So sánh thành viên Clan
+
+Khi lấy danh sách thành viên mới, so sánh với snapshot trước.
+
+Các sự kiện phải phát hiện:
+
+- Thành viên mới gia nhập.
+- Thành viên rời Clan.
+- Thành viên quay lại Clan cũ.
+- Thành viên đổi tên.
+- Thành viên đổi vai trò.
+- Thành viên tăng hoặc giảm Town Hall.
+- Thay đổi cấp kinh nghiệm.
+- Thay đổi cúp.
+- Thay đổi Builder Base Trophies.
+- Thay đổi Donations và Donations Received.
+- Thay đổi Clan Rank và Previous Clan Rank.
+- Thay đổi League.
+- Thay đổi League Tier.
+- Thay đổi Builder Base League.
+- Thay đổi Player House.
+
+## 2. Xác định Clan mới sau khi rời
+
+Khi một người chơi biến mất khỏi danh sách Clan:
+
+1. Ghi nhận sự kiện rời Clan A.
+2. Đưa Player Tag vào hàng đợi kiểm tra hồ sơ.
+3. Gọi API Player để lấy Clan hiện tại.
+4. Nếu hồ sơ cho thấy Clan B, thông báo đã rời Clan A và hiện tham gia Clan B.
+5. Nếu hồ sơ không có Clan, báo đã rời Clan và hiện không thuộc Clan nào.
+6. Nếu API lỗi hoặc chưa trả kết quả, chỉ thông báo đã biến mất khỏi danh sách và đánh dấu chưa xác định Clan mới.
+
+## 3. Theo dõi trên các hồ sơ Player đã đăng ký
+
+So sánh trường Clan trong từng lần lấy hồ sơ:
+
+- Không có Clan → Clan A: gia nhập Clan A.
+- Clan A → không có Clan: rời Clan A.
+- Clan A → Clan B: chuyển Clan.
+- Clan A → Clan A: không có sự kiện gia nhập mới.
+- Clan B → Clan A: quay lại Clan A.
+
+Không được phát hai thông báo trùng cho cùng một sự kiện.
+
+## 4. Giới hạn phạm vi
+
+Có thể theo dõi thành viên của các Clan được đăng ký và người chơi được theo dõi riêng. Không thể quét toàn bộ người chơi trên toàn thế giới hoặc khôi phục lịch sử Clan trước thời điểm bot bắt đầu thu thập.
+
+# V. THEO DÕI THÔNG TIN CLAN
+
+Theo dõi mọi trường có trong phản hồi Clan:
+
+- Tag.
+- Name.
+- Description.
+- Badge URLs.
+- Type: Open, Invite Only, Closed.
+- Members.
+- Clan Level.
+- Clan Points.
+- Clan Builder Base Points.
+- Clan Capital Points.
+- Required Trophies.
+- Required Builder Base Trophies.
+- Required Town Hall Level.
+- War Frequency.
+- War Win Streak.
+- War Wins.
+- War Ties.
+- War Losses.
+- Is Family Friendly.
+- Is War Log Public.
+- Chat Language.
+- Location.
+- Labels.
+- War League.
+- Capital League.
+- Clan Capital Hall Level.
+- Clan Capital Districts.
+
+Thông báo mọi thay đổi:
+- Tăng hoặc giảm cấp Clan.
+- Tăng hoặc giảm điểm.
+- Thành viên tăng hoặc giảm.
+- Thay đổi yêu cầu gia nhập.
+- Đổi tên hoặc mô tả.
+- Đổi huy hiệu nếu API thay đổi URL.
+- Đổi ngôn ngữ hoặc vị trí.
+- Đổi nhãn.
+- Đổi chế độ Clan.
+- Đổi War Frequency.
+- Thay đổi lịch sử thắng, hòa, thua.
+- Thay đổi War Win Streak.
+- Đổi League.
+- Đổi cấp Capital Hall.
+- Khu vực Capital mới.
+- Khu vực Capital bị xóa.
+- Cấp từng khu vực tăng hoặc giảm.
+
+# VI. THEO DÕI BATTLE LOG
+
+Với mỗi trận được API trả về, thu thập và lưu:
+
+- Battle Type.
+- Attack.
+- Battle Timestamp.
+- Opponent Player Tag.
+- Opponent Name nếu có.
+- Opponent Town Hall Level nếu có.
+- Stars.
+- Destruction Percentage.
+- Duration.
+- Looted Resources.
+- Extra Looted Resources.
+- Available Loot.
+- Army Share Code nếu có.
+
+Phải bổ sung `availableLoot`, không chỉ lưu tài nguyên đã cướp và phần thưởng thêm.
+
+Mỗi trận phải có khóa nhận dạng ổn định để tránh lưu và thông báo trùng.
+
+Lưu lại toàn bộ trận đã quan sát được. Khi trận biến mất khỏi danh sách gần đây, không xóa bản lịch sử đã lưu.
+
+Battle Log chỉ cung cấp danh sách trận gần đây, không phải kho lịch sử vô hạn. Không thể khôi phục trận đã mất khỏi API trước khi bot thu thập.
+
+# VII. THEO DÕI CHIẾN TRANH CLAN THÔNG THƯỜNG
+
+Theo dõi trạng thái:
+
+- Clan Not Found.
+- Access Denied.
+- Not In War.
+- In Matchmaking.
+- Enter War.
+- Matched.
+- Preparation.
+- War.
+- In War.
+- Ended.
+
+Theo dõi:
+- Start Time.
+- End Time.
+- Preparation Start Time.
+- Team Size.
+- Attacks Per Member.
+- Battle Modifier.
+- Clan và Opponent.
+
+## 1. Chỉ số hai Clan
+
+- Clan Tag.
+- Clan Name.
+- Badge URLs.
+- Clan Level.
+- Attacks.
+- Stars.
+- Destruction Percentage.
+- Exp Earned.
+
+Phải bổ sung `clanLevel` và `expEarned` trong dữ liệu chiến tranh nếu API trả về.
+
+## 2. Theo dõi thành viên trong War
+
+- Player Tag.
+- Name.
+- Map Position.
+- Town Hall Level.
+- Opponent Attacks.
+- Best Opponent Attack.
+- Attacks.
+
+Bắt buộc bổ sung:
+- Số lần đối thủ đã tấn công thành viên.
+- Đòn đánh tốt nhất của đối thủ.
+- Chi tiết đòn đánh tốt nhất: attacker, defender, order, stars, destruction percentage và duration.
+
+## 3. Theo dõi từng đòn đánh
+
+- Order.
+- Attacker Tag.
+- Defender Tag.
+- Stars.
+- Destruction Percentage.
+- Duration.
+
+Thông báo:
+- Có đòn đánh mới.
+- Thay đổi tổng sao.
+- Thay đổi tỷ lệ phá hủy.
+- Thành viên bị đối thủ tấn công.
+- Thay đổi số lần đối thủ đánh.
+- Xuất hiện Best Opponent Attack.
+- Kết quả War thay đổi.
+- War kết thúc.
+
+# VIII. THEO DÕI CWL ĐẦY ĐỦ
+
+CWL phải được triển khai như một hệ thống độc lập với War thông thường.
+
+## 1. Nhóm CWL
+
+Theo dõi:
+- Group Tag.
+- State.
+- Season.
+- Các Clan tham gia.
+- Clan Tag.
+- Clan Name.
+- Clan Level.
+- Badge URLs.
+- Thành viên trong danh sách Clan của nhóm.
+- Thành viên Tag.
+- Thành viên Name.
+- Town Hall Level.
+
+Phát hiện:
+- Clan xuất hiện hoặc biến mất khỏi nhóm.
+- Thay đổi thành viên.
+- Thành viên mới.
+- Thành viên bị loại.
+- Đổi tên.
+- Thay đổi Town Hall.
+- Thay đổi trạng thái nhóm.
+- Thay đổi mùa.
+
+## 2. Các vòng CWL
+
+Với mỗi Round:
+- Thu thập toàn bộ War Tags.
+- Lưu quan hệ giữa mùa, vòng và War Tag.
+- Không chỉ lấy vòng mới nhất.
+- Không chỉ lấy vòng không rỗng gần nhất.
+- Lấy bù các trận chưa thu thập khi có thể.
+
+## 3. Chi tiết từng trận CWL
+
+Với từng War Tag:
+- Hai Clan tham gia.
+- Thành viên từng Clan.
+- Town Hall.
+- Vị trí bản đồ.
+- Attack.
+- Opponent Attacks.
+- Best Opponent Attack.
+- Stars.
+- Destruction Percentage.
+- Result.
+- Thời gian chuẩn bị.
+- Thời gian chiến tranh.
+- Tổng kết hai phía.
+
+## 4. Phân biệt sự kiện
+
+Không được gộp:
+- Thành viên gia nhập Clan.
+- Thành viên rời Clan.
+- Thành viên được thêm vào danh sách CWL.
+- Thành viên bị loại khỏi danh sách CWL.
+- Thành viên được chọn hoặc xuất hiện trong một trận CWL.
+
+Đây là các loại sự kiện khác nhau.
+
+## 5. Lấy bù dữ liệu CWL
+
+Lưu mọi War Tag đã biết. Dùng hàng đợi để lấy chi tiết tất cả vòng đã có War Tag.
+
+Nếu một vòng cũ không thể truy vấn vì API không còn cung cấp hoặc trả về lỗi, phải ghi nhận là dữ liệu chưa lấy được, không tự xóa lịch sử đã lưu.
+
+# IX. THEO DÕI CAPITAL VÀ CAPITAL RAID
+
+## 1. Clan Capital
+
+Theo dõi:
+- Capital Hall Level.
+- District ID.
+- District Name.
+- District Hall Level.
+- Số khu vực.
+- Khu vực mới mở.
+- Khu vực bị xóa.
+- Thay đổi cấp khu vực.
+
+## 2. Capital Raid Season
+
+Theo dõi:
+- Season State.
+- Start Time.
+- End Time.
+- Capital Total Loot.
+- Raids Completed.
+- Total Attacks.
+- Enemy Districts Destroyed.
+- Offensive Reward.
+- Defensive Reward.
+
+## 3. Thành viên Capital Raid
+
+Theo dõi:
+- Player Tag.
+- Name.
+- Attacks.
+- Attack Limit.
+- Bonus Attack Limit.
+- Capital Resources Looted.
+
+Phát hiện người tham gia mới, người không còn xuất hiện, thay đổi số lượt tấn công và tài nguyên đóng góp.
+
+## 4. Attack Log và Defense Log
+
+Theo dõi:
+- Clan đối thủ.
+- Clan Tag.
+- Clan Level.
+- Clan Name.
+- Attack Count.
+- District Count.
+- Districts Destroyed.
+- Từng District.
+- District Hall Level.
+- Stars.
+- Destruction Percent.
+- Attack Count.
+- Total Looted.
+- Từng Attack.
+- Attacker Tag và Name.
+
+Thông báo từng thay đổi có thể xác định, nhưng phải chống gửi trùng các đòn đánh đã lưu.
+
+## 5. Lịch sử mùa
+
+Không chỉ lưu mùa mới nhất.
+
+Phải lưu từng mùa Capital Raid, phân trang để lấy dữ liệu cũ trong giới hạn API và duy trì lịch sử đã thu thập.
+
+# X. LEAGUE, GOLD PASS, LABEL VÀ BẢNG XẾP HẠNG
+
+## 1. League
+
+Theo dõi danh mục:
+- League ID.
+- League Name.
+- Icon URLs.
+- League Tier ID.
+- League Tier Name.
+- War League.
+- Builder Base League.
+- Capital League.
+
+Phát hiện danh mục mới, thay đổi tên, ID hoặc biểu tượng.
+
+## 2. League Seasons
+
+Theo dõi:
+- Season ID.
+- Mùa mới.
+- Danh sách xếp hạng mùa nếu API trả về.
+- Vị trí và điểm xếp hạng.
+- Các mục mới hoặc biến mất trong phạm vi dữ liệu lấy được.
+
+## 3. Gold Pass
+
+Theo dõi:
+- Current Gold Pass Season.
+- Start Time.
+- End Time.
+
+Thông báo khi có mùa mới hoặc thay đổi dữ liệu mùa.
+
+Không suy diễn tiến độ Gold Pass cá nhân nếu API không cung cấp.
+
+## 4. Labels
+
+Theo dõi:
+- Player Labels.
+- Clan Labels.
+- ID.
+- Name.
+- Icon URLs.
+
+Phát hiện thêm, xóa hoặc thay đổi danh mục.
+
+## 5. Location
+
+Theo dõi:
+- Location ID.
+- Name.
+- Localized Name.
+- Country Code.
+- Is Country.
+- Các thuộc tính vị trí mà API cung cấp.
+
+## 6. Leaderboards
+
+Theo dõi riêng:
+- Player Rankings.
+- Clan Rankings.
+- Builder Base Player Rankings.
+- Builder Base Clan Rankings.
+- Capital Rankings.
+
+Với từng mục:
+- Tag.
+- Name.
+- Rank.
+- Previous Rank.
+- Clan Level hoặc Clan Points nếu có.
+- Location.
+- Các trường xếp hạng liên quan.
+
+Thông báo:
+- Tăng hạng.
+- Giảm hạng.
+- Vào danh sách xếp hạng.
+- Rời danh sách đang theo dõi.
+- Thay đổi điểm và chỉ số liên quan.
+
+Chỉ được báo trong phạm vi Location và số trang đã truy vấn. Không được khẳng định đang theo dõi toàn bộ người chơi nếu API chỉ trả về một phần danh sách xếp hạng.
+
+# XI. BỘ SO SÁNH VÀ PHÁT HIỆN THAY ĐỔI
+
+Đây là thành phần trung tâm của hệ thống.
+
+## 1. Snapshot
+
+Mỗi đối tượng cần có:
+- Snapshot hiện tại.
+- Snapshot trước đó.
+- Thời điểm cập nhật.
+- Nguồn API.
+- Trạng thái hợp lệ.
+- Phiên bản cấu trúc dữ liệu.
+
+## 2. Các loại thay đổi
+
+Phải hỗ trợ:
+- ADDED: thêm mới.
+- REMOVED: bị xóa hoặc không còn xuất hiện.
+- UPDATED: thay đổi giá trị.
+- INCREASED: tăng.
+- DECREASED: giảm.
+- STATUS_CHANGED: thay đổi trạng thái.
+- JOINED: gia nhập.
+- LEFT: rời.
+- TRANSFERRED: chuyển Clan.
+- REJOINED: quay lại.
+- NEW_SEASON: mùa mới.
+- NEW_ROUND: vòng mới.
+- NEW_WAR: trận mới.
+- NEW_ATTACK: đòn đánh mới.
+- RANK_CHANGED: đổi thứ hạng.
+
+## 3. So sánh Collection
+
+Không gộp snapshot cũ vào snapshot mới trước khi so sánh.
+
+Phải so sánh dữ liệu API mới với snapshot cũ:
+- Có trong mới, không có trong cũ: thêm.
+- Có trong cũ, không có trong mới: xóa nếu phản hồi là đầy đủ.
+- Có cả hai nhưng giá trị khác: cập nhật.
+
+## 4. Tránh báo sai
+
+- Chỉ so sánh khi request thành công và phản hồi hợp lệ.
+- Không xem lỗi API là danh sách rỗng.
+- Phân biệt trường không xuất hiện, trường null và danh sách rỗng.
+- Không phát sự kiện xóa khi API trả về thiếu dữ liệu.
+- Không phát thông báo hàng loạt trong lần khởi tạo snapshot đầu tiên.
+- Không xóa lịch sử khi API trả về 403, 404, 429 hoặc lỗi máy chủ.
+- Có cơ chế xác nhận lại khi một thay đổi quan trọng có thể do lỗi dữ liệu.
+
+## 5. Trường API mới
+
+Khi API hiện có trả về trường chưa được bot nhận diện:
+- Ghi lại tên trường.
+- Ghi lại kiểu dữ liệu.
+- Lưu giá trị.
+- Ghi lại đối tượng chứa trường.
+- Báo cáo phát hiện trường mới.
+- Đưa trường vào danh sách cần kiểm tra và bổ sung nhãn tiếng Việt.
+
+Không bỏ qua trường chỉ vì chưa có logic hiển thị.
+
+# XII. HỆ THỐNG SỰ KIỆN VÀ LỊCH SỬ
+
+Mỗi thay đổi phải tạo một sự kiện độc lập.
+
+Thông tin tối thiểu:
+- Event ID.
+- Event Type.
+- Entity Type.
+- Entity Tag hoặc ID.
+- Field Path.
+- Old Value.
+- New Value.
+- Detected At.
+- Source Endpoint.
+- Snapshot Version.
+- Confidence/Verification Status.
+- Notification Status.
+
+Lưu lịch sử lâu dài trong phạm vi dung lượng và chính sách lưu trữ được cấu hình.
+
+Sự kiện đã ghi nhận không bị xóa khi snapshot mới cập nhật.
+
+# XIII. HỆ THỐNG THÔNG BÁO
+
+## 1. Kênh gửi
+
+Giữ nguyên kiến trúc hiện tại:
+- DM riêng cho người đăng ký theo dõi.
+- Kênh của chủ bot nhận báo cáo đầy đủ theo thiết kế hiện tại.
+
+Không làm mất hoặc thay đổi cơ chế thông báo độc lập của chủ bot và người đăng ký.
+
+## 2. Không bỏ sót nội dung
+
+Hiện tại bot giới hạn 35 dòng hiển thị. Phải thay bằng cơ chế chia nhiều tin.
+
+Yêu cầu:
+- Không cắt bỏ các thay đổi còn lại.
+- Không chỉ hiển thị số lượng thay đổi bị ẩn.
+- Chia nội dung theo nhóm sự kiện.
+- Đánh số phần 1/N, 2/N...
+- Giữ nguyên thứ tự sự kiện.
+- Mỗi sự kiện chỉ được gửi một lần.
+
+## 3. Nội dung thông báo
+
+Mỗi thông báo cần có:
+- Loại thay đổi.
+- Tên đối tượng.
+- Tag.
+- Dữ liệu cũ.
+- Dữ liệu mới.
+- Mức tăng/giảm nếu tính được.
+- Thời điểm phát hiện.
+- Nguồn dữ liệu.
+
+## 4. Ví dụ
+
+**[CHUYỂN CLAN]**
+- Người chơi: Player A
+- Tag: #ABC123
+- Clan cũ: Clan A
+- Clan mới: Clan B
+- Phát hiện lúc: 21:15
+- Thay đổi: Rời Clan A và hiện tham gia Clan B.
+
+**[THÀNH VIÊN CWL]**
+- Clan: Clan A
+- Người chơi: Player B
+- Tag: #XYZ789
+- Thay đổi: Được thêm vào danh sách CWL.
+
+**[WAR]**
+- Người chơi: Player C
+- Opponent Attacks: 1 → 2
+- Best Opponent Attack: 2 sao → 3 sao
+- Phát hiện lúc: 21:20.
+
+**[PLAYER COLLECTION]**
+- Người chơi: Player D
+- Đối tượng: Hero Equipment
+- Thay đổi: Level 18 → 19.
+
+# XIV. BÁO CÁO TỔNG HỢP
+
+## 1. Báo cáo ngày
+
+Tổng hợp:
+- Người gia nhập Clan.
+- Người rời Clan.
+- Người chuyển Clan.
+- Người quay lại.
+- Người đổi vai trò.
+- Thay đổi Town Hall.
+- Thay đổi hồ sơ Player.
+- Thay đổi quân, phép, anh hùng và trang bị.
+- Thay đổi thành tích.
+- Thay đổi Clan.
+- Thay đổi War.
+- Thay đổi CWL.
+- Thay đổi Capital Raid.
+- Thay đổi thứ hạng.
+- Lỗi API và dữ liệu chưa lấy được.
+
+## 2. Báo cáo CWL
+
+Theo mùa:
+- Danh sách Clan.
+- Danh sách thành viên.
+- Thay đổi đội hình.
+- Các vòng đấu.
+- Các trận đã thu thập.
+- Kết quả.
+- Các đòn đánh.
+- Tổng kết thành viên.
+
+## 3. Báo cáo Clan
+
+Theo từng Clan:
+- Thành viên đầu kỳ.
+- Thành viên cuối kỳ.
+- Người mới.
+- Người rời.
+- Người chuyển đi.
+- Người chuyển đến.
+- Thay đổi cấp và điểm.
+- War và CWL.
+- Capital Raid.
+
+## 4. Báo cáo Player
+
+Theo từng người chơi:
+- Hồ sơ trước và hiện tại.
+- Lịch sử Clan bot quan sát được.
+- Các lần đổi vai trò.
+- Lịch sử thay đổi quân và trang bị.
+- Thay đổi chỉ số.
+- Battle Log đã thu thập.
+- Thay đổi League và thứ hạng.
+
+# XV. LỊCH THU THẬP VÀ HẠN MỨC API
+
+Giữ nguyên cơ chế Alarm 15 giây làm bộ điều phối, không hiểu đó là thời gian cập nhật của từng đối tượng.
+
+Lịch hiện tại được dùng làm nền:
+- Hồ sơ Player: mỗi lần bản ghi được chọn trong chu kỳ xử lý.
+- Battle Log: khoảng 3 phút.
+- League History: khoảng 6 giờ.
+- Clan Profile và Current War: mỗi lần Clan được chọn.
+- WarLog và CWL Group: khoảng 10 phút.
+- Capital Raid: khoảng 3 phút.
+- CWL War Details: bổ sung cơ chế hàng đợi cho tất cả War Tag đã biết.
+
+Các dữ liệu bổ sung:
+- Clan member roster: so sánh cùng lần lấy dữ liệu Clan.
+- Hồ sơ người đã rời Clan: đưa vào hàng đợi kiểm tra có giới hạn.
+- Ranking: lịch riêng, tần suất thấp hơn.
+- League, Labels, Location và Gold Pass: kiểm tra định kỳ dài hơn.
+
+Bắt buộc:
+- Round-robin để không bỏ đói đối tượng.
+- Phân cấp ưu tiên.
+- Giới hạn số request đồng thời.
+- Retry và backoff khi 429.
+- Giữ hàng đợi khi lỗi tạm thời.
+- Ghi số request thực tế.
+- Ghi độ trễ.
+- Theo dõi lỗi, timeout và tỷ lệ thành công.
+- Không tăng polling vô hạn.
+
+Giới hạn hiện tại của Worker:
+- Tối đa 12 Player mỗi batch.
+- Tối đa 6 Clan mỗi batch.
+
+Mọi thay đổi về số lượng batch và lịch polling phải dựa trên dữ liệu thực tế, không tăng tùy tiện.
+
+# XVI. DỮ LIỆU API KHÔNG CUNG CẤP
+
+Không được cam kết theo dõi những nội dung không có trong API chính thức:
+
+- Cấp độ đầy đủ của từng công trình trong làng.
+- Cấp độ bẫy và từng công trình phòng thủ.
+- Bố cục và vị trí công trình.
+- Thời gian còn lại của nâng cấp.
+- Lượng vàng, dầu, ngọc đang giữ.
+- Trạng thái online/offline.
+- Lịch sử đăng nhập.
+- Chat Clan.
+- Chat thế giới.
+- Tin nhắn riêng trong game.
+- Lịch sử gia nhập/rời Clan trước khi bot bắt đầu quan sát.
+- Battle Log đã bị API loại khỏi danh sách trước khi bot thu thập.
+
+Với các nội dung trên, bot không được suy đoán hoặc tạo thông báo giả.
+
+# XVII. BẢO TOÀN DỮ LIỆU VÀ TƯƠNG THÍCH VỚI v298
+
+Bắt buộc bảo toàn:
+
+- Durable Object namespace hiện tại.
+- SQLite và dữ liệu đã lưu.
+- Snapshot hiện hữu.
+- Subscriber.
+- Các cấu hình theo dõi.
+- Secrets.
+- Bindings.
+- Cron và Alarm.
+- Hệ thống DM.
+- Kênh thông báo chủ bot.
+
+Không:
+- Reset dữ liệu.
+- Xóa namespace.
+- Tạo namespace thay thế.
+- Thay đổi secrets.
+- Thay đổi bindings.
+- Deploy Worker Dashboard.
+- Làm mất lịch sử đang theo dõi.
+
+Nếu cần bổ sung cấu trúc lưu trữ, chỉ sử dụng thay đổi tương thích ngược hoặc bổ sung key/bảng có kiểm soát.
+
+# XVIII. KIỂM THỬ VÀ NGHIỆM THU
+
+Phải kiểm thử riêng từng chức năng:
+
+1. Player đổi League Tier.
+2. Player thay đổi quân, phép, anh hùng và trang bị.
+3. Collection có phần tử bị xóa.
+4. Battle Log có Available Loot.
+5. Thành viên rời Clan.
+6. Thành viên gia nhập Clan.
+7. Thành viên chuyển từ Clan A sang Clan B.
+8. Thành viên quay lại Clan cũ.
+9. Thành viên đổi vai trò.
+10. Clan thay đổi thông tin.
+11. CWL thêm/xóa thành viên.
+12. CWL đổi Town Hall.
+13. CWL có nhiều vòng và nhiều War Tag.
+14. War có Opponent Attacks.
+15. War có Best Opponent Attack.
+16. Capital có District mới.
+17. Capital District tăng hoặc giảm cấp.
+18. Capital Raid có thành viên mới.
+19. Capital Raid có attack log mới.
+20. WarLog phân trang và lấy bù dữ liệu.
+21. Ranking thay đổi.
+22. Gold Pass chuyển mùa.
+23. League hoặc Label có mục mới.
+24. API trả 403, 404, 429, 500, 503.
+25. API trả trường thiếu hoặc Collection rỗng.
+26. Worker khởi động lại giữa quá trình gửi thông báo.
+27. Một sự kiện được xử lý lại nhưng không gửi trùng.
+28. Nhiều thay đổi vượt 35 dòng được chia tin đầy đủ.
+
+## Tiêu chí đạt
+
+- Tất cả hạng mục có dữ liệu API phải được thu thập hoặc ghi rõ lý do chưa lấy được.
+- Không bỏ sót các trường đã nằm trong phạm vi endpoint tích hợp.
+- Thay đổi được so sánh đúng giá trị cũ và mới.
+- Lịch sử được lưu.
+- Thông báo đầy đủ.
+- Không gửi trùng.
+- Không báo sai khi API lỗi.
+- DM hoạt động bình thường.
+- Kênh chủ bot nhận đầy đủ báo cáo.
+- Không mất dữ liệu của v298.
+- Không tăng tải API vượt mức kiểm soát.
+- Worker chạy ổn định sau triển khai.
+
+# XIX. THỨ TỰ TRIỂN KHAI
+
+**Giai đoạn 1 — Hoàn thiện dữ liệu và bộ so sánh**
+- League Tier.
+- Available Loot.
+- Opponent Attacks.
+- Best Opponent Attack.
+- Collection additions/removals.
+- Clan Member League Tier và Player House.
+- Clan join/leave/transfer.
+- Capital District additions/removals.
+- Thông báo không giới hạn 35 dòng.
+
+**Giai đoạn 2 — Hoàn thiện CWL và chiến tranh**
+- Toàn bộ roster CWL.
+- Tất cả các vòng.
+- Toàn bộ War Tag đã biết.
+- Backfill các trận chưa thu thập.
+- WarLog phân trang.
+- Đầy đủ dữ liệu hai phía và từng thành viên.
+
+**Giai đoạn 3 — Hoàn thiện Capital và lịch sử**
+- Tất cả mùa Capital Raid lấy được.
+- Thành viên Capital Raid.
+- Attack/Defense Log.
+- District và phần thưởng.
+- Lưu lịch sử theo mùa.
+
+**Giai đoạn 4 — Toàn bộ API toàn cục**
+- Ranking.
+- Location.
+- League.
+- League Tier.
+- War League.
+- Builder Base League.
+- Capital League.
+- Labels.
+- Gold Pass.
+
+**Giai đoạn 5 — Hoàn thiện vận hành**
+- Event history.
+- Outbox chống gửi trùng.
+- Báo cáo hàng ngày.
+- Backfill.
+- Theo dõi API usage.
+- Kiểm thử lỗi.
+- So sánh dữ liệu trước/sau.
+- Deploy và xác minh production.
+
+---
+
+# XX. QUY ĐỊNH CUỐI CÙNG
+
+Đây là đặc tả tổng thể, không chỉ là yêu cầu bổ sung vài trường dữ liệu.
+
+Mọi nhóm API hiện hành phải được kiểm kê. Mọi trường dữ liệu có thể thu thập phải được đưa vào hệ thống lưu và so sánh. Mọi thay đổi có thể xác định phải được ghi thành sự kiện. Các sự kiện phải được thông báo đầy đủ và tổng hợp vào báo cáo.
+
+Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đã hết khả năng lấy lại lịch sử, phải ghi rõ giới hạn đó.
+
+**Không được tự ý thu hẹp phạm vi thành chỉ theo dõi Clan, thành viên hoặc CWL.**
+
+**Không triển khai lên production cho đến khi hoàn thành kiểm thử và xác nhận không làm mất thông báo DM, thông báo chủ bot hoặc dữ liệu đang lưu của v298.**
+
+---
+
+# XXI. KIẾN TRÚC VẬN HÀNH DISCORD VÀ PHÂN QUYỀN
+
+## 1. Vai trò của bot Discord
 
 - Giữ slash command chính là /coc.
-- Bot Discord chỉ dùng cho theo dõi Player/Clan, quản lý danh sách, lịch sử thay đổi và cài đặt thông báo DM.
-- Không thêm lệnh tra cứu Player/Clan vào bot Discord. Tra cứu trực tiếp nằm trong web app riêng.
-- Dashboard Discord phải gọn, ưu tiên thao tác theo dõi, danh sách, làm mới và quản trị.
-- Không xóa các chức năng đang hoạt động chỉ vì bổ sung collector hoặc AI.
+- Bot Discord tập trung vào theo dõi Player/Clan đã đăng ký, danh sách theo dõi, lịch sử thay đổi, cài đặt thông báo DM và quản trị.
+- Tra cứu Player/Clan và các màn hình dữ liệu chi tiết nằm trong web app riêng; không thêm chức năng tra cứu vào bot Discord.
+- Dashboard /coc phải gọn, ưu tiên các thao tác theo dõi, danh sách và làm mới.
+- Việc mở rộng API collector không được làm thay đổi hành vi theo dõi hiện có nếu chưa qua kiểm thử hồi quy.
 
-### 2.2. Quyền truy cập Guild
+## 2. Quyền truy cập Guild
 
-- Chủ bot có thể sử dụng bot trong mọi Guild và DM.
-- Người dùng thường chỉ được sử dụng /coc, component, menu và form trong Guild được chọn làm Guild hoạt động.
-- Chủ bot chọn kênh thông báo chung; Worker lấy Guild ID từ kênh đó làm Guild được phép. Không cần một bước chọn Guild riêng.
-- Khi chủ bot chuyển sang kênh thuộc Guild khác, Guild được phép và kênh thông báo chung tự chuyển sang cấu hình mới.
-- Chỉ đăng ký thuộc Guild đang được phép mới tạo DM cá nhân. Hủy hoặc vô hiệu hóa tác vụ DM đang chờ thuộc Guild cũ khi chuyển Guild.
-- Kiểm tra quyền phải diễn ra phía Worker, không chỉ ẩn nút trên giao diện.
+- Chủ bot được sử dụng bot trong mọi Guild và DM.
+- Người dùng thường chỉ được gọi /coc và sử dụng nút, menu, modal, form trong Guild được chủ bot chọn làm Guild hoạt động.
+- Chủ bot chỉ cần chọn kênh thông báo chung. Worker xác minh kênh và tự lấy Guild ID của kênh làm Guild được phép; không cần thao tác chọn Guild riêng.
+- Khi chủ bot chọn kênh thuộc Guild khác, Guild được phép và kênh thông báo chung tự chuyển sang cấu hình mới.
+- DM cá nhân chỉ được tạo cho các đăng ký thuộc Guild được phép. DM đang chờ từ Guild cũ phải bị hủy hoặc loại khỏi hàng đợi trước khi gửi.
+- Tất cả kiểm tra quyền phải chạy ở phía Worker; ẩn nút ở giao diện không được xem là biện pháp bảo vệ.
+- Khi không xác định được Guild hoặc channel context, từ chối thao tác người dùng thường theo nguyên tắc fail-closed.
 
-### 2.3. Kênh chủ bot và DM cá nhân
+## 3. Kênh chủ bot và DM cá nhân độc lập
 
-- Kênh thông báo chung của chủ bot là một delivery target độc lập.
-- Kênh chủ bot nhận bản báo cáo đầy đủ cho mỗi sự kiện, không phụ thuộc bộ lọc loại thông báo DM của từng người đăng ký.
-- Mỗi DM áp dụng danh mục thông báo và ngôn ngữ riêng của người nhận.
-- Một người tắt một nhóm DM không được làm mất sự kiện tương ứng ở kênh chủ bot hoặc ở người nhận khác.
-- Không tạo nhiều bản sao kênh chủ bot theo số lượng subscriber.
+- Kênh thông báo chung là một delivery target riêng, không phải bản sao của từng DM.
+- Kênh chủ bot nhận thông báo đầy đủ cho mỗi sự kiện thuộc phạm vi, độc lập với bộ lọc loại thông báo DM của từng người đăng ký.
+- Mỗi DM chỉ áp dụng các nhóm thông báo người nhận đã bật.
+- Tắt một loại DM ở một tài khoản không được làm mất sự kiện tại kênh chủ bot hoặc DM của tài khoản khác.
+- Lỗi gửi một DM không được hủy target của người nhận khác hoặc kênh chủ bot.
+- Không gửi DM của đăng ký thuộc Guild cũ sau khi chủ bot đã chuyển Guild hoạt động.
 
-## 3. Hợp đồng dữ liệu Clash of Clans API
+## 4. Tách biệt Web app
 
-### 3.1. Nguồn và phạm vi
+- Web app tiếp tục là thành phần riêng dùng cho tra cứu và giao diện dữ liệu.
+- Worker bot lõi, Worker web app và D1 của web app không được dùng lẫn namespace hoặc tự ý thay thế dữ liệu của nhau.
+- Sửa Discord bot không được mặc nhiên triển khai hoặc thay đổi Worker Dashboard.
+- API token dành cho web app phải được quản lý theo cơ chế riêng; không sao chép giá trị token vào trình duyệt, log hoặc repository.
 
-- Chỉ coi Supercell Developer Portal và response thành công từ API token được cấu hình là nguồn có thẩm quyền.
-- API_CATALOG.md kiểm kê 35 route operations đã được ghi nhận để làm ma trận đối chiếu. Trước khi triển khai từng route phải xác nhận route, quyền token, schema và paging trên tài liệu Supercell hiện hành.
-- Với mỗi response hợp lệ được collector lấy thành công, hệ thống phải phát hiện và lưu toàn bộ JSON field trả về theo cách đệ quy, kể cả field chưa có trong danh sách định nghĩa.
-- Không được tuyên bố đã theo dõi toàn bộ API chỉ vì route xuất hiện trong mã tra cứu hoặc UI.
+# XXII. HỢP ĐỒNG NGÔN NGỮ VÀ BỐ CỤC THÔNG BÁO
 
-### 3.2. Đối tượng có thể theo dõi
+## 1. Song ngữ đầy đủ
 
-Phạm vi thu thập hợp lệ gồm:
+- Toàn bộ nội dung do bot tạo ra phải hỗ trợ tiếng Việt và tiếng Anh.
+- Mỗi người nhận DM sử dụng ngôn ngữ đã chọn trong cài đặt của chính họ.
+- Kênh chủ bot có lựa chọn ngôn ngữ riêng, không phụ thuộc ngôn ngữ của subscriber đầu tiên hoặc ngôn ngữ nền của một DM.
+- Một báo cáo chỉ sử dụng một ngôn ngữ từ tiêu đề đến nội dung, thông tin phụ, nhãn trạng thái và tất cả các phần được chia. Không trộn tiếng Việt và tiếng Anh trong cùng một báo cáo.
+- Không dịch Player Tag, Clan Tag, War Tag, ID hoặc tên game chính thức nếu không có bản địa hóa chính thức.
+- Ngôn ngữ phải được xác định trước khi render và chia phần; không dịch từng phần rời rạc sau khi đã tạo nội dung.
 
-1. Player Tag đã được đăng ký theo dõi.
-2. Clan Tag đã được đăng ký, hồ sơ và roster mà API trả về.
-3. Current War, War Log, CWL group và các War Tag phát hiện từ Clan được theo dõi.
-4. Capital Raid seasons/logs mà API còn cung cấp và collector có thể lấy.
-5. Global catalogues có endpoint chính thức như League, League Tier, War League, Builder Base League, Capital League, Location, Labels và Gold Pass.
-6. Ranking theo Location ID, loại ranking và số trang được cấu hình.
+## 2. Ảnh và nội dung chữ
 
-Không thể quét hoặc giám sát toàn bộ Player/Clan trên thế giới chỉ bằng API chính thức. Clan search không phải danh bạ toàn cầu. Ranking chỉ đầy đủ trong location, loại và cửa sổ trang đã cấu hình. Dữ liệu chỉ xuất hiện trước khi bot bắt đầu theo dõi không thể tự khôi phục nếu API không còn trả về.
+- Phần chữ phải được gửi đầy đủ và đọc được độc lập.
+- Ảnh, thumbnail hoặc hình minh họa phải xuất hiện bên dưới phần chữ, không chen ngang, không làm chữ bị co, che hoặc mất.
+- Nếu Components V2 hoặc Discord client không bảo đảm được bố cục chữ trước ảnh trên cả điện thoại và máy tính, gửi ảnh ở một message tiếp theo sau khi phần chữ đã gửi thành công.
+- Nếu tải hoặc gửi ảnh lỗi, giữ nguyên nội dung chữ và đánh dấu trạng thái ảnh riêng.
+- Không dùng ảnh để thay thế thông tin quan trọng chỉ có trong chữ.
 
-### 3.3. Giới hạn dữ liệu không có trong API chính thức
+## 3. Locale của kênh chủ bot
 
-Không được quảng cáo hoặc giả lập khả năng đọc: tọa độ/cấp từng công trình và bẫy, layout làng, tài nguyên hiện tại, thời gian nâng cấp chính xác, trạng thái online/offline, clan chat, global chat, tin nhắn riêng trong game, toàn bộ lịch sử Battle Log đã cũ khỏi cửa sổ API, hoặc lịch sử thành viên trước lần quan sát đầu tiên. Không dùng private endpoint, packet inspection hoặc scrape client để bù dữ liệu thiếu.
+- Chủ bot có một cài đặt VI/EN riêng cho kênh thông báo chung.
+- Thay đổi locale của một subscriber không thay đổi locale kênh chủ bot.
+- Thay đổi locale owner không làm thay đổi nội dung DM đã được render và lưu một phần.
+- Khoảng trống đã biết: v298 và prototype nhánh feature chưa hoàn thiện lựa chọn locale riêng cho owner channel; trạng thái hiện tại của prototype còn dựa vào locale nền của event. Đây là hạng mục bắt buộc trước khi nghiệm thu song ngữ toàn hệ thống.
 
-### 3.4. Phát hiện schema động
+# XXIII. QUY TẮC KỸ THUẬT CHO COLLECTOR, SNAPSHOT VÀ DIFF
 
-Với mỗi response thành công:
+## 1. Field registry đệ quy
 
-- Duyệt toàn bộ JSON tree; ghi endpoint, field path, JSON type, parent type, first-seen, last-seen và schema fingerprint.
-- Lưu snapshot có version và giữ dữ liệu cũ đủ để đối chiếu thay đổi.
-- Phát hiện field mới, field biến mất, đổi kiểu, thay đổi giá trị, membership của collection và thay đổi schema.
-- Field không nằm trong allowlist vẫn phải được lưu; allowlist chỉ phục vụ nhãn và cách trình bày.
-- Đưa field mới vào hàng đợi bổ sung nhãn VI/EN và quy tắc hiển thị.
-- Dùng stable key cho array. Không dùng index làm identity duy nhất khi thứ tự có thể đổi.
-- Phân biệt tuyệt đối missing, null, false, zero, empty string và empty array.
+Với mỗi response thành công, hợp lệ và thuộc endpoint đã tích hợp:
 
-### 3.5. Quy tắc chống báo thay đổi giả
+1. Duyệt toàn bộ object và array theo chiều sâu.
+2. Ghi field path, JSON type, loại object cha, endpoint, lần đầu nhìn thấy, lần cuối nhìn thấy và schema fingerprint.
+3. Lưu cả trường chưa có trong allowlist. Allowlist chỉ dùng cho nhãn, phân loại hoặc cách trình bày, không được quyết định trường nào bị bỏ khỏi snapshot.
+4. Field mới được đưa vào hàng đợi FIELD_DISCOVERED để kiểm tra nhãn VI/EN và cách hiển thị.
+5. Nếu kiểu dữ liệu thay đổi, ghi FIELD_TYPE_CHANGED và giữ snapshot cũ để kiểm tra; không ép kiểu âm thầm.
+6. Field biến mất chỉ được xác nhận khi response đầy đủ và cùng schema/collection context; không dùng một trang thiếu hoặc response lỗi để kết luận xóa.
 
-- Response lỗi, 401/403/404 chưa phân loại, 429, 5xx, timeout, JSON lỗi hoặc response không đầy đủ không được tạo sự kiện xóa.
-- Collection phân trang chỉ được xác nhận complete sau khi tất cả trang trong lần quét đó thành công.
-- Nếu trang cuối lỗi, giữ snapshot trước đó và không phát sự kiện member-removed.
-- Battle Log, ranking và các cửa sổ dữ liệu cuộn: một item biến mất khỏi response sau không chứng minh item bị xóa khỏi game.
-- Snapshot đầu tiên tạo baseline; không gửi hàng loạt thông báo ADDED trừ khi chủ bot chủ động yêu cầu.
-- Chỉ xác nhận chuyển Clan sau khi Player profile cho thấy Clan đích; nếu không xác nhận được, ghi nhận rời/không còn trong roster và đích chưa xác định.
-- Không phát sự kiện duplicate khi một thay đổi field và một sự kiện ngữ nghĩa mô tả cùng một thay đổi.
+## 2. Stable identity cho Collection
 
-## 4. Lưu trữ, snapshot và lịch sử
+Dùng khóa ổn định theo loại collection; không dùng index làm identity duy nhất khi thứ tự có thể đổi.
 
-Mỗi lần quét thành công phải có thể truy vết: endpoint, đối tượng, thời điểm lấy, request status, latency, snapshot version và schema fingerprint.
-
-Mỗi sự kiện tối thiểu có: eventId, dedupeKey, eventType, entityType, entityKey, fieldPath, oldValue, newValue, sourceEndpoint, detectedAt, snapshotVersion và trạng thái xác minh/gửi.
-
-- Snapshot, event và outbox phải được ghi theo cơ chế nguyên tử hoặc quy trình phục hồi tương đương để tránh lưu lịch sử mà mất hàng đợi gửi.
-- Lịch sử không được âm thầm cắt ở một số lượng cố định. Nếu vượt giới hạn mỗi storage value, chia thành batch có sequence ID và tiếp tục xử lý.
-- Áp dụng retention rõ ràng, có cấu hình và không xóa lịch sử chưa hết hạn chỉ vì chạy migration.
-- Không ghi token API, Discord token, secret hoặc nội dung nhạy cảm vào log.
-- Không reset namespace, tạo Durable Object thay thế hoặc xóa key hiện hữu để triển khai collector mới.
-
-## 5. Hợp đồng thông báo không mất nội dung
-
-### 5.1. Luồng chuẩn
-
-Collector → validate response → complete snapshot → recursive diff → event batches → chọn recipient/target → lọc theo cài đặt → render theo ngôn ngữ → chia thành parts → lưu outbox → gửi lần lượt → xác nhận trạng thái từng part.
-
-Việc chia phần phải xảy ra sau khi lọc và bản địa hóa cho từng target. Nội dung DM VI, DM EN và kênh chủ bot được render độc lập.
-
-### 5.2. Quy tắc chunking
-
-- Không giới hạn cứng ở 35 thay đổi hoặc 80 change item rồi bỏ phần còn lại.
-- Không cắt nội dung bằng dấu ba chấm để giả lập báo cáo đầy đủ.
-- Chia ở ranh giới dòng/sự kiện/field; không cắt giữa nội dung của một field.
-- Mỗi phần có tiêu đề và chỉ số 1/N, 2/N...; các phần được gửi đúng thứ tự.
-- Nếu một dòng riêng lẻ hoặc tổng số phần vượt giới hạn an toàn, phải chia event thành batch nhỏ hơn hoặc báo lỗi rõ ràng, không gửi bản thiếu.
-- Mỗi delivery target lưu parts, cursor phần kế tiếp, partCount, trạng thái, số lần thử, nextAttemptAt, lease và lỗi cuối.
-- Chỉ tăng cursor sau khi Discord xác nhận gửi thành công. Retry phải gửi lại đúng phần đang chờ.
-- Restart phải tiếp tục từ cursor đã lưu, không bắt đầu lại toàn bộ báo cáo.
-- Dùng nonce ổn định cho từng event/target/part để giảm gửi trùng. Nếu kết quả POST không rõ do timeout sau khi Discord nhận tin, lưu trạng thái outcome-unknown và đối soát; không tuyên bố bảo đảm exactly-once tuyệt đối.
-- Lỗi gửi cho một DM không được hủy target của người nhận khác hoặc target kênh chủ bot.
-
-### 5.3. Tương thích outbox v298
-
-- Record cũ không có parts phải được migration lười, chỉ cho target đủ điều kiện và chưa gửi.
-- Giữ nguyên nội dung đã render, state, số lần retry và lịch gửi của record cũ.
-- Không render lại một target cũ đã gửi một phần.
-- Migration không thể phục hồi nội dung đã bị v298 cắt trước khi lưu; phải ghi nhận giới hạn này.
-- Mọi migration cần fixture tương thích với record thật đã khử bí mật và kiểm thử trên SQLite cô lập trước production.
-
-## 6. Ngôn ngữ và cấu trúc ảnh
-
-- Toàn bộ thông báo hỗ trợ tiếng Việt và tiếng Anh.
-- Mỗi recipient dùng lựa chọn VI hoặc EN của chính họ; chủ bot dùng lựa chọn ngôn ngữ của chủ bot.
-- Không trộn tiếng Việt và tiếng Anh trong cùng một message hoặc cùng một chuỗi parts của một report.
-- Không dịch Player Tag, Clan Tag, ID hay tên game chính thức khi không có bản địa hóa phù hợp.
-- Phần chữ phải đầy đủ và đọc được độc lập.
-- Ảnh/thumbnail phải nằm dưới phần chữ. Nếu Components V2 hoặc Discord client không bảo đảm bố cục trên điện thoại/máy tính, gửi ảnh thành message riêng sau phần chữ.
-- Lỗi tải/gửi ảnh không được làm mất nội dung chữ.
-
-## 7. AI service độc lập
-
-### 7.1. Nguyên tắc cách ly
-
-AI không được trở thành dependency của luồng tracking, diff, storage hoặc notification cốt lõi.
-
-- AI có repository, cấu hình, secret, deployment và vòng đời riêng; mục tiêu là service/Worker độc lập.
-- Bot lõi chỉ có một adapter/gateway tích hợp AI. Không rải lệnh gọi nhà cung cấp AI khắp mã nguồn bot.
-- Có cờ tổng AI_ENABLED và cờ riêng từng chức năng AI.
-- Khi AI_ENABLED=false, adapter trả về trạng thái disabled/no-op; bot không gọi AI service và mọi chức năng tracking/notification vẫn chạy bình thường.
-- Khi AI service timeout, lỗi, hết quota hoặc không truy cập được, bot ghi log an toàn, đóng mạch/retry có giới hạn và tiếp tục hoạt động lõi.
-- Có thể tắt hoặc gỡ AI service mà không phải sửa nhiều module và không làm mất dữ liệu/theo dõi của bot.
-
-### 7.2. Hợp đồng tích hợp
-
-- Dùng một endpoint/gateway có version và schema request/response ổn định cho mọi chức năng AI.
-- Adapter duy nhất chịu trách nhiệm auth, timeout, retry, giới hạn payload, correlation ID và kiểm tra response.
-- Secret của AI chỉ nằm ở AI service hoặc binding dành riêng; không dùng chung Discord Bot Token hay Clash of Clans API Token.
-- Không để AI tự gọi API chính thức hoặc tự gửi Discord message bằng quyền bot. Bot lõi kiểm tra và quyết định việc thực thi.
-- Giới hạn tốc độ, chi phí, kích thước input/output và thời gian xử lý; có quota theo người dùng/feature.
-- Chỉ chuyển dữ liệu tối thiểu cần thiết. Không gửi token, secret, DM riêng tư hoặc dữ liệu người dùng không liên quan sang AI.
-- Đầu ra AI là nội dung chưa tin cậy; phải kiểm tra trước khi hiển thị hoặc sử dụng.
-- Danh mục tính năng AI cụ thể được bật theo yêu cầu riêng; không tự mở thêm quyền hoặc tự động hóa có tác động đến dữ liệu/bot.
-
-## 8. Hiệu suất, lịch chạy và giới hạn API
-
-- Giữ Alarm 15 giây của v298 là scheduler tick, không diễn giải thành cam kết mọi đối tượng đều được refresh mỗi 15 giây.
-- Giữ batch baseline hiện tại tối đa 12 Player và 6 Clan cho đến khi có số đo chứng minh thay đổi an toàn.
-- Collector mới dùng priority queue và round-robin fairness; không được làm chậm hoặc bỏ đói DM notification hiện có.
-- Ưu tiên current War/CWL và roster delta; sau đó Player/Clan profiles, Battle Log/Raid/War history, global catalogues và configured rankings.
-- Catalogue/ranking chạy tần suất thấp hơn dữ liệu War đang diễn ra.
-- Tuân thủ 429 và Retry-After nếu API cung cấp; exponential backoff có jitter và cooldown theo endpoint.
-- Không retry vô hạn lỗi 400/401/403/404; phải phân loại nguyên nhân.
-- Ghi request count, endpoint, status, latency, retry và last-success; không log token.
-- Không đặt lời hứa RPS/cadence cố định nếu chưa xác nhận theo portal hiện hành và đo trên token thực tế.
-
-## 9. Bảo mật và tính toàn vẹn production
-
-- Không commit secret vào GitHub; Cloudflare Secret bindings giữ trên Cloudflare.
-- Không đổi Discord application/bot credentials, COC_API_TOKEN, namespace, class Durable Object, migration tag, SQLite schema hiện có, bindings, Cron hoặc Alarm trong thay đổi không liên quan.
-- Giữ riêng storage của web app và bot lõi.
-- Xác thực mọi interaction và kiểm tra quyền ở server.
-- Không dùng dữ liệu riêng tư hoặc endpoint không chính thức để bù giới hạn API.
-- Mọi thay đổi schema/storage phải additive hoặc có migration/rollback đã kiểm chứng.
-- GitHub commit chỉ là lưu mã nguồn; không đồng nghĩa Cloudflare deployment.
-
-## 10. Trạng thái đã xác minh tại ngày 2026-12-01
-
-| Hạng mục | Trạng thái |
+| Collection | Identity ưu tiên |
 |---|---|
-| Discord Worker v298 | Production baseline, 100% traffic theo audit |
-| Theo dõi Player/Clan cơ bản | Đang hoạt động trong v298 |
-| Tối ưu batch/storage Player/Clan | Đã triển khai v298; vẫn cần đo trước/sau dài hạn |
-| Owner channel độc lập với DM filters | Đã có trong v298 |
-| Ngôn ngữ DM VI/EN | Có trong v298; owner-channel locale riêng chưa có (nhánh prototype hiện theo ngôn ngữ nền của event); cần E2E xác minh bố cục nội dung/ảnh |
-| API route inventory | Đã ghi 35 operations trong API_CATALOG.md; chưa có collector chạy đủ 35 |
-| Recursive schema discovery helper | Có prototype ở nhánh riêng |
-| No-loss chunking/outbox helper | Có prototype ở nhánh riêng |
-| Recovered Worker patch | Có trên nhánh feature; chưa production |
-| CI prototype | 31/31 helper tests đạt; bundle syntax-check thành công |
-| Durable Object production compatibility | Chưa nghiệm thu |
-| Discord end-to-end mobile/desktop | Chưa nghiệm thu |
-| API-wide collectors và lịch sử đầy đủ | Chưa triển khai đầy đủ |
-| Báo cáo ngày/mùa/đối tượng | Chưa nghiệm thu |
-| AI service tách repository/deployment | Chưa triển khai |
-| AI off-switch và cách ly lỗi end-to-end | Chưa nghiệm thu |
+| Clan roster, War roster, CWL roster, Raid members | Player Tag chuẩn hóa |
+| Clan và opponent side | Clan Tag chuẩn hóa |
+| Troops, heroes, spells, hero equipment | Village + name, thêm discriminator nếu response có |
+| Achievements | Village + name |
+| Player House elements | Element Type + Element ID |
+| War Tags | War Tag chuẩn hóa |
+| Attacks | Order + attackerTag + defenderTag; dùng hash nội dung chuẩn hóa để kiểm tra va chạm |
+| Capital Raid seasons | Start Time + End Time, cộng season key nếu response có |
+| Capital Districts | District ID; name chỉ là fallback |
+| Locations, leagues, tiers, labels | ID trả về |
+| Rankings | Location ID + ranking type + Player/Clan Tag; rank không phải identity vì có thể thay đổi |
 
-Nguồn trạng thái: README.md, TODO.md, V298_AUDIT.md, API_CATALOG.md, FIELD_COVERAGE_GAP.md ở main và nhánh feature/notification-chunking-safe, cùng kết quả prototype test được ghi tại reference/TEST_RESULTS.md. Kết quả 31/31 là unit/helper tests; không chứng minh kiểm thử production.
+Với array chưa có khóa ổn định, so sánh toàn bộ array theo canonical JSON/hash và đánh dấu identity là provisional. Không tự suy đoán các phần tử theo vị trí nếu API đổi thứ tự.
 
-## 11. Cổng nghiệm thu trước khi phát hành
+## 3. Ngữ nghĩa sự kiện
 
-### Gate 1 — Không mất thông báo (P0)
-- Không còn cắt 35/80 item hoặc cắt nội dung theo ký tự.
-- Event batching, parts, cursor, retry, restart và ambiguous POST outcome được kiểm thử.
-- Record outbox v298 được migrate không thay đổi trạng thái/nội dung.
-- Kênh chủ bot, DM preferences và ngôn ngữ từng người nhận hoạt động độc lập.
+Bên cạnh các loại sự kiện đã nêu tại Chương XI, hỗ trợ:
+- FIELD_DISCOVERED, FIELD_REMOVED, FIELD_TYPE_CHANGED.
+- NEW_WAR, NEW_ROUND, NEW_ATTACK, NEW_SEASON.
+- RANK_CHANGED.
+- COLLECTION_ADDED, COLLECTION_REMOVED.
+- DATA_UNAVAILABLE hoặc DATA_INCOMPLETE khi dữ liệu cần thiết không thể xác minh.
 
-### Gate 2 — Schema và snapshot
-- Recursive field registry hoạt động với object/array lồng nhau.
+Quy tắc:
+- Missing, null, false, 0, empty string và empty array là các trạng thái khác nhau.
+- Baseline snapshot đầu tiên không tự động tạo hàng loạt sự kiện ADDED.
+- Chỉ tạo REMOVED khi response hợp lệ, đầy đủ và đúng phạm vi so sánh.
+- Với Battle Log, ranking và cửa sổ API cuộn, việc item biến mất khỏi response mới không chứng minh item bị xóa khỏi game.
+- Roster biến mất chỉ chứng minh player không còn trong roster đang quan sát; muốn xác nhận Clan đích phải gọi Player profile.
+- Chỉ tạo TRANSFERRED sau khi xác nhận profile Player cho thấy Clan mới. Nếu lookup lỗi, trạng thái phải là LEFT/ABSENT với destination unknown.
+- Một thay đổi field và sự kiện ngữ nghĩa cùng mô tả một thay đổi phải liên kết cùng event group, tránh gửi trùng.
+
+## 4. Tính đầy đủ của response và phân trang
+
+- Mọi collection có paging phải lưu trạng thái từng trang và cursor.
+- Một lượt quét chỉ được đánh dấu complete sau khi tất cả trang yêu cầu đều thành công.
+- Nếu trang tiếp theo bị lỗi, đánh dấu partial/incomplete, giữ snapshot đầy đủ trước đó và không phát sự kiện xóa trên toàn collection.
+- Không ghép một trang mới với các trang cũ rồi đánh dấu complete nếu chưa có quy tắc snapshot consistency rõ ràng.
+- Các cursor after/before phải được dùng theo hợp đồng của endpoint; không gửi cả hai cùng request nếu API không cho phép.
+- Lưu metadata paging và thời điểm quét để có thể tiếp tục công việc sau restart.
+
+## 5. Xử lý lỗi API
+
+| Kết quả | Hành vi bắt buộc |
+|---|---|
+| 400 | Ghi nhận request sai; không retry nguyên trạng vô hạn |
+| 401 | Đánh dấu vấn đề xác thực/token; cảnh báo chủ bot mà không tiết lộ token |
+| 403 | Phân loại quyền truy cập/private/unavailable; giữ snapshot và lịch sử cũ |
+| 404 | Phân biệt entity không tồn tại, route không hỗ trợ hoặc dữ liệu không còn truy cập; không xóa lịch sử ngay |
+| 429 | Tôn trọng Retry-After nếu có; giữ task và dùng backoff có giới hạn |
+| 500/502/503/504 | Retry có giới hạn, exponential backoff và jitter; không tạo REMOVED |
+| Timeout/network | Giữ snapshot cũ, giữ task trong queue và ghi outcome chưa rõ nếu request có thể đã được xử lý |
+| JSON sai/schema không dự kiến | Cách ly response, ghi parse/schema error và giữ snapshot hợp lệ gần nhất |
+
+# XXIV. LỊCH COLLECTOR, FAIRNESS VÀ NGÂN SÁCH API
+
+## 1. Scheduler và ưu tiên
+
+- Alarm 15 giây hiện tại là scheduler tick, không phải cam kết tất cả đối tượng được cập nhật mỗi 15 giây.
+- Giữ batch nền hiện có tối đa 12 Player và 6 Clan cho tới khi đo đạc chứng minh tăng batch an toàn.
+- Collector bổ sung phải đi qua priority queue và round-robin; không được bỏ đói DM notification hoặc collector Player/Clan đang chạy.
+- Thứ tự ưu tiên khuyến nghị: current War/CWL và roster delta; Player/Clan profile; Battle Log/War Log/Raid; global catalogues; configured rankings.
+- Catalogue, location và ranking có tần suất thấp hơn dữ liệu War đang diễn ra.
+- Tần suất cụ thể là cấu hình được kiểm soát, không đóng đinh khi chưa kiểm chứng quota/token và lượng dữ liệu.
+
+## 2. Hạn mức và retry
+
+- Giới hạn concurrency toàn hệ thống và theo nhóm endpoint.
+- Ghi request volume theo endpoint, status, latency, retry count và last-success.
+- Tôn trọng Retry-After và rate limit từ API; backoff có jitter, cooldown theo endpoint và maximum attempts.
+- Không retry 400/401/403/404 như lỗi tạm thời nếu chưa có quy tắc riêng.
+- Giữ queue bền vững khi Worker restart; tác vụ quá hạn phải được reschedule thay vì mất.
+- Không cam kết requests-per-second cố định nếu chưa được tài liệu Supercell hiện hành xác nhận và đo bằng token đang cấu hình.
+
+## 3. Ngân sách và báo cáo vận hành
+
+Theo dõi tối thiểu:
+- Request count theo endpoint và loại đối tượng.
+- Tỷ lệ 2xx/4xx/5xx, 429 và timeout.
+- Latency p50/p95 nếu telemetry cho phép.
+- Số lần retry và queue age.
+- Last successful poll và data freshness theo collector.
+- CPU, Durable Object storage reads/writes, kích thước snapshot/event/outbox.
+- Thời gian từ lúc phát hiện event đến lúc DM/owner channel gửi xong.
+- Số phần pending, retry, failed và outcome unknown.
+
+Không log API token, Discord token, secret hoặc dữ liệu bí mật.
+
+# XXV. LỊCH SỬ, EVENT STORE VÀ OUTBOX BỀN VỮNG
+
+## 1. Event record
+
+Mỗi sự kiện lưu tối thiểu:
+- eventId và dedupeKey ổn định.
+- eventType, entityType, entityKey.
+- fieldPath, oldValue, newValue và delta nếu tính được.
+- sourceEndpoint, detectedAt, snapshotVersion.
+- verificationStatus, completenessStatus.
+- notificationState và liên kết đến các delivery target.
+
+Sự kiện phải có định danh bền vững qua retry/restart. Snapshot mới không được xóa event history đã tạo.
+
+## 2. Atomicity và batching
+
+- Event và outbox target phải được tạo trong cùng transaction/storage boundary hoặc cơ chế commit/repair có thể chứng minh không mất event.
+- Không giới hạn cứng 35 thay đổi hoặc 80 item rồi âm thầm bỏ phần dư.
+- Khi vượt budget một event hoặc một storage value, tách thành event batch có sequence ổn định và giữ cursor xử lý.
+- Nếu vượt giới hạn an toàn, fail closed và ghi lỗi rõ ràng; không gửi báo cáo một phần như thể đầy đủ.
+- Event history, outbox và snapshot phải có retention/compaction đã cấu hình, nhưng không xóa dữ liệu còn pending hoặc chưa được ghi nhận thành công.
+
+## 3. Trạng thái gửi từng phần
+
+Mỗi delivery target multipart cần giữ:
+- parts[] với chính xác nội dung đã render.
+- partIndex là chỉ số phần kế tiếp.
+- partCount, state, attempts, nextAttemptAt, leaseUntil, lastError.
+- target identity và nonce identity cho từng part.
+
+Quy trình:
+1. Lưu trạng thái sending/lease và cursor trước khi gửi.
+2. Gửi đúng parts[partIndex].
+3. Chỉ tăng cursor sau khi Discord xác nhận thành công.
+4. Đánh dấu delivered khi cursor bằng số parts.
+5. Với lỗi retryable, giữ nguyên cursor và nonce để retry chính phần đó.
+6. Với lỗi recipient/channel vĩnh viễn, đánh dấu target đó failed; không hủy các target khác.
+7. Nếu Worker restart, tiếp tục phần đang chờ.
+8. Nếu POST đã đến Discord nhưng phản hồi bị mất, lưu outcome unknown và đối soát; không tuyên bố exactly-once tuyệt đối nếu nền tảng không cung cấp bằng chứng đó.
+
+## 4. Tương thích bản ghi v298
+
+- Bản ghi outbox v298 không có parts phải được nhận diện như legacy target.
+- Migration lười chỉ áp dụng cho target đủ điều kiện và chưa gửi; giữ nguyên rendered text, state, attempts và scheduling fields.
+- Không render lại target đã gửi một phần dưới state machine cũ.
+- Nội dung v298 đã cắt trước khi lưu không thể khôi phục bằng migration; phải giữ nguyên giới hạn này trong báo cáo migration.
+- Kiểm thử phải dùng fixture đã khử bí mật nhưng giữ nguyên shape, state vocabulary và dữ liệu thực tế của record v298.
+- Không reset Durable Object, không đổi namespace, class hoặc migration tag để né tương thích.
+
+# XXVI. MÔ-ĐUN AI ĐỘC LẬP
+
+## 1. Ranh giới kiến trúc
+
+- AI là service/module độc lập, có repository, cấu hình, secret và deployment riêng.
+- Bot Discord lõi chỉ kết nối AI qua một adapter/gateway tích hợp duy nhất.
+- Không rải trực tiếp lệnh gọi nhà cung cấp AI trong các handler theo dõi, snapshot, diff hoặc notification.
+- Có cờ tổng AI_ENABLED và cờ bật/tắt từng tính năng AI.
+- Khi AI_ENABLED=false, adapter trả trạng thái disabled/no-op; bot không gọi AI service.
+- Khi AI service timeout, lỗi, hết quota hoặc bị gỡ, bot phải tiếp tục /coc, polling, history, owner channel và DM bình thường.
+- Có thể tắt hoặc gỡ AI service mà không phải sửa nhiều module ở bot lõi.
+
+## 2. Hợp đồng kết nối
+
+- Một endpoint/gateway có version và schema request/response ổn định.
+- Adapter chịu trách nhiệm authentication, timeout, retry có giới hạn, rate limit, payload size, correlation ID và validate response.
+- Secret AI chỉ lưu ở AI service hoặc binding riêng; không dùng chung Discord token hoặc Clash of Clans API token.
+- Bot lõi vẫn quyết định có gửi Discord message hoặc thực thi hành động nào; AI không tự sở hữu quyền bot.
+- Không cho AI gọi private endpoint hoặc tự mở rộng phạm vi API.
+- Đầu vào phải tối thiểu cần thiết; không gửi token, secret, DM riêng tư hoặc dữ liệu không liên quan.
+- Đầu ra AI là dữ liệu chưa tin cậy, phải kiểm tra và escape trước khi hiển thị.
+- Có quota theo tính năng/người dùng, giới hạn input/output và giám sát chi phí.
+- Chưa bật tính năng AI cụ thể nào cho đến khi có yêu cầu chức năng và tiêu chí kiểm thử tương ứng.
+
+# XXVII. BẢO MẬT VÀ QUY TẮC THAY ĐỔI PRODUCTION
+
+- Không đưa giá trị secret vào GitHub, test fixture, console log hoặc thông báo lỗi.
+- Secrets và bindings phải được quản lý trong Cloudflare; repository chỉ lưu tên binding/placeholder cần thiết.
+- Mọi interaction phải được xác thực và kiểm tra quyền phía Worker.
+- Thay đổi storage phải additive hoặc có migration/rollback đã kiểm chứng.
+- Không reset Durable Object, đổi namespace, tạo namespace thay thế, xóa SQLite data, thay migration tag hoặc ghi đè snapshot lịch sử để triển khai chức năng mới.
+- Không thay Cron, Alarm, concurrency hoặc polling interval nếu chưa có số đo và kế hoạch rollback.
+- GitHub commit, CI success hoặc PR merge không tự chứng minh Cloudflare production đã deploy.
+- Không deploy thử nghiệm vào production chỉ để kiểm tra giao diện hoặc logic; dùng Worker/SQLite local-isolated riêng.
+- Worker Dashboard có D1/binding riêng; không deploy hoặc di chuyển nó khi chỉ sửa Discord bot.
+
+# XXVIII. TRẠNG THÁI ĐÃ XÁC MINH VÀ KHOẢNG TRỐNG
+
+Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01, dựa trên README.md, TODO.md, API_CATALOG.md, FIELD_COVERAGE_GAP.md, V298_AUDIT.md và PR prototype.
+
+| Hạng mục | Trạng thái đã xác minh |
+|---|---|
+| Worker bot-coc-lio v298 | Baseline production đã xác minh nhận 100% traffic ở lần audit |
+| Theo dõi Player/Clan cơ bản | Đang có trong v298 |
+| Tối ưu batch và một số thao tác Durable Object | Đã triển khai trong v298; đo đạc tiết kiệm trước/sau chưa hoàn tất |
+| Giới hạn Guild theo kênh owner đã chọn | Đã có trong v294+; cần E2E Discord thật |
+| Owner channel độc lập DM filters | Đã có trong v281+; cần E2E xác nhận |
+| Danh mục route API | Có inventory 35 operations trong tài liệu; chưa chứng minh collector nền gọi toàn bộ |
+| Lưu toàn bộ JSON field | v298 còn whitelist/normalizer; chưa đạt |
+| Recursive field registry và diff | Có prototype riêng; chưa tích hợp production |
+| Chống cắt thông báo 35/80 item | v298 còn khoảng trống; prototype nhánh riêng có hướng sửa |
+| Multipart outbox và cursor bền vững | Có prototype nhánh riêng; chưa nghiệm thu DO thật |
+| Prototype kiểm thử | 31/31 helper tests pass và GitHub Actions syntax-check bundle pass theo run được ghi trong PR; chỉ là test helper/syntax |
+| Wrangler dry-run/local build | Chưa được xác nhận hoàn tất |
+| Durable Object compatibility/restart tests | Chưa nghiệm thu |
+| Discord E2E trên điện thoại và máy tính | Chưa nghiệm thu |
+| Locale riêng cho owner channel | Chưa hoàn thành |
+| API-wide collectors/backfill/report đầy đủ | Chưa triển khai đầy đủ |
+| AI service tách repository/deployment và adapter | Chưa triển khai |
+
+Quy tắc báo cáo: Chỉ đánh dấu một mục là hoàn thành khi có bằng chứng code path, test tương ứng và nếu là tính năng production thì có bằng chứng deployment cùng kiểm thử hành vi thực tế. Tài liệu, prototype, CI syntax-check hoặc nút giao diện không thay thế bằng chứng đó.
+
+# XXIX. CỔNG NGHIỆM THU VÀ THỨ TỰ PHÁT HÀNH
+
+## Gate 0 — Khả năng build và baseline
+
+- Xác định rõ bundle/source được dùng để sửa; hiện repository bot gốc chủ yếu lưu recovered Worker bundle, chưa có source module/build project ban đầu đầy đủ.
+- Có build/test harness cô lập, không dùng production Durable Object namespace.
+- Kiểm tra bundle, cấu hình và dependency có thể tái lập.
+- Lưu v298 và xác minh rollback trước khi sửa production.
+
+## Gate 1 — Không mất thông báo (P0)
+
+- Xóa mọi chỗ cắt im lặng theo 35 dòng, 80 item hoặc giới hạn chuỗi.
+- Event batching không bỏ change item.
+- Multipart tuần tự, cursor bền vững, retry đúng part, restart và stale acknowledgement được kiểm thử.
+- Tương thích record v298 và target đang pending được kiểm thử bằng fixture phù hợp.
+- Owner channel vẫn độc lập DM preferences.
+- Owner channel có locale riêng.
+- Nội dung VI/EN không trộn; ảnh nằm dưới chữ hoặc gửi message riêng.
+- Kiểm thử 403 DM, channel unavailable, 429, 5xx và outcome unknown.
+
+## Gate 2 — Snapshot và schema
+
+- Recursive field discovery hoạt động với object/array lồng nhau.
 - Missing/null/value được phân biệt.
-- Không phát false removal từ paging thiếu, response lỗi hoặc collection rolling.
-- Storage size và retention có giới hạn an toàn, không bỏ dữ liệu im lặng.
+- Stable-key collection diff không tạo false add/remove khi reorder.
+- Response lỗi, paging partial và rolling windows không tạo false deletion.
+- Snapshot version, retention và storage budget được xác định.
+- Migration giữ nguyên toàn bộ key/history/subscriber hiện có.
 
-### Gate 3 — Collector API
-- Mỗi route được đối chiếu portal/token và có test fixture.
-- Current War/CWL, roster, Raid, WarLog, Battle Log và global catalogues được ingest theo lịch có fairness.
-- Ranking chỉ công bố đúng location/type/window đã cấu hình.
-- 429, 5xx, timeout, token lỗi và schema lạ không phá snapshot cũ.
+## Gate 3 — API collectors
 
-### Gate 4 — Discord E2E
-- Kiểm thử bằng tài khoản thật ở Guild được phép và Guild khác.
-- Kiểm thử chuyển Guild/kênh owner, DM filters, DM opt-in/out, retry và rate limit.
-- Kiểm thử VI/EN tách biệt; bổ sung cài đặt locale riêng cho owner channel (không dùng ngôn ngữ nền của event); multipart đúng thứ tự; ảnh dưới chữ trên điện thoại và desktop.
+- Mọi route được xác nhận trên Supercell Developer Portal và token hiện hành trước khi bật collector.
+- Route chỉ được gọi theo đúng path, method, query, paging và quyền được tài liệu hiện hành xác nhận.
+- Current War/CWL, roster, WarLog, Battle Log, Capital Raid, global catalogues và rankings chạy qua priority queue.
+- Mọi phạm vi ranking/location/page được công bố rõ.
+- Backfill lỗi hoặc không còn dữ liệu phải để trạng thái unavailable, không xóa lịch sử.
+- Có đo request volume, 429, latency, storage, CPU và data freshness.
 
-### Gate 5 — AI isolation
-- AI service có repo/deployment/config/secrets riêng.
-- Có một adapter và một integration point ở bot lõi.
-- Tắt AI hoặc làm AI service lỗi không ảnh hưởng slash command, tracking, outbox hay DM.
-- Đạt kiểm thử auth, quota, timeout, payload minimization và output validation.
+## Gate 4 — Báo cáo và Discord E2E
 
-### Gate 6 — Release/rollback
-- Chạy unit, integration, migration, failure-injection và E2E tests.
-- Đo Cloudflare CPU, storage reads/writes, request volume và độ trễ thông báo.
-- Giữ v298 và đường rollback đã xác minh.
-- Chỉ deploy sau khi tất cả gate liên quan đạt; không dùng prototype CI thay cho E2E.
+- Daily, season, Clan và Player reports được tạo từ event store đã xác minh.
+- Tài khoản thường bị chặn đúng ở Guild ngoài phạm vi.
+- Chuyển Guild/kênh owner không gửi nhầm DM cũ.
+- Kiểm tra DM filters, locale từng người nhận và owner locale.
+- Multipart hiển thị đúng thứ tự; ảnh ở dưới chữ trên Discord mobile và desktop.
+- Restart, retry, duplicate, rate limit và recipient failure được kiểm thử.
 
-## 12. Quyết định kỹ thuật cuối cùng
+## Gate 5 — AI isolation
 
-1. Bảo toàn Worker v298 và Durable Object đang chạy trong lúc hoàn thiện.
-2. Dùng nhánh feature/notification-chunking-safe làm nơi kiểm thử bản sửa no-loss; không tự động đưa vào production.
-3. Hoàn thiện source/build project và kiểm thử SQLite/Discord thật trước khi hợp nhất.
-4. Triển khai API collectors theo từng nhóm có đo lường, không chạy một đợt polling không giới hạn.
-5. Xây AI thành service độc lập, chỉ nối với bot qua một adapter và cờ bật/tắt.
-6. Chỉ thông báo “hoàn thành” sau khi mã nguồn, kiểm thử, deployment và hành vi thực tế đều đạt các gate tương ứng.
+- AI repository/service/deployment độc lập.
+- Một adapter duy nhất ở bot lõi.
+- Tắt AI hoặc làm AI service lỗi không ảnh hưởng /coc, tracking, snapshot, history, outbox, DM hay owner channel.
+- Auth, quota, timeout, payload minimization và output validation đạt.
+
+## Gate 6 — Production release
+
+- Tất cả test unit, integration, migration, failure-injection và Discord E2E liên quan đều đạt.
+- Đo tài nguyên và độ trễ trước/sau.
+- Có rollback đã xác minh về v298.
+- Không reset namespace, đổi secrets/bindings hoặc thay Dashboard ngoài phạm vi.
+- Chỉ deploy khi toàn bộ gate bắt buộc đạt; sau deploy phải kiểm tra live version, traffic, telemetry và hành vi Discord thật.
+
+## Thứ tự ưu tiên
+
+1. P0: sửa mất nội dung thông báo và bảo vệ outbox.
+2. P1: snapshot/field registry/recursive diff.
+3. P2: bổ sung collector API theo từng nhóm, ưu tiên War/CWL/roster/history.
+4. P3: global catalogue, ranking, backfill và báo cáo.
+5. P4: hoàn thiện song ngữ, owner locale, ảnh/chữ và AI độc lập.
+6. P5: E2E, đo hiệu suất, migration và release.
+
+**Định nghĩa hoàn thành đặc tả:** Chương I–XX từ bản yêu cầu gốc và Chương XXI–XXIX bổ sung tạo thành một hợp đồng kỹ thuật thống nhất. Đây là trạng thái hoàn tất tài liệu; không phải tuyên bố rằng các chức năng trên đã được lập trình hoặc triển khai.
