@@ -5,7 +5,7 @@
   "description": "Discord Clash of Clans tracking bot",
   "type": "module",
   "scripts": {
-    "check:syntax": "node --check worker/index.js",
+    "check:syntax": "node --check worker/index.js && node --check src/tracking/subscribers.js",
     "test": "node --test tests/*.test.mjs",
     "check": "npm run check:syntax && npm test"
   },
