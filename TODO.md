@@ -1,5 +1,18 @@
 # TODO — BOT-COC-LIO
 
+## Notification no-loss repair — prototype on feature branch (2026-12-01)
+
+- [x] Thêm `reference/notification-chunking.mjs`: chia message ở ranh giới dòng, đánh số (n/N), từ chối cắt dòng hoặc bỏ phần vượt giới hạn.
+- [x] Thêm `reference/notification-outbox-parts.mjs`: state transitions với `parts[]`, `partIndex`, retry cùng part, resume sau restart và chặn stale acknowledgement.
+- [x] Thêm 13 bài kiểm thử Node built-in; chạy `node --test tests/*.test.mjs`: 13 passed, 0 failed.
+- [x] Tạo `reference/notification-outbox-integration.md` ghi các điểm phải sửa trong diff, history, queue, per-recipient rendering, outbox dispatcher và migration legacy.
+- [ ] Tích hợp helper vào source modules thực tế; hiện repository chỉ lưu bundle `worker/index.js`, không có dự án source/module build gốc.
+- [ ] Xử lý overflow >80 ở `addChange`, Player/Clan diff và lưu toàn bộ change batch; không chỉ bỏ hard limit.
+- [ ] Bỏ cắt content/change ở history/outbox/target và thực hiện per-recipient chunks có checkpoint bền vững.
+- [ ] Chạy compatibility tests cho pending v298 outbox records, Durable Object storage, DM/owner-channel and selected Guild behavior.
+- [ ] E2E test Discord thật, kiểm chứng tiếng Việt/Anh, thứ tự part, ảnh dưới chữ và retry sau restart.
+- [ ] Chỉ deploy sau khi mọi test và rollback gate đạt. Production vẫn là v298.
+
 ## Audit production v298 — 2026-12-01
 
 - [x] Xác minh Worker bot-coc-lio hiện nhận 100% traffic bằng version v298 và deployment hiện tại.
