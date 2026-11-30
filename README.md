@@ -74,7 +74,7 @@ Các lệnh dự án:
 - `npm run verify`: chạy tất cả kiểm tra trên.
 - `npm run deploy`: triển khai thủ công lên Cloudflare; đây là thao tác production.
 
-CI gần nhất đã PASS: **85 Node tests + 22 Workers integration tests = 107/107**, cùng Wrangler dry-run (`1098.58 KiB`, gzip `236.13 KiB`).
+CI gần nhất đã PASS: **85 Node tests + 23 Workers integration tests = 108/108**, cùng Wrangler dry-run (`1098.58 KiB`, gzip `236.13 KiB`).
 
 Cloudflare đã nhận module graph hiện tại thành staged version **v290** (upload-only). Version 290 chưa có preview runtime và chưa được đưa vào deployment. Production vẫn là Worker **v283 ở 100% traffic**; Durable Object `BOT_GATEWAY` vẫn gắn namespace SQLite hiện tại.
 
