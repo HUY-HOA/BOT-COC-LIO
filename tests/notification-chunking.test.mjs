@@ -44,9 +44,21 @@ test('normalizes CRLF without dropping lines', () => {
   assert.equal(reconstructBody(parts), 'first\nsecond');
 });
 
-test('fails explicitly on a single line that cannot fit', () => {
-  const tooLong = `🔔 Event\n${'x'.repeat(500)}`;
-  assert.throws(() => splitNotificationContent(tooLong, { maxChars: 256 }), /single notification line/);
+test('splits a single oversized line into continuation segments without losing Unicode text', () => {
+  const longValue = 'TownHall 🏰 ' + '🧙'.repeat(420) + ' end';
+  const parts = splitNotificationContent(`🔔 Event\n${longValue}`, { maxChars: 256 });
+  assert.ok(parts.length > 1);
+  const bodyLines = parts.flatMap((part) => part.bodyLines);
+  let reconstructed = '';
+  for (const line of bodyLines) {
+    if (line.startsWith('↳ ')) reconstructed += line.slice(2);
+    else {
+      if (reconstructed.length > 0) reconstructed += '\\n';
+      reconstructed += line;
+    }
+  }
+  assert.equal(reconstructed, longValue);
+  for (const part of parts) assert.ok(part.content.length <= 256);
 });
 
 test('fails instead of silently dropping parts above the configured cap', () => {
