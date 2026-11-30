@@ -15,7 +15,7 @@ Run:
 node --test tests/*.test.mjs
 ```
 
-This branch is not wired into Worker v298. It does not change or deploy the live bot.
+The standalone reference helper modules are not imported by the recovered bundle; an equivalent inline integration prototype is present in worker/index.js on this feature branch. The live Worker remains v298 and has not been deployed with this patch.
 
 
 ## Recovered Worker integration prototype
