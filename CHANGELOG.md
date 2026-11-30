@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30 — Discord /coc v277: compact controls
+
+- Rút gọn bảng điều khiển Discord: bỏ hai thẻ mô tả dài và chân trang trang trí; chỉ giữ tiêu đề cùng mô tả một dòng.
+- Thay thao tác đi qua menu/dropdown bằng các nút trực tiếp: Tra cứu người chơi, Tra cứu bang hội, Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
+- Hai nút tra cứu mở form nhập Player Tag hoặc Clan Tag/tên bang hội trực tiếp, không cần chọn loại tra cứu trong menu trung gian.
+- Giữ nguyên các chức năng bot còn lại và quyền chủ bot.
+- Deploy Worker version 277: `ef9aeff2-ad10-4a83-bb28-930b190e2785`; deployment `bfa5362e-7afe-4435-91c6-06b98fe47123`; traffic 100%.
+- Giữ nguyên 16 bindings và SQLite Durable Object namespace `BOT_GATEWAY`: `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Chưa kiểm thử tương tác thực tế trên ứng dụng Discord của người dùng; cần bấm thử các nút trên điện thoại.
+
+
 ## 2026-11-30 — Web dashboard v2: API credential, tracking and history
 
 - Mở rộng web app riêng tại https://bot-coc-lio-dashboard.coc-lio-bot.workers.dev/.
