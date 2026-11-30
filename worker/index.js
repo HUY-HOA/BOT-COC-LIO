@@ -5458,7 +5458,11 @@ function diffTrackedPlayerSnapshots(previous, current) {
       labelVi,
       labelEn,
       before: previousClanText,
-      after: currentClanText
+      after: currentClanText,
+      beforeVi: previousClanText,
+      afterVi: currentClanText,
+      beforeEn: previousClanTag ? String(before.clanName || previousClanTag) + " (" + previousClanTag + ")" : "Not in a clan",
+      afterEn: currentClanTag ? String(after.clanName || currentClanTag) + " (" + currentClanTag + ")" : "Not in a clan"
     });
   }
   for (const field2 of SCALAR_FIELDS) {
@@ -5503,8 +5507,15 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const result = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
       const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
       const available = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
-      const detailParts = [opponent, result, resources ? "Loot: " + resources : "", available ? "Available: " + available : ""].filter(Boolean);
-      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: detailParts.join(" | ") || battle.battleTimestamp });
+      const resultVi = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
+      const resultEn = [battle.stars === null ? "" : battle.stars + " stars", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% destruction", battle.duration === null ? "" : battle.duration + " seconds"].filter(Boolean).join(" • ");
+      const resourcesVi = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
+      const availableVi = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
+      const resourcesEn = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
+      const availableEn = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
+      const detailsVi = [opponent, resultVi, resourcesVi ? "Đã cướp: " + resourcesVi : "", availableVi ? "Tài nguyên có sẵn: " + availableVi : ""].filter(Boolean).join(" | ");
+      const detailsEn = [opponent, resultEn, resourcesEn ? "Loot: " + resourcesEn : "", availableEn ? "Available loot: " + availableEn : ""].filter(Boolean).join(" | ");
+      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: detailsVi || battle.battleTimestamp, beforeVi: "Chưa ghi nhận", beforeEn: "Not recorded yet", afterVi: detailsVi || battle.battleTimestamp, afterEn: detailsEn || battle.battleTimestamp });
     }
   }
   for (const collection of COLLECTIONS) {
@@ -5568,15 +5579,23 @@ function safeDiscordText(value) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().replace(/@/g, "@\u200B").replace(/([\\\x60*_{}\[\]()#+\-.!|>~])/g, "\\$1").slice(0, 180);
 }
 __name(safeDiscordText, "safeDiscordText");
-function displayValue2(value, type, language) {
-  if (value === null || value === void 0) return "\u2014";
+function displayValue2(value, type, language, key = "") {
+  if (value === null || value === void 0) return "—";
   if (type === "number") return Number(value).toLocaleString(language === "en" ? "en-US" : "vi-VN");
-  if (type === "boolean") return language === "en" ? value ? "Active" : "Inactive" : value ? "B\u1EADt" : "T\u1EAFt";
+  if (type === "boolean") return language === "en" ? value ? "Active" : "Inactive" : value ? "Bật" : "Tắt";
   const raw = String(value);
-  if (raw === "unlocked") return language === "en" ? "Unlocked" : "\u0110\xE3 m\u1EDF kh\xF3a";
-  return safeDiscordText(raw);
+  if (raw === "unlocked") return language === "en" ? "Unlocked" : "Đã mở khóa";
+  if (raw === "removed") return language === "en" ? "Removed" : "Đã xóa";
+  const common = {
+    "Không thuộc Hội": language === "en" ? "Not in a clan" : "Không thuộc Hội",
+    "Chưa ghi nhận": language === "en" ? "Not recorded yet" : "Chưa ghi nhận",
+    "Chưa có": language === "en" ? "None yet" : "Chưa có",
+    "Không còn trong danh sách": language === "en" ? "No longer listed" : "Không còn trong danh sách",
+    "Không còn dữ liệu": language === "en" ? "No longer available" : "Không còn dữ liệu",
+    "Đã mở": language === "en" ? "Unlocked" : "Đã mở"
+  };
+  return safeDiscordText(common[raw] || raw);
 }
-__name(displayValue2, "displayValue");
 function formatNumericDelta(before, after, language = "vi") { const delta = Number(after) - Number(before); if (!Number.isFinite(delta)) return ""; const amount = Math.abs(delta).toLocaleString(language === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }); if (delta > 0) return "+ " + amount; if (delta < 0) return "- " + amount; return language === "en" ? "0 (No change)" : "0 (Không đổi)"; }
 __name(formatNumericDelta, "formatNumericDelta");
 function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes, locale = "vi" } = {}) {
@@ -5595,8 +5614,8 @@ function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes,
       }
     }
     const label = safeDiscordText(selectedLabel);
-    const beforeText = displayValue2(change.before, change.type, language);
-    const afterText = displayValue2(change.after, change.type, language);
+    const beforeText = displayValue2(language === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before, change.type, language, change.key);
+    const afterText = displayValue2(language === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after, change.type, language, change.key);
     const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
     const deltaLabel = language === "en" ? "Delta: " : "Chênh lệch: ";
     lines.push("• " + label + ": " + beforeText + " → " + afterText + (deltaText ? " | " + deltaLabel + deltaText : ""));
@@ -6719,10 +6738,19 @@ var ENUM_LABELS = Object.freeze({
 });
 function displayValue3(value, type, language, key) {
   const safeKey = String(key || "");
-  if (value === null || value === void 0) return "\u2014";
+  if (value === null || value === void 0) return "—";
   if (type === "number") return Number(value).toLocaleString(language === "en" ? "en-US" : "vi-VN");
-  if (type === "boolean") return language === "en" ? value ? "Yes" : "No" : value ? "C\xF3" : "Kh\xF4ng";
+  if (type === "boolean") return language === "en" ? value ? "Yes" : "No" : value ? "Có" : "Không";
   const raw = String(value).trim();
+  const common = {
+    "Chưa có": language === "en" ? "None yet" : "Chưa có",
+    "Chưa mở": language === "en" ? "Not unlocked" : "Chưa mở",
+    "Không còn trong danh sách": language === "en" ? "No longer listed" : "Không còn trong danh sách",
+    "Không còn dữ liệu": language === "en" ? "No longer available" : "Không còn dữ liệu",
+    "Chưa có dữ liệu": language === "en" ? "No data yet" : "Chưa có dữ liệu",
+    "Không rõ": language === "en" ? "Unknown" : "Không rõ"
+  };
+  if (common[raw]) return common[raw];
   if (safeKey === "war.state") return localizeWarState(raw, language);
   if (safeKey === "war.result") return localizeWarResult(raw, language);
   if (safeKey === "war.battleModifier") return localizeBattleModifier(raw, language);
@@ -6730,15 +6758,14 @@ function displayValue3(value, type, language, key) {
     if (/[À-ỹĐđ]/u.test(raw)) return raw;
     const candidate = /\bleague\b/i.test(raw) ? raw : raw + " League";
     const translated = localizePlayerLeagueName(candidate, "vi");
-    return translated === "Gi\u1EA3i \u0111\u1EA5u kh\xE1c" ? "Kh\xF4ng r\xF5" : translated;
+    return translated === "Giải đấu khác" ? "Không rõ" : translated;
   }
   const normalized = raw.replace(/([a-z])([A-Z])/g, "$1_$2").replace(/[\s-]+/g, "_").toUpperCase();
   const pair = ENUM_LABELS[normalized];
   if (pair) return pair[language === "en" ? 1 : 0];
-  if (language === "vi" && /^[A-Z][A-Z0-9_]*$/.test(raw)) return "Kh\xF4ng r\xF5";
-  return raw || "\u2014";
+  if (language === "vi" && /^[A-Z][A-Z0-9_]*$/.test(raw)) return "Không rõ";
+  return raw || "—";
 }
-__name(displayValue3, "displayValue");
 function safeDiscordText2(value) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().replace(/@/g, "@\u200B").replace(/([\\\x60*_{}\[\]()#+\-.!|>~])/g, "\\$1").slice(0, 240);
 }
@@ -15649,7 +15676,7 @@ var DiscordGateway = class extends DurableObject {
             id: "owner-channel",
             kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            content: clipped(item.content, 1950),
+            content: clipped(item.content, 200000),
             iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
