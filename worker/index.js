@@ -16388,11 +16388,32 @@ var DiscordGateway = class extends DurableObject {
     const jsonType = (value) => value === MISSING ? "missing" : value === null ? "null" : Array.isArray(value) ? "array" : isObject(value) ? "object" : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : typeof value;
     const valueText = (value) => value === MISSING ? "Không có trường" : value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value);
     const getPath = (value, path) => path.split(".").reduce((current, key) => current && typeof current === "object" ? current[key] : undefined, value);
-    const arrayIdentityFields = (items) => {
-      if (!items.length || !items.every(isObject)) return null;
+    const identityValue = (item, field) => field === "$value" ? item : getPath(item, field);
+    const identityKey = (item, fields) => JSON.stringify(fields.map((field) => identityValue(item, field)));
+    const arrayIdentityFields = (items, path = "") => {
+      if (!Array.isArray(items) || !items.length) return null;
+      const schemaPath = (safeEndpoint + "." + String(path || "")).toLowerCase();
+      if (items.every((item) => typeof item === "string") && /wartags|war_tags/.test(schemaPath)) {
+        return new Set(items).size === items.length ? ["$value"] : null;
+      }
+      if (!items.every(isObject)) return null;
+      const preferred = [];
+      if (/playerhouseelements/.test(schemaPath)) preferred.push(["type", "id"]);
+      if (/(?:^|\\.)(?:attacks)(?:\\[\\])?$/.test(schemaPath)) preferred.push(["order", "attackerTag", "defenderTag"]);
+      if (/districts(?:\\[\\])?$/.test(schemaPath)) preferred.push(["id"], ["name"]);
+      if (/(?:memberlist|members)(?:\\[\\])?$/.test(schemaPath) || /(?:members|memberlist)\\.items\\[\\]$/.test(schemaPath)) preferred.push(["tag"]);
+      if (/(?:battlelog|battles)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["battleTimestamp", "attack", "opponentPlayerTag", "battleType"]);
+      if (/(?:warlog|capitalraid|raid|warhistory|seasons)(?:\\.items)?\\[\\]?$/.test(schemaPath)) {
+        preferred.push(["startTime", "endTime"], ["endTime", "clan.tag", "opponent.tag"], ["startTime", "endTime", "clan.tag", "opponent.tag"]);
+      }
+      if (/(?:troops|heroes|spells|pets|siege|equipment|achievements)(?:\\[\\])?$/.test(schemaPath)) preferred.push(["village", "name"], ["id"], ["name"]);
+      if (/(?:rank|ranking)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["locationId", "tag"], ["tag"], ["id"]);
+      if (/(?:league|location|labels?|tiers)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["id"]);
       const candidates = [
+        ...preferred,
         ["order", "attackerTag", "defenderTag"],
         ["battleTimestamp", "attack", "opponentPlayerTag", "battleType"],
+        ["type", "id"],
         ["endTime", "clan.tag", "opponent.tag"],
         ["startTime", "endTime"],
         ["village", "name"],
@@ -16401,12 +16422,16 @@ var DiscordGateway = class extends DurableObject {
         ["id"],
         ["name"]
       ];
+      const seen = new Set();
       for (const fields of candidates) {
+        const signature = fields.join("|");
+        if (seen.has(signature)) continue;
+        seen.add(signature);
         if (!items.every((item) => fields.every((field) => {
-          const value = getPath(item, field);
+          const value = identityValue(item, field);
           return value !== undefined && value !== null && value !== "";
         }))) continue;
-        const keys = items.map((item) => JSON.stringify(fields.map((field) => getPath(item, field))));
+        const keys = items.map((item) => identityKey(item, fields));
         if (new Set(keys).size === keys.length) return fields;
       }
       return null;
@@ -16465,20 +16490,20 @@ var DiscordGateway = class extends DurableObject {
           return;
         }
         if (before === MISSING && Array.isArray(after) && after.length) {
-          const fields = arrayIdentityFields(after);
+          const fields = arrayIdentityFields(after, path);
           if (fields) {
             for (const item of after) {
-              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              const key = identityKey(item, fields);
               walk(MISSING, item, path + "[" + key + "]", depth + 1, key);
             }
             return;
           }
         }
         if (after === MISSING && Array.isArray(before) && complete && before.length) {
-          const fields = arrayIdentityFields(before);
+          const fields = arrayIdentityFields(before, path);
           if (fields) {
             for (const item of before) {
-              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              const key = identityKey(item, fields);
               walk(item, MISSING, path + "[" + key + "]", depth + 1, key);
             }
             return;
@@ -16505,12 +16530,12 @@ var DiscordGateway = class extends DurableObject {
       }
       if (Array.isArray(before) && Array.isArray(after)) {
         if (!before.length && !after.length) return;
-        const fields = arrayIdentityFields(before.length ? before : after);
-        if (fields && (!before.length || arrayIdentityFields(before)) && (!after.length || arrayIdentityFields(after))) {
+        const fields = arrayIdentityFields(before.length ? before : after, path);
+        if (fields) {
           const makeMap = (items) => {
             const map = new Map();
             for (const item of items) {
-              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              const key = identityKey(item, fields);
               if (map.has(key)) throw new TypeError("Duplicate stable API array identity at " + path + ".");
               map.set(key, item);
             }
