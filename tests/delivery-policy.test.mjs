@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildChangeNotificationEventId,
   buildTrackingDeliveryNonce,
   getDeliveryFailurePolicy,
   summarizeDeliveryTargets
@@ -100,3 +101,49 @@ test("delivery result is cancelled when no destination was delivered or failed",
   ]), "cancelled");
   assert.equal(summarizeDeliveryTargets([]), "cancelled");
 });
+
+test("the same snapshot transition produces a stable event ID", async () => {
+  const transition = {
+    kind: "player",
+    guildId: "123456789012345678",
+    tag: "#2P0",
+    previousLastPollAt: 1000,
+    previousSnapshot: { expLevel: 200, trophies: 5000 },
+    nextSnapshot: { expLevel: 201, trophies: 5100 }
+  };
+
+  const first = await buildChangeNotificationEventId(transition);
+  const second = await buildChangeNotificationEventId(transition);
+
+  assert.equal(first, second);
+  assert.match(first, /^[a-f0-9]{24}$/);
+});
+
+test("different snapshot transitions produce different event IDs", async () => {
+  const base = {
+    kind: "player",
+    guildId: "123456789012345678",
+    tag: "#2P0",
+    previousLastPollAt: 1000,
+    previousSnapshot: { expLevel: 200, trophies: 5000 },
+    nextSnapshot: { expLevel: 201, trophies: 5100 }
+  };
+
+  const changedSnapshot = await buildChangeNotificationEventId({
+    ...base,
+    nextSnapshot: { expLevel: 202, trophies: 5100 }
+  });
+  const changedPollTime = await buildChangeNotificationEventId({
+    ...base,
+    previousLastPollAt: 2000
+  });
+  const changedKind = await buildChangeNotificationEventId({
+    ...base,
+    kind: "clan"
+  });
+
+  assert.notEqual(await buildChangeNotificationEventId(base), changedSnapshot);
+  assert.notEqual(await buildChangeNotificationEventId(base), changedPollTime);
+  assert.notEqual(await buildChangeNotificationEventId(base), changedKind);
+});
+
