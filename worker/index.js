@@ -15631,24 +15631,33 @@ var DiscordGateway = class extends DurableObject {
             itemChanged = true;
           } else {
             const subscriber = activeSubscribers.find((entry) => entry.userId === destinationId);
-            const selectedChanges = filterTrackingChangesForSubscriber(notificationChanges, subscriber, item.kind === "clan");
-            if (!subscriber || !selectedChanges.length) {
+            if (!subscriber) {
               target.state = "cancelled";
               itemChanged = true;
-            } else if (item.kind === "player") {
-              target.content = buildTrackedPlayerNotificationContent({
-                playerName: activeSubscription.name || tag,
-                playerTag: tag,
-                changes: selectedChanges,
-                locale: subscriber.locale
-              });
-            } else {
-              target.content = buildTrackedClanNotificationContent({
-                clanName: activeSubscription.name || tag,
-                clanTag: tag,
-                changes: selectedChanges,
-                locale: subscriber.locale
-              });
+            } else if (!target.contentFrozen) {
+              const selectedChanges = filterTrackingChangesForSubscriber(notificationChanges, subscriber, item.kind === "clan");
+              if (!selectedChanges.length) {
+                target.state = "cancelled";
+                itemChanged = true;
+              } else if (item.kind === "player") {
+                target.content = buildTrackedPlayerNotificationContent({
+                  playerName: activeSubscription.name || tag,
+                  playerTag: tag,
+                  changes: selectedChanges,
+                  locale: subscriber.locale
+                });
+                target.locale = subscriber.locale;
+                target.contentFrozen = true;
+              } else {
+                target.content = buildTrackedClanNotificationContent({
+                  clanName: activeSubscription.name || tag,
+                  clanTag: tag,
+                  changes: selectedChanges,
+                  locale: subscriber.locale
+                });
+                target.locale = subscriber.locale;
+                target.contentFrozen = true;
+              }
             }
             const mirrorTarget = targets.find((entry) => entry.kind === "channel_mirror" && entry.mirrorOf === target.id);
             if (mirrorTarget && !["delivered", "failed", "cancelled"].includes(String(mirrorTarget.state || ""))) {
@@ -15665,7 +15674,7 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            target.content = clipped(item.content || target.content || "", 1950);
+            target.content = clipped(item.content || target.content || "", 200000);
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {
@@ -15703,7 +15712,7 @@ var DiscordGateway = class extends DurableObject {
           }
           destinationId = String(currentChannelId);
           target.destinationId = destinationId;
-          target.content = clipped(item.content || target.content || "", 1950);
+          target.content = clipped(item.content || target.content || "", 200000);
           target.iconUrl = target.iconUrl || item.iconUrl || "";
         } else if (target.kind !== "dm" || target.ownerBroadcast === true) {
           target.state = "cancelled";
@@ -15719,7 +15728,8 @@ var DiscordGateway = class extends DurableObject {
           continue;
         }
         const attempts = Math.max(0, Number(target.attempts) || 0) + 1;
-        if (!target.nonce) target.nonce = await buildTrackingDeliveryNonce(item.eventId, target.id);
+        const currentPartIndex = Math.max(0, Math.floor(Number(target.partIndex) || 0));
+        target.nonce = currentPartIndex === 0 && target.nonce ? target.nonce : await buildTrackingDeliveryNonce(item.eventId, target.id + ":part:" + currentPartIndex);
         target.state = "sending";
         target.attempts = attempts;
         target.leaseUntil = now + 9e4;
@@ -15747,30 +15757,46 @@ var DiscordGateway = class extends DurableObject {
             channelId = String(dmChannel?.id || "");
             if (!/^\d{16,22}$/.test(channelId)) throw new Error("Discord did not return a DM channel.");
           }
+          const renderedComponents = buildTrackingChangeComponents({
+            kind: item.kind,
+            tag,
+            content: target.content || item.content || "",
+            iconUrl: target.iconUrl || item.iconUrl || "",
+            locale: target.locale || item.locale || "vi"
+          });
+          const paginated = paginateCocComponents(renderedComponents, { maxComponents: 40, maxTextCharacters: 4000 });
+          if (paginated.overflow.length || !paginated.pages.length) throw new Error("Notification could not be paginated without losing content.");
+          const pageIndex = Math.max(0, Math.floor(Number(target.partIndex) || 0));
+          if (pageIndex >= paginated.pages.length) throw new Error("Notification page cursor is outside the rendered page range.");
+          const pageNonce = pageIndex === 0 && target.nonce ? target.nonce : await buildTrackingDeliveryNonce(item.eventId, target.id + ":part:" + pageIndex);
+          target.nonce = pageNonce;
+          target.pageCount = paginated.pages.length;
           await discord(
             this.env,
             "/channels/" + encodeURIComponent(channelId) + "/messages",
             "POST",
             {
               ...buildCocV2MessagePayload(
-                buildTrackingChangeComponents({
-                  kind: item.kind,
-                  tag,
-                  content: target.content || item.content || '',
-                  iconUrl: target.iconUrl || item.iconUrl || ''
-                }),
+                paginated.pages[pageIndex],
                 { ephemeral: false, allowedMentions: { parse: [] } }
               ),
-              nonce: String(target.nonce),
+              nonce: String(pageNonce),
               enforce_nonce: true
             },
             target.kind === "dm" ? "send subscriber private change notification" : "send independent owner channel change notification",
             this
           );
-          target.state = "delivered";
-          target.deliveredAt = Date.now();
+          target.partIndex = pageIndex + 1;
           target.leaseUntil = 0;
           target.lastError = "";
+          if (target.partIndex < paginated.pages.length) {
+            target.state = "pending";
+            target.nextAttemptAt = Date.now() + 1000;
+            target.deliveredAt = 0;
+          } else {
+            target.state = "delivered";
+            target.deliveredAt = Date.now();
+          }
           itemChanged = true;
         } catch (error) {
           const message = String(error?.message || error).slice(0, 180);
