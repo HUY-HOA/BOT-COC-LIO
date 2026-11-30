@@ -16749,11 +16749,24 @@ var DiscordGateway = class extends DurableObject {
         }
         allPages.push(JSON.parse(storedRaw));
       }
+      const combinedItems = [];
+      const pageMetadata = [];
+      for (const page of allPages) {
+        if (page && typeof page === "object" && !Array.isArray(page)) {
+          if (Array.isArray(page.items)) combinedItems.push(...page.items);
+          const metadata = { ...page };
+          delete metadata.items;
+          pageMetadata.push(metadata);
+        } else {
+          pageMetadata.push({ value: page });
+        }
+      }
       const aggregate = {
         endpoint: definition.key,
         complete: true,
         pageCount: allPages.length,
-        pages: allPages
+        items: combinedItems,
+        pageMetadata
       };
       const aggregateBytes = new TextEncoder().encode(JSON.stringify(aggregate)).byteLength;
       if (aggregateBytes > 512 * 1024) throw new RangeError("Complete global catalogue snapshot exceeded 512 KiB after aggregation.");
@@ -16768,14 +16781,16 @@ var DiscordGateway = class extends DurableObject {
           }
         }
         const additions = [];
-        const addDefinition = (key, path, intervalMs) => {
+        const addDefinition = (key, path, intervalMs, expand = "") => {
           if (!/^[a-z][a-z0-9_]{1,39}$/.test(key) || definitions.some((item) => item.key === key) || additions.some((item) => item.key === key)) return;
-          additions.push({ key, path, intervalMs, expand: "" });
+          additions.push({ key, path, intervalMs, expand });
         };
         for (const id of ids) {
           if (definition.expand === "leagues") {
             addDefinition("league_detail_" + id, "/leagues/" + id, 30 * DAY);
-            addDefinition("league_seasons_" + id, "/leagues/" + id + "/seasons?limit=50", 30 * DAY);
+            if (id === "29000022") {
+              addDefinition("league_seasons_" + id, "/leagues/" + id + "/seasons?limit=50", 30 * DAY, "league_seasons_" + id);
+            }
           } else if (definition.expand === "leaguetiers") {
             addDefinition("leaguetier_detail_" + id, "/leaguetiers/" + id, 30 * DAY);
           } else if (definition.expand === "warleagues") {
@@ -16788,16 +16803,13 @@ var DiscordGateway = class extends DurableObject {
             addDefinition("location_detail_" + id, "/locations/" + id, 30 * DAY);
           }
         }
-        if (definition.expand === "leagues" && ids.has("29000022")) {
-          for (const page of allPages) {
-            for (const item of Array.isArray(page?.items) ? page.items : []) {
-              if (String(item?.id || "") !== "29000022") continue;
-              for (const season of Array.isArray(item?.seasons) ? item.seasons : []) {
-                const seasonId = String(season?.id || "");
-                if (/^[A-Za-z0-9._-]{1,24}$/.test(seasonId)) {
-                  addDefinition("league_season_" + seasonId, "/leagues/29000022/seasons/" + encodeURIComponent(seasonId) + "?limit=50", 30 * DAY);
-                }
-              }
+        if (definition.expand.startsWith("league_seasons_")) {
+          const leagueId = definition.expand.slice("league_seasons_".length);
+          for (const item of combinedItems) {
+            const seasonId = String(item?.id || "");
+            if (/^[A-Za-z0-9._-]{1,24}$/.test(seasonId)) {
+              const key = "ls_" + leagueId + "_" + seasonId;
+              addDefinition(key, "/leagues/" + leagueId + "/seasons/" + encodeURIComponent(seasonId) + "?limit=50", 30 * DAY);
             }
           }
         }
@@ -17900,8 +17912,11 @@ var DiscordGateway = class extends DurableObject {
       }
     }
     const delivery = await run(() => this.flushChangeNotificationOutbox());
+    // Global catalogues are deliberately lowest priority: one durable API page per alarm,
+    // only after Player/Clan polling and the pending notification outbox have been serviced.
+    const globalCatalogues = await run(() => this.pollGlobalApiCatalogueBatch());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery
+      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
