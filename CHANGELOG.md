@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — Discord bot v282: owner alerts independent from DM preferences
+
+- v281 tách kênh thông báo của chủ bot thành một đích gửi độc lập: mỗi thay đổi chỉ tạo một thông báo đầy đủ cho kênh này; bộ lọc từng loại thông báo của người đăng ký chỉ tác động đến DM riêng của người đó.
+- Loại bỏ cách gửi bản sao kênh theo từng DM, tránh thông báo trùng và tránh bỏ sót thay đổi do người đăng ký tắt một nhóm DM.
+- v282 chỉnh nội dung bảng `/coc` cho đúng vai trò tracking-only và đổi nhãn kênh chủ bot thành kênh thông báo thay đổi.
+- Worker version 282: `66f5dae8-500c-44bc-8db2-17e4bf211346`; deployment `4e9bfb0f-daef-471f-bea5-e0c8f9dd2a02`; traffic 100%.
+- Xác minh đủ 16 bindings; giữ nguyên Durable Object SQLite class `DiscordGateway` và namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Đồng bộ bundle live v282 vào `worker/index.js` (GitHub commit `d159cfcc04f38390028f914d02013b477b1a8a5b`).
+- Chưa xác nhận end-to-end bằng tài khoản Discord thật: gửi DM/kênh chủ, áp dụng bộ lọc và các tương tác thêm/xóa/theo dõi/lịch sử vẫn cần kiểm thử thực tế.
+
 ## 2026-11-30 — Discord /coc v278: tracking-only controls
 
 - Rút gọn bảng điều khiển Discord: chỉ giữ tiêu đề ngắn và các thao tác cần thiết.
