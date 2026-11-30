@@ -102,3 +102,10 @@ Keep the existing Components V2 layout and icon placement. Every part contains a
 7. Only then prepare a new Worker version. Keep v298 deployed as rollback until the new deployment is fully verified.
 
 **Important:** This branch does not modify `worker/index.js` or deploy a new Worker. It is a tested foundation for the repair, not a claim that production notifications are fixed.
+
+
+## Addendum — legacy migration helper and validation (2026-12-01)
+
+The standalone outbox helper now includes `migrateLegacyNotificationTarget(target, legacyContent)`. It preserves an eligible legacy target's rendered text as exactly one part and retains its existing delivery state, retry count and scheduling fields. It refuses a non-zero cursor without persisted parts, and repeated migration is idempotent only when the persisted source body is unchanged. The caller—not this helper—must select only undelivered legacy targets using the actual v298 state vocabulary. The helper cannot restore text that v298 clipped before persistence.
+
+The part-state helper also validates non-empty persisted parts, `partCount`, cursor bounds, recipient identity and delivery timestamps before returning or advancing a part.
