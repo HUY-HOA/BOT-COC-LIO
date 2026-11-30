@@ -47,7 +47,7 @@ Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron
 ## Các chức năng cần bảo toàn
 
 - Giữ slash command `/coc` làm điểm vào duy nhất của bot Discord.
-- Bot Discord chỉ phục vụ theo dõi Player/Clan, danh sách, lịch sử thay đổi và cài đặt thông báo DM.
+- Bot Discord chỉ phục vụ theo dõi Player/Clan, danh sách, lịch sử thay đổi và cài đặt thông báo DM. Danh sách cá nhân luôn được trả lời riêng tư; untrack thiếu User ID fail-closed; Discord 429 tuân thủ Retry-After.
 - Kênh thông báo của chủ bot nhận một thông báo đầy đủ cho mỗi thay đổi, độc lập với bộ lọc DM của từng người.
 - Tra cứu dữ liệu Clash of Clans nằm trong web app riêng, không đăng ký thành lệnh tra cứu trong bot Discord.
 - Không xóa hoặc thay namespace Durable Object và dữ liệu vận hành khi chỉ sửa giao diện hay logic không liên quan.
@@ -75,7 +75,7 @@ Các lệnh dự án:
 - `npm run verify`: chạy tất cả kiểm tra trên.
 - `npm run deploy`: triển khai thủ công lên Cloudflare; đây là thao tác production.
 
-CI gần nhất đã PASS: **85 Node tests + 33 Workers integration tests = 118/118**, cùng Wrangler dry-run (`1098.73 KiB`, gzip `236.22 KiB`). [GitHub Actions](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46411518706)
+CI gần nhất đã PASS: **93 Node tests + 41 Workers integration tests = 134/134**, cùng Wrangler dry-run (`1100.18 KiB`, gzip `236.50 KiB`). [GitHub Actions](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46417650663)
 
 Cloudflare staged version **v290** được upload từ một commit cũ hơn, không chứa toàn bộ thay đổi mới nhất của nhánh phát triển; không triển khai v290. Production vẫn là Worker **v283 ở 100% traffic**; Durable Object `BOT_GATEWAY` vẫn gắn namespace SQLite hiện tại. Source mới nhất đã qua CI và Wrangler dry-run nhưng chưa được upload/deploy lên Cloudflare.
 

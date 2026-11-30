@@ -127,3 +127,18 @@
 - [x] CI run 46411518706: 85 Node + 33 Workers = 118/118 PASS; Wrangler dry-run PASS.
 - [ ] Kiểm thử các luồng trên Discord thật bằng tài khoản chủ bot và tài khoản thường.
 - [ ] Không deploy staged v290: version này không chứa source mới nhất của nhánh phát triển.
+
+
+### Đối chiếu đặc tả toàn diện — cập nhật 2026-11-30
+
+- [x] Untrack Player/Clan không có User ID hợp lệ phải fail-closed; bảo toàn subscriber khác.
+- [x] Chỉ API điều khiển được xác thực bằng `BOT_CONTROL_SECRET` mới được gọi xóa toàn record Player có chủ đích.
+- [x] Các màn hình danh sách/lịch sử/cài đặt theo dõi cá nhân và nút quay về dashboard luôn phản hồi ephemeral khi nguồn là tin nhắn public.
+- [x] Discord 429 giữ và áp dụng `Retry-After`; giới hạn giá trị tối đa 24 giờ và vẫn tuân thủ tối đa 8 lần thử.
+- [x] Sửa hướng dẫn giới hạn Player thành 100/guild đúng với điều kiện lưu trữ.
+- [x] Bảo toàn legacy activity-index snapshot sau khi chuẩn bị rollback.
+- [x] CI run `46417650663`: 93 Node + 41 Workers = **134/134 PASS**, Wrangler dry-run PASS.
+- [ ] Kiểm thử Discord client thật (mobile/desktop) với tài khoản chủ bot và tài khoản thường.
+- [ ] Kiểm thử DM thật, kênh owner, thiếu quyền, 429/5xx và sự cố mất phản hồi trên Discord thật.
+- [ ] Kiểm thử Clash of Clans API và Cron/alarm trong môi trường chạy thực tế.
+- [ ] Chỉ tạo staging mới sau audit và chỉ triển khai production khi có yêu cầu rõ ràng.

@@ -717,3 +717,40 @@ Các test dùng key Ed25519 và bot token giả lập/MSW; chưa gửi Interacti
 - Cloudflare staged version v290 được upload từ commit cũ 5afaf5ba7a39a2edddcc1f751c86ce868b16df55; nó không chứa các thay đổi nhánh phát triển mới sau commit này. Không triển khai v290.
 - Chưa kiểm thử bằng Discord client/tài khoản thật; chưa kiểm thử DM/kênh thật, quyền server, API Clash of Clans, Cron/alarm dài hạn hoặc phục hồi sau lỗi mạng.
 - Không deploy, không tạo deployment, không chuyển traffic và không thay đổi dữ liệu production trong lượt này.
+
+
+## 29. Đối chiếu đặc tả — fail-closed, riêng tư và retry Discord (2026-11-30)
+
+Phạm vi rà soát: quản lý subscriber Player/Clan, tương tác Discord từ tin nhắn công khai, phục hồi chỉ mục người dùng, hàng đợi gửi thông báo, giới hạn theo dõi và các luồng liên quan trong `docs/PROJECT_SPEC.md`.
+
+### Các sai lệch đã sửa
+
+1. **Bỏ theo dõi thiếu User ID:** helper subscriber trước đây trả danh sách rỗng khi ID không hợp lệ, có thể khiến hàm untrack xóa record chung. Đã đổi sang giữ nguyên subscriber và trả `removed: false`. Các method Durable Object `untrackPlayer` / `untrackClan` tự xác minh Snowflake; chỉ nhánh điều khiển máy chủ có cờ `allowAll` rõ ràng mới được xóa toàn record. API Player delete nằm sau `BOT_CONTROL_SECRET`.
+2. **Danh sách cá nhân từ tin nhắn công khai:** đánh dấu các thao tác `coc_tracked_*`, lịch sử Player, menu danh sách Player/Clan và nút `coc_home` là private-only. Khi interaction nguồn là public, Worker defer dưới dạng ephemeral thay vì cập nhật tin nhắn công khai.
+3. **Discord 429:** giữ `retry_after` trong JSON hoặc header `Retry-After` qua lớp Discord request và truyền tới retry policy. Thời gian retry là giá trị lớn hơn giữa exponential backoff và thời gian Discord yêu cầu; giá trị Retry-After được chặn tối đa 24 giờ. Retry vẫn hữu hạn 8 lần theo policy hiện tại.
+4. **Giới hạn Player:** giới hạn lưu trữ là 100 Player/guild; cập nhật nội dung hướng dẫn Việt/Anh để không còn hiển thị 50.
+5. **Chuẩn bị rollback chỉ mục hoạt động:** khi meta phân trang đã tồn tại, không tự xóa khóa legacy có thể vừa được khôi phục để làm snapshot rollback.
+
+### Kiểm thử bổ sung
+
+- Node tests bao phủ subscriber ID thiếu/sai, quyền xóa của người đăng ký hợp lệ, migrate/restore chỉ mục legacy, Retry-After và nội dung giới hạn Player.
+- Worker runtime bổ sung kiểm tra Player/Clan untrack thiếu actor, cờ xóa toàn record, các màn hình cá nhân từ message public, và gửi DM khi Discord trả 429 với `Retry-After: 90`.
+- Kiểm thử Worker Interaction sử dụng payload được ký Ed25519 và Discord REST/webhook giả lập qua MSW.
+
+### CI sau đối chiếu
+
+GitHub Actions run **46417650663**, commit **a5c6cab93ff66957027678b282944cca54c9654d**, job **141844332306**: `success`.
+
+- Node: **93/93 PASS**.
+- Workers Vitest: **5 files, 41/41 PASS** (9 outbox/polling/alarm, 7 delivery, 11 tracking-interaction ownership, 7 owner management, 7 DO tracking ownership).
+- Tổng: **134/134 automated tests PASS**.
+- Wrangler **4.169.1 dry-run PASS**, upload **1100.18 KiB / 236.50 KiB gzip**; lệnh thoát ở chế độ dry-run, không deploy.
+
+### Giới hạn nghiệm thu và production
+
+- Test vẫn dùng Discord token giả lập, Ed25519 test key, MSW và Workers Vitest runtime; chưa gửi lệnh, DM hoặc thông báo lên tài khoản/kênh Discord thật.
+- Chưa xác minh Clash of Clans API thật, quyền Discord server thật, Cron/alarm dài hạn hoặc tình huống production chạy qua nhiều chu kỳ.
+- Không chạy deploy, không tạo Cloudflare version mới, không chuyển traffic và không sửa namespace/SQLite hoặc dữ liệu production trong đợt audit này.
+- Production giữ nguyên theo trạng thái đã xác minh gần nhất: Worker v283, deployment `c3288ab3-e71b-445f-b06b-886a7c84ca55`, 100% traffic; namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Staged Worker v290 vẫn được tạo từ commit cũ và không chứa source mới nhất; **không triển khai v290**.
+- Trạng thái thực nghiệm Discord thật vẫn là **NOT TESTED**; cần nghiệm thu bằng tài khoản chủ bot và tài khoản thường trước bất kỳ lần triển khai nào.

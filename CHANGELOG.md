@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Audit nhánh phát triển BOT-COC-LIO
+
+- Fail-closed khi bỏ theo dõi Player/Clan thiếu Discord User ID; không còn nguy cơ xóa subscriber của người khác bằng actor ID rỗng.
+- Bắt buộc ephemeral cho menu danh sách Player/Clan, trang theo dõi, lịch sử cá nhân và dashboard khi tương tác xuất phát từ tin nhắn công khai.
+- Truyền Discord Retry-After từ REST response tới notification outbox; giữ exponential backoff, tối đa 8 lần thử và giới hạn Retry-After 24 giờ.
+- Giữ lại legacy activity-index snapshot sau bước chuẩn bị rollback.
+- Sửa nội dung giới hạn Player/guild từ 50 thành 100 theo giới hạn thực tế trong Durable Object.
+- CI nhánh phát triển: 93 Node + 41 Workers = 134/134 PASS; Wrangler dry-run PASS. Đây là mã nguồn nhánh phát triển, chưa phải release/deployment production.
+
 ## 2026-11-30 — Discord bot v283: sửa lỗi cập nhật Components V2
 
 - Khắc phục lỗi Discord API 400 `MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2` khi một nút trên tin nhắn Components V2 tạo phản hồi dạng embed/nội dung cũ.
