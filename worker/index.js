@@ -5390,10 +5390,48 @@ function buildTrackedPlayerSnapshot(player) {
 __name(buildTrackedPlayerSnapshot, "buildTrackedPlayerSnapshot");
 function normalizeTrackedPlayerBattleLog(response) {
   const raw = Array.isArray(response) ? response : Array.isArray(response?.items) ? response.items : [];
-  const normalizeResources = (list) => (Array.isArray(list) ? list : []).slice(0, 10).map((resource) => ({ name: textOrNull(resource?.name || resource?.type || resource?.resource || resource?.id, 30) || "Tài nguyên", amount: numberOrNull6(resource?.amount ?? resource?.value) })).filter((resource) => resource.amount !== null).sort((a, b) => a.name.localeCompare(b.name));
-  const entries = raw.slice(0, 30).map((entry) => ({ battleTimestamp: textOrNull(entry?.battleTimestamp || entry?.timestamp || entry?.battleTime, 50), battleType: textOrNull(entry?.battleType, 40), attack: booleanOrNull(entry?.attack), opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20), opponentName: textOrNull(entry?.opponentName, 80), opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel), stars: numberOrNull6(entry?.stars), destructionPercentage: numberOrNull6(entry?.destructionPercentage), duration: numberOrNull6(entry?.battleTime ?? entry?.duration), lootedResources: normalizeResources(entry?.lootedResources), extraLootedResources: normalizeResources(entry?.extraLootedResources), availableLoot: normalizeResources(entry?.availableLoot), armyShareCode: textOrNull(entry?.armyShareCode, 200) })).filter((entry) => entry.battleTimestamp);
+  const normalizeResources = (list) => (Array.isArray(list) ? list : []).slice(0, 10).map((resource) => ({
+    name: textOrNull(resource?.name || resource?.type || resource?.resource || resource?.id, 30) || "Tài nguyên",
+    amount: numberOrNull6(resource?.amount ?? resource?.value)
+  })).filter((resource) => resource.amount !== null).sort((a, b) => a.name.localeCompare(b.name));
+  const entries = raw.slice(0, 30).map((entry) => {
+    const rawTimestamp = entry?.battleTimestamp ?? entry?.timestamp ?? entry?.battleTime ?? null;
+    return {
+      battleTimestamp: rawTimestamp === null ? null : textOrNull(String(rawTimestamp), 50),
+      battleId: entry?.id === undefined && entry?.battleId === undefined ? null : textOrNull(String(entry?.id ?? entry?.battleId), 50),
+      battleType: textOrNull(entry?.battleType, 40),
+      attack: booleanOrNull(entry?.attack),
+      opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20),
+      opponentName: textOrNull(entry?.opponentName, 80),
+      opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel),
+      stars: numberOrNull6(entry?.stars),
+      destructionPercentage: numberOrNull6(entry?.destructionPercentage),
+      duration: numberOrNull6(entry?.battleTime ?? entry?.duration),
+      lootedResources: normalizeResources(entry?.lootedResources),
+      extraLootedResources: normalizeResources(entry?.extraLootedResources),
+      availableLoot: normalizeResources(entry?.availableLoot),
+      armyShareCode: textOrNull(entry?.armyShareCode, 200)
+    };
+  });
   const unique = new Map();
-  for (const entry of entries) { const key = [entry.battleTimestamp, entry.attack === true ? "A" : entry.attack === false ? "D" : "?", entry.opponentPlayerTag || "", entry.battleType || ""].join("|"); if (!unique.has(key)) unique.set(key, { ...entry, key }); }
+  for (const entry of entries) {
+    // Do not discard an otherwise useful battle just because its timestamp is absent.
+    // Other stable fields provide a deterministic fallback identity for such payloads.
+    const key = [
+      entry.battleId || "",
+      entry.battleTimestamp || "untimed",
+      entry.attack === true ? "A" : entry.attack === false ? "D" : "?",
+      entry.opponentPlayerTag || entry.opponentName || "",
+      entry.battleType || "",
+      entry.stars ?? "",
+      entry.destructionPercentage ?? "",
+      entry.duration ?? "",
+      JSON.stringify(entry.lootedResources),
+      JSON.stringify(entry.extraLootedResources),
+      JSON.stringify(entry.availableLoot)
+    ].join("|");
+    if (!unique.has(key)) unique.set(key, { ...entry, key });
+  }
   return [...unique.values()].slice(0, 30);
 }
 __name(normalizeTrackedPlayerBattleLog, "normalizeTrackedPlayerBattleLog");
@@ -5412,25 +5450,30 @@ function mergeTrackedPlayerSnapshot(previous, current) {
     const newValue = field2.type === "number" ? numberOrNull6(next[field2.key]) : field2.type === "boolean" ? booleanOrNull(next[field2.key]) : textOrNull(next[field2.key], 100);
     merged[field2.key] = newValue === null ? oldValue : newValue;
   }
-  merged.battleLog = Array.isArray(next.battleLog) && next.battleLog.length ? next.battleLog.slice(0, 30) : Array.isArray(before.battleLog) ? before.battleLog.slice(0, 30) : Array.isArray(next.battleLog) ? [] : null;
-  merged.leagueHistory = Array.isArray(next.leagueHistory) && next.leagueHistory.length ? next.leagueHistory.slice(0, 30) : Array.isArray(before.leagueHistory) ? before.leagueHistory.slice(0, 30) : Array.isArray(next.leagueHistory) ? [] : null;
+  merged.battleLog = Array.isArray(next.battleLog) ? next.battleLog.slice(0, 30) : Array.isArray(before.battleLog) ? before.battleLog.slice(0, 30) : null;
+  merged.leagueHistory = Array.isArray(next.leagueHistory) ? next.leagueHistory.slice(0, 30) : Array.isArray(before.leagueHistory) ? before.leagueHistory.slice(0, 30) : null;
   for (const collection of COLLECTIONS) {
     const oldItems = Array.isArray(before[collection.key]) ? before[collection.key] : [];
     const newItems = Array.isArray(next[collection.key]) ? next[collection.key] : null;
-    const byKey = new Map(oldItems.filter(isRecord12).map((item) => [itemKey(item), item]));
-    if (newItems) {
+    const oldByKey = new Map(oldItems.filter(isRecord12).map((item) => [itemKey(item), item]));
+    const nextByKey = new Map();
+    if (newItems === null) {
+      // Missing/partial collection: preserve the previous complete collection.
+      for (const item of oldItems) if (isRecord12(item)) nextByKey.set(itemKey(item), item);
+    } else {
+      // A present array is authoritative, including []: removed items must disappear.
       for (const item of newItems) {
         if (!isRecord12(item)) continue;
         const key = itemKey(item);
-        const oldItem = byKey.get(key) || {};
+        const oldItem = oldByKey.get(key) || {};
         const combined = { ...oldItem };
         for (const field2 of ["id", "name", "village", "level", "maxLevel", "value", "target", "stars", "superTroopIsActive"]) {
           if (item[field2] !== null && item[field2] !== void 0 && item[field2] !== "") combined[field2] = item[field2];
         }
-        byKey.set(key, combined);
+        nextByKey.set(key, combined);
       }
     }
-    merged[collection.key] = [...byKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
+    merged[collection.key] = [...nextByKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
   }
   return merged;
 }
@@ -5482,7 +5525,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
       const availableLoot = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
       const parts = [battle.battleType, opponent, result, resources ? "Cướp được: " + resources : "", availableLoot ? "Có thể cướp: " + availableLoot : ""].filter(Boolean);
-      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp });
+      addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp || "Không có dấu thời gian" });
     }
   }
   for (const collection of COLLECTIONS) {
