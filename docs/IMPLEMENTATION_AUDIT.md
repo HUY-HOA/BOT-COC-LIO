@@ -347,3 +347,31 @@ Production vẫn v283; không upload hoặc deploy nhánh này.
 - PASS: Cloudflare tiếp nhận module graph, resolve các module đã khai báo và lưu version 284 với metadata/runtime export đúng.
 - NOT TESTED: chạy fetch/interaction thực tế trên v284; end-to-end Discord; các tác vụ Cron/Alarm; request với dữ liệu thật.
 - NOT DONE: triển khai v284. Production vẫn chạy v283.
+
+
+## 18. Tách xác minh chữ ký Discord interaction (2026-11-30)
+
+Đã thêm `src/security/discord_interaction.js`, chuyển `verifyDiscordInteractionRequest` cùng các pattern kiểm tra ra khỏi Worker bundle; call site trước khi parse payload vẫn giữ nguyên.
+
+- Kiểm tra public key Ed25519 64 ký tự hex, signature 128 ký tự hex, timestamp dạng số.
+- Kiểm tra độ lệch thời gian mặc định 5 phút.
+- Ký nội dung `timestamp + body` và xác minh bằng WebCrypto Ed25519.
+- Không thay đổi thứ tự xử lý: xác minh chữ ký thành công mới parse JSON interaction.
+
+### Kiểm thử Ed25519
+
+Đã chạy 8/8 bài test trên Node.js v22.16.0, dùng khóa Ed25519 sinh ngẫu nhiên trong WebCrypto:
+1. Chữ ký hợp lệ được chấp nhận.
+2. Body bị sửa bị từ chối.
+3. Signature bị sửa bị từ chối.
+4. Timestamp quá hạn mặc định bị từ chối.
+5. Request đúng trên ranh giới skew cấu hình được chấp nhận.
+6. Public key/signature/timestamp không đúng định dạng bị từ chối.
+7. Thiếu header hoặc body không phải Uint8Array bị từ chối.
+8. Clock parameter âm/không hữu hạn bị từ chối.
+
+Tổng kiểm thử hành vi module đã chạy riêng hiện là **47/47 PASS** (8 subscriber + 6 filter + 5 shared-secret + 7 delivery-target + 13 delivery-policy/event-ID + 8 Discord Ed25519). Đây chưa phải test toàn bộ repository hay E2E Discord.
+
+Static scan Worker hiện SHA `d6433fd74da43ad4e55f91e9d15a7821701ff8e5`: **11/11 PASS**, bao gồm xác minh Ed25519 đã import đúng, inline verifier đã bỏ, call site bảo vệ request còn nguyên, 6 module imports, `/coc`, DO/storage, outbox, limits/history, owner/DM, poll limits và Components V2 v283 fix.
+
+Production vẫn v283; chưa upload version 285, chưa tạo deployment.
