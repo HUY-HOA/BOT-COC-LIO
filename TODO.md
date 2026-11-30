@@ -62,7 +62,7 @@
 - Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
 - Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
 - Worker Discord bot mới nhất nhận 100% traffic: version 278 (`0f5d77d8-fe6d-49ee-af6f-a13b302f79b4`), deployment `895ee46d-697e-4c87-b721-03d6a063de9d`. Web dashboard Worker version 5 (`26d26ce7-4099-4ee5-af6e-3031430defd3`), deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`.
-- Lưu ý: `worker/index.js` trong repo vẫn là snapshot cũ v256; không deploy lại file đó lên bot gốc. Worker live v278 đã được cập nhật trực tiếp trên Cloudflare và còn giữ nguyên dữ liệu Durable Object.
+- [x] Đồng bộ `worker/index.js` theo snapshot Worker v278; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v278 giữ nguyên namespace dữ liệu cũ.
 
 ## Bảo mật
 
