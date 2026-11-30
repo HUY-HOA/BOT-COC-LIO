@@ -655,3 +655,24 @@ GitHub Actions run mới nhất **`46409328571`**, commit **`027dbb4a7aa201ac923
 - Tổng: **108/108 automated tests PASS**.
 
 Test vẫn chạy với fake bot token, Ed25519 key và MSW Discord API; không đụng tài khoản Discord hoặc channel thật. Source Worker không đổi trong lượt này; staged version v290 vẫn khớp code Worker.
+
+
+## 27. Durable Object kiểm thử quyền sở hữu đăng ký Player/Clan theo người dùng (2026-11-30)
+
+Đã thêm `tests/workers/tracking-ownership.test.mjs` và chạy trực tiếp các RPC trên `DiscordGateway` trong Cloudflare Workers Vitest runtime.
+
+**4/4 test PASS:**
+1. Hai người cùng đăng ký một Player; `getTrackedPlayers(guild,userId)` chỉ trả đăng ký của user tương ứng.
+2. User 1 bỏ theo dõi Player: đăng ký User 2 và record Player vẫn còn; User 1 không còn thấy record. Khi User 2 là người cuối cùng bỏ theo dõi, list Player trống.
+3. Hai người cùng đăng ký một Clan; `getTrackedClans(guild,userId)` chỉ trả đăng ký của user tương ứng; bỏ theo dõi một người không xóa đăng ký của người còn lại; xóa người cuối cùng thì Clan không còn trong danh sách.
+4. Một user không đăng ký gọi untrack Player/Clan không thể xóa hoặc tác động đăng ký của người khác.
+
+### CI sau bổ sung
+
+GitHub Actions run **`46409912934`**, commit **`de348976ce3001a6177752b33eb86a430f43f8a3`**, job **`141817839680`**: `success`.
+- Node: **85/85 PASS**.
+- Workers Vitest: **4 files, 27/27 PASS** (9 outbox/polling/alarm + 7 delivery + 7 owner-management + 4 tracking-ownership).
+- Wrangler `4.169.1` dry-run: PASS, **1098.58 KiB / 236.13 KiB gzip**.
+- Tổng: **112/112 automated tests PASS**.
+
+Không có thay đổi production code trong lượt này; test trực tiếp xác nhận các method DO và cấu trúc dữ liệu hiện tại. Worker v283 và namespace SQLite production không bị tác động.
