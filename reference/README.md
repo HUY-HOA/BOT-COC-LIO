@@ -3,7 +3,7 @@
 This branch contains a standalone, testable foundation for the BOT-COC-LIO notification no-loss repair.
 
 - `reference/notification-chunking.mjs`: lossless line-boundary chunking with explicit fail-closed behavior.
-- `reference/notification-outbox-parts.mjs`: persisted part cursor state transitions.
+- `reference/notification-outbox-parts.mjs`: persisted part cursor state transitions plus lazy, exact-content migration for eligible legacy v298 targets.
 - `reference/schema-diff.mjs`: recursive field discovery, serializable registry merge, schema change events and safe JSON snapshot diff with stable-key arrays.
 - `wrangler.local.jsonc` / `LOCAL_DEVELOPMENT.md`: isolated local build/dev harness using a separate Worker name and local SQLite namespace.
 - `tests/*.test.mjs`: regression tests for content preservation, restart/retry, dynamic schema discovery and no false removals from partial collections.
