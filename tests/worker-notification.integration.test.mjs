@@ -305,7 +305,7 @@ function messagesFor(calls, channelId) {
 
 test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
   const storage = new MemoryStorage();
-  const mock = installDiscordMock();
+  const mock = installDiscordMock([200, 500]);
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
@@ -325,9 +325,16 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
 
     await gateway.flushChangeNotificationOutbox();
-    const afterFirstPass = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
+    const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(pendingEntries.size, 1, "a simulated retryable failure must leave the outbox pending");
+    const [pendingKey, afterFirstPass] = [...pendingEntries.entries()];
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
+    for (const target of afterFirstPass.targets) {
+      if (target.state === "pending") target.nextAttemptAt = 0;
+    }
+    afterFirstPass.nextAttemptAt = 0;
+    await storage.put(pendingKey, afterFirstPass);
 
     const restarted = await instantiateGateway(storage);
     await drainOutbox(storage, restarted);
