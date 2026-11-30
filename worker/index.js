@@ -16018,6 +16018,173 @@ var DiscordGateway = class extends DurableObject {
       return { scanned, deleted, trimmed, complete: scanned < 50 };
     });
   }
+  async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
+    const safeKind = kind === "player" ? "player" : kind === "clan" ? "clan" : "";
+    const safeGuild = String(guildId || "");
+    const safeTag = safeKind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
+    const safeEndpoint = String(endpoint || "").toLowerCase();
+    if (!safeKind || !/^\d{16,22}$/.test(safeGuild) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag) || !/^[a-z][a-z0-9_]{1,39}$/.test(safeEndpoint)) {
+      throw new TypeError("Invalid API snapshot identity.");
+    }
+    const raw = JSON.stringify(payload);
+    if (typeof raw !== "string") throw new TypeError("API response is not JSON serializable.");
+    const byteLength = new TextEncoder().encode(raw).byteLength;
+    const root = "coc_api_snapshot:" + safeKind + ":" + safeGuild + ":" + safeTag.slice(1) + ":" + safeEndpoint;
+    const headKey = root + ":head";
+    const registryKey = root + ":fields";
+    const pendingKey = root + ":pending_schema";
+    if (byteLength > 524288) {
+      throw new RangeError("API snapshot exceeds the 512 KiB per-response safety budget; snapshot was not truncated.");
+    }
+    const digestBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    const digest = Array.from(new Uint8Array(digestBuffer)).map((value) => value.toString(16).padStart(2, "0")).join("");
+    const version = digest.slice(0, 24);
+    const previousHead = await this.ctx.storage.get(headKey);
+    if (previousHead?.currentVersion !== version) {
+      const chunks = {};
+      const chunkPrefix = root + ":v:" + version + ":";
+      const chunkSize = 12000;
+      let chunkCount = 0;
+      for (let offset = 0; offset < raw.length; offset += chunkSize) {
+        chunks[chunkPrefix + String(chunkCount).padStart(3, "0")] = raw.slice(offset, offset + chunkSize);
+        chunkCount++;
+      }
+      if (chunkCount < 1 || chunkCount > 64) throw new RangeError("API snapshot chunk count is outside the safe storage budget.");
+      await this.ctx.storage.put(chunks);
+      const head = {
+        schemaVersion: 1,
+        endpoint: safeEndpoint,
+        currentVersion: version,
+        previousVersion: String(previousHead?.currentVersion || ""),
+        sha256: digest,
+        byteLength,
+        chunkCount,
+        complete: complete === true,
+        observedAt: Date.now()
+      };
+      await this.ctx.storage.put(headKey, head);
+      const oldVersions = await this.ctx.storage.list({ prefix: root + ":v:" });
+      const keep = new Set([head.currentVersion, head.previousVersion].filter(Boolean));
+      const remove = [];
+      for (const key of oldVersions.keys()) {
+        const suffix = String(key).slice((root + ":v:").length);
+        const storedVersion = suffix.split(":")[0];
+        if (!keep.has(storedVersion)) remove.push(key);
+      }
+      if (remove.length) await this.ctx.storage.delete(remove);
+    } else {
+      await this.ctx.storage.put(headKey, { ...previousHead, observedAt: Date.now(), complete: complete === true });
+    }
+
+    const registry = await this.ctx.storage.get(registryKey);
+    const rows = Array.isArray(registry) ? registry : [];
+    const byPath = new Map(rows.filter((row) => row && typeof row.path === "string").map((row) => [row.path, {
+      ...row,
+      types: Array.isArray(row.types) ? [...row.types] : [row.type].filter(Boolean)
+    }]));
+    const observed = new Map();
+    const visit = (value, path, parentPath, depth) => {
+      if (depth > 24 || observed.size > 5000) throw new RangeError("API schema discovery exceeded its safe traversal budget.");
+      const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value === "object" ? "object" : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : typeof value;
+      observed.set(path, { path, parentPath, type });
+      if (Array.isArray(value)) {
+        for (const item of value) visit(item, path + "[]", path, depth + 1);
+      } else if (value && typeof value === "object") {
+        for (const key of Object.keys(value).sort()) {
+          visit(value[key], path === "$" ? key : path + "." + key, path === "$" ? null : path, depth + 1);
+        }
+      }
+    };
+    visit(payload, "$", null, 0);
+    const now = Date.now();
+    const nextRegistry = [];
+    const pending = await this.ctx.storage.get(pendingKey);
+    const pendingEvents = Array.isArray(pending) ? pending : [];
+    const pendingById = new Map(pendingEvents.filter((event) => event && typeof event.eventKey === "string").map((event) => [event.eventKey, event]));
+    const newEvents = [];
+    for (const field of observed.values()) {
+      const prior = byPath.get(field.path);
+      if (!prior) {
+        const event = {
+          eventKey: safeEndpoint + "|" + field.path + "|" + field.type,
+          endpoint: safeEndpoint,
+          path: field.path,
+          eventType: "FIELD_DISCOVERED",
+          beforeType: "Chưa ghi nhận",
+          afterType: field.type,
+          detectedAt: now
+        };
+        if (!pendingById.has(event.eventKey)) {
+          pendingById.set(event.eventKey, event);
+          newEvents.push(event);
+        }
+        byPath.set(field.path, {
+          path: field.path,
+          parentPath: field.parentPath,
+          types: [field.type],
+          firstSeenAt: now,
+          lastSeenAt: now,
+          observations: 1
+        });
+      } else {
+        const types = new Set(prior.types || []);
+        if (!types.has(field.type)) {
+          const event = {
+            eventKey: safeEndpoint + "|" + field.path + "|" + field.type,
+            endpoint: safeEndpoint,
+            path: field.path,
+            eventType: "FIELD_TYPE_CHANGED",
+            beforeType: [...types].sort().join(" / ") || "unknown",
+            afterType: field.type,
+            detectedAt: now
+          };
+          if (!pendingById.has(event.eventKey)) {
+            pendingById.set(event.eventKey, event);
+            newEvents.push(event);
+          }
+          types.add(field.type);
+        }
+        byPath.set(field.path, {
+          ...prior,
+          parentPath: prior.parentPath ?? field.parentPath,
+          types: [...types].sort(),
+          firstSeenAt: Number(prior.firstSeenAt || now),
+          lastSeenAt: now,
+          observations: Number(prior.observations || 0) + 1
+        });
+      }
+    }
+    for (const row of byPath.values()) nextRegistry.push(row);
+    nextRegistry.sort((left, right) => left.path.localeCompare(right.path));
+    if (nextRegistry.length > 5000) throw new RangeError("API field registry exceeds its 5000-path budget.");
+    const nextPending = [...pendingById.values()].slice(-1000);
+    await this.ctx.storage.put({
+      [registryKey]: nextRegistry,
+      [pendingKey]: nextPending
+    });
+    return nextPending.map((event) => ({
+      key: "api_schema." + safeEndpoint + "." + event.path + "." + event.eventType,
+      type: "text",
+      labelVi: (event.eventType === "FIELD_DISCOVERED" ? "Phát hiện trường API mới" : "Kiểu dữ liệu API thay đổi") + " • " + safeEndpoint + " • " + event.path,
+      labelEn: (event.eventType === "FIELD_DISCOVERED" ? "New API field discovered" : "API field type changed") + " • " + safeEndpoint + " • " + event.path,
+      before: event.beforeType,
+      after: event.afterType,
+      apiSchemaEventKey: event.eventKey,
+      apiSchemaEndpoint: safeEndpoint
+    }));
+  }
+  async acknowledgeApiSchemaChanges(kind, guildId, tag, endpoint, eventKeys) {
+    const safeTag = kind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
+    if (!/^(player|clan)$/.test(String(kind || "")) || !/^\d{16,22}$/.test(String(guildId || "")) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag)) return;
+    const root = "coc_api_snapshot:" + kind + ":" + guildId + ":" + safeTag.slice(1) + ":" + String(endpoint || "");
+    const pendingKey = root + ":pending_schema";
+    const current = await this.ctx.storage.get(pendingKey);
+    if (!Array.isArray(current)) return;
+    const acknowledged = new Set(Array.isArray(eventKeys) ? eventKeys : []);
+    const remaining = current.filter((event) => !acknowledged.has(event?.eventKey));
+    if (remaining.length) await this.ctx.storage.put(pendingKey, remaining);
+    else await this.ctx.storage.delete(pendingKey);
+  }
   async cocTrackingRequest(path) {
     const semaphore = this.cocTrackingSemaphore || (this.cocTrackingSemaphore = { limit: 4, active: 0, waiters: [], nextStartAt: 0 });
     await new Promise((resolve) => {
@@ -16494,19 +16661,33 @@ var DiscordGateway = class extends DurableObject {
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
-        const requests = [this.cocTrackingRequest('/clans/' + tagPath(tag)), this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar')];
+        const requests = [
+          this.cocTrackingRequest('/clans/' + tagPath(tag)),
+          this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar'),
+          this.cocTrackingRequest('/clans/' + tagPath(tag) + '/members?limit=50')
+        ];
         if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=10'));
         if (pollRaid) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=1'));
         if (pollCwl) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar/leaguegroup'));
         const results = await Promise.allSettled(requests);
         const profileResult = results[0];
         const warResult = results[1];
-        let resultIndex = 2;
+        const memberResult = results[2];
+        let resultIndex = 3;
         const warLogResult = pollWarLog ? results[resultIndex++] : null;
         const raidResult = pollRaid ? results[resultIndex++] : null;
         const cwlResult = pollCwl ? results[resultIndex++] : null;
         if (profileResult.status !== 'fulfilled') { clanApiCache.set(tag, { error: profileResult.reason }); continue; }
-        const cached = { clan: profileResult.value, war: warResult.status === 'fulfilled' ? warResult.value : null, warError: warResult.status === 'rejected' ? warResult.reason : null };
+        const memberItems = memberResult?.status === "fulfilled" && Array.isArray(memberResult.value?.items) ? memberResult.value.items : null;
+        const memberListComplete = Array.isArray(memberItems) && memberItems.length === Number(profileResult.value?.members);
+        const cached = {
+          clan: profileResult.value,
+          memberList: memberListComplete ? memberItems : null,
+          memberListComplete,
+          memberError: memberResult?.status === "rejected" ? memberResult.reason : null,
+          war: warResult.status === 'fulfilled' ? warResult.value : null,
+          warError: warResult.status === 'rejected' ? warResult.reason : null
+        };
         if (pollWarLog) {
           if (warLogResult?.status === 'fulfilled') { cached.warLog = warLogResult.value; await this.ctx.storage.put(warLogKey, now); }
           else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
@@ -16558,7 +16739,7 @@ var DiscordGateway = class extends DurableObject {
         if (cachedClan?.error) throw cachedClan.error;
         const clan = cachedClan?.clan;
         if (!clan) throw new Error("Clan API prefetch result missing.");
-        const fresh = buildTrackedClanSnapshot(clan);
+        const fresh = buildTrackedClanSnapshot(cachedClan.memberListComplete ? { ...clan, memberList: cachedClan.memberList } : clan);
         if (cachedClan.war) {
           const warSnapshot = buildTrackedClanWarSnapshot(cachedClan.war, tag);
           if (warSnapshot) fresh.currentWar = warSnapshot;
