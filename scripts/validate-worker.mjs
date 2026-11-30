@@ -64,9 +64,22 @@ function loadFunctions(names, extra = {}) {
 
 // API field inventory: unknown nested fields are found; curated fields and secret-like keys are ignored.
 {
-  const { buildUnknownApiFieldInventory, diffUnknownApiFieldInventory } = loadFunctions([
-    "buildUnknownApiFieldInventory", "diffUnknownApiFieldInventory"
+  const {
+    buildUnknownApiFieldInventory, diffUnknownApiFieldInventory,
+    hasFiniteApiNumber, isCompleteTrackedPlayerApiResponse, isCompleteTrackedClanApiResponse,
+    mergeUnknownApiFieldInventory, diffCompleteUnknownApiFieldInventory
+  } = loadFunctions([
+    "buildUnknownApiFieldInventory", "diffUnknownApiFieldInventory",
+    "hasFiniteApiNumber", "isCompleteTrackedPlayerApiResponse", "isCompleteTrackedClanApiResponse",
+    "mergeUnknownApiFieldInventory", "diffCompleteUnknownApiFieldInventory"
   ]);
+  assert.equal(hasFiniteApiNumber(null), false);
+  assert.equal(hasFiniteApiNumber(""), false);
+  assert.equal(isCompleteTrackedPlayerApiResponse({tag:"#ABC123",name:"LIO",townHallLevel:17,expLevel:240}), true);
+  assert.equal(isCompleteTrackedPlayerApiResponse({tag:"#ABC123",name:"LIO"}), false);
+  assert.equal(isCompleteTrackedClanApiResponse({tag:"#XYZ123",name:"Clan",clanLevel:20,members:45,memberList:[]}), true);
+  assert.equal(isCompleteTrackedClanApiResponse({tag:"#XYZ123",name:"Clan",clanLevel:20,members:45}), false);
+
   const handled = new Set(["name", "league.name"]);
   const first = buildUnknownApiFieldInventory({
     name: "Player", league: { name: "Gold" },
@@ -100,6 +113,32 @@ function loadFunctions(names, extra = {}) {
   const removed = [];
   diffUnknownApiFieldInventory(first, {}, removed, "clan");
   assert.ok(removed.some((item) => item.key.includes("newMetric.removed")));
+
+  const fullCurrent = {apiFieldInventory:first, apiFieldInventoryComplete:true};
+  const baseline = mergeUnknownApiFieldInventory({}, fullCurrent);
+  const initialDiff = [];
+  diffCompleteUnknownApiFieldInventory({}, fullCurrent, initialDiff, "player");
+  assert.equal(initialDiff.length, 0, "The first complete inventory is a baseline, not a change event.");
+
+  const partialCurrent = {apiFieldInventory:{}, apiFieldInventoryComplete:false};
+  const preserved = mergeUnknownApiFieldInventory(baseline, partialCurrent);
+  assert.equal(preserved.apiFieldInventoryComplete, false);
+  assert.equal(preserved.apiFieldInventoryBaselineComplete, true);
+  assert.equal(JSON.stringify(preserved.apiFieldInventory), JSON.stringify(baseline.apiFieldInventory));
+  const partialDiff = [];
+  diffCompleteUnknownApiFieldInventory(baseline, partialCurrent, partialDiff, "player");
+  assert.equal(partialDiff.length, 0, "A partial profile response must not create field-removal events.");
+
+  const completeWithoutNewMetric = {};
+  for (const [key, value] of Object.entries(first)) {
+    if (key !== "newMetric") completeWithoutNewMetric[key] = value;
+  }
+  const laterDiff = [];
+  diffCompleteUnknownApiFieldInventory(preserved, {
+    apiFieldInventory:completeWithoutNewMetric,
+    apiFieldInventoryComplete:true
+  }, laterDiff, "player");
+  assert.ok(laterDiff.some((item) => item.key.includes("newMetric.removed")), "A removal is detected after a later complete response.");
 
   const bounded = buildUnknownApiFieldInventory(
     Object.fromEntries(Array.from({ length: 300 }, (_, i) => ["field" + i, i])),

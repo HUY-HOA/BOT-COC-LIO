@@ -5352,6 +5352,44 @@ async function markExtraPollFailure(storage,key,error,now=Date.now()) {
   await storage.put(retryKey,{attempts,nextAttemptAt:now+delay,lastError:String(error?.message||error||"API request failed").slice(0,160)});
 }
 
+
+function hasFiniteApiNumber(value) {
+  return value !== null && value !== void 0 && value !== "" && Number.isFinite(Number(value));
+}
+function isCompleteTrackedPlayerApiResponse(source) {
+  return Boolean(source && typeof source === "object" && !Array.isArray(source) &&
+    typeof source.tag === "string" && source.tag.trim() &&
+    typeof source.name === "string" && source.name.trim() &&
+    hasFiniteApiNumber(source.townHallLevel) &&
+    hasFiniteApiNumber(source.expLevel));
+}
+function isCompleteTrackedClanApiResponse(source) {
+  return Boolean(source && typeof source === "object" && !Array.isArray(source) &&
+    typeof source.tag === "string" && source.tag.trim() &&
+    typeof source.name === "string" && source.name.trim() &&
+    hasFiniteApiNumber(source.clanLevel) &&
+    hasFiniteApiNumber(source.members) &&
+    Array.isArray(source.memberList));
+}
+function mergeUnknownApiFieldInventory(previous, current) {
+  const before = previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {};
+  const next = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+  const complete = next.apiFieldInventoryComplete === true;
+  const oldInventory = before.apiFieldInventory && typeof before.apiFieldInventory === "object" ? before.apiFieldInventory : {};
+  const newInventory = next.apiFieldInventory && typeof next.apiFieldInventory === "object" ? next.apiFieldInventory : {};
+  return {
+    apiFieldInventory: complete ? newInventory : oldInventory,
+    apiFieldInventoryComplete: complete,
+    apiFieldInventoryBaselineComplete: complete || before.apiFieldInventoryBaselineComplete === true
+  };
+}
+function diffCompleteUnknownApiFieldInventory(previous, current, changes, scope, maxChanges = 1000) {
+  const before = previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {};
+  const next = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+  if (next.apiFieldInventoryComplete !== true || before.apiFieldInventoryBaselineComplete !== true) return;
+  diffUnknownApiFieldInventory(before.apiFieldInventory, next.apiFieldInventory, changes, scope, maxChanges);
+}
+
 var PLAYER_API_HANDLED_PATHS = new Set([
   ...SCALAR_FIELDS.map((field) => field.key),
   "tag","role","clan.name","clan.tag","clan.role","league.name","leagueTier.name","leagueTier.id","builderBaseLeague.name",
@@ -5477,6 +5515,7 @@ function buildTrackedPlayerSnapshot(player) {
     snapshot[collection.key] = normalizeCollection(collectionValue, collection.key);
   }
   snapshot.apiFieldInventory = buildUnknownApiFieldInventory(source, PLAYER_API_HANDLED_PATHS);
+  snapshot.apiFieldInventoryComplete = isCompleteTrackedPlayerApiResponse(source);
   return snapshot;
 }
 __name(buildTrackedPlayerSnapshot, "buildTrackedPlayerSnapshot");
@@ -5528,7 +5567,10 @@ function mergeTrackedPlayerSnapshot(previous, current) {
     }
     merged[collection.key] = [...nextByKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
   }
-  merged.apiFieldInventory = next.apiFieldInventory && typeof next.apiFieldInventory === "object" ? next.apiFieldInventory : before.apiFieldInventory && typeof before.apiFieldInventory === "object" ? before.apiFieldInventory : {};
+  const apiInventoryState = mergeUnknownApiFieldInventory(before, next);
+  merged.apiFieldInventory = apiInventoryState.apiFieldInventory;
+  merged.apiFieldInventoryComplete = apiInventoryState.apiFieldInventoryComplete;
+  merged.apiFieldInventoryBaselineComplete = apiInventoryState.apiFieldInventoryBaselineComplete;
   return merged;
 }
 function addChange(changes, change) {
@@ -5671,7 +5713,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
       }
     }
   }
-  diffUnknownApiFieldInventory(before.apiFieldInventory, after.apiFieldInventory, changes, "player", 200);
+  diffCompleteUnknownApiFieldInventory(previous, current, changes, "player", 200);
   return changes;
 }
 function safeDiscordText(value) {
@@ -6274,6 +6316,7 @@ function buildTrackedClanSnapshot(clan) {
     memberList: normalizeTrackedClanMemberList(source.memberList, source.members)
   };
   snapshot.apiFieldInventory = buildUnknownApiFieldInventory(source, CLAN_API_HANDLED_PATHS);
+  snapshot.apiFieldInventoryComplete = isCompleteTrackedClanApiResponse(source);
   return snapshot;
 }
 __name(buildTrackedClanSnapshot, "buildTrackedClanSnapshot");
@@ -6710,7 +6753,10 @@ function mergeTrackedClanSnapshot(previous, current) {
   const incomingWar = normalizeWarSnapshotForStorage(next.currentWar);
   const previousWar = normalizeWarSnapshotForStorage(before.currentWar);
   if (incomingWar || previousWar) merged.currentWar = incomingWar || previousWar;
-  merged.apiFieldInventory = next.apiFieldInventory && typeof next.apiFieldInventory === "object" ? next.apiFieldInventory : before.apiFieldInventory && typeof before.apiFieldInventory === "object" ? before.apiFieldInventory : {};
+  const apiInventoryState = mergeUnknownApiFieldInventory(before, next);
+  merged.apiFieldInventory = apiInventoryState.apiFieldInventory;
+  merged.apiFieldInventoryComplete = apiInventoryState.apiFieldInventoryComplete;
+  merged.apiFieldInventoryBaselineComplete = apiInventoryState.apiFieldInventoryBaselineComplete;
   return merged;
 }
 __name(mergeTrackedClanSnapshot, "mergeTrackedClanSnapshot");
@@ -6887,7 +6933,7 @@ function diffTrackedClanSnapshots(previous, current) {
     }
   }
   appendWarChanges(changes, before.currentWar, after.currentWar);
-  diffUnknownApiFieldInventory(before.apiFieldInventory, after.apiFieldInventory, changes, "clan", 1000);
+  diffCompleteUnknownApiFieldInventory(previous, current, changes, "clan", 1000);
   return changes;
 }
 __name(diffTrackedClanSnapshots, "diffTrackedClanSnapshots");
