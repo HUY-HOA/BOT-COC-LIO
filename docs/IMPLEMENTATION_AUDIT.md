@@ -375,3 +375,14 @@ Tổng kiểm thử hành vi module đã chạy riêng hiện là **47/47 PASS**
 Static scan Worker hiện SHA `d6433fd74da43ad4e55f91e9d15a7821701ff8e5`: **11/11 PASS**, bao gồm xác minh Ed25519 đã import đúng, inline verifier đã bỏ, call site bảo vệ request còn nguyên, 6 module imports, `/coc`, DO/storage, outbox, limits/history, owner/DM, poll limits và Components V2 v283 fix.
 
 Production vẫn v283; chưa upload version 285, chưa tạo deployment.
+
+
+## 17. Hoàn thiện module graph bảo mật Discord Interaction (2026-11-30)
+
+Rà soát module graph phát hiện `worker/index.js` còn import `src/security/discord_interaction.js`; file này được bổ sung vào manifest build/test.
+
+- Module đã tồn tại trên nhánh; kiểm tra nội dung xác minh Ed25519 dùng `X-Signature-Ed25519`, `X-Signature-Timestamp`, body byte nguyên gốc và giới hạn lệch thời gian mặc định 5 phút.
+- Đã thêm `tests/discord-interaction-security.test.mjs` gồm 5 case: chữ ký hợp lệ, body bị sửa, timestamp quá cũ, header/key/body không hợp lệ, và timestamp đúng biên 5 phút.
+- Đã thêm module vào `package.json` syntax-check và thêm contract test để bảo vệ import.
+- Manifest module hiện gồm 7 file (Worker entrypoint + 6 source modules). Rà soát toàn bộ import path: **8/8 import được phân giải**, không còn module nội bộ bị thiếu; import platform duy nhất là `cloudflare:workers`.
+- Test của module Ed25519 chưa được xác nhận chạy bởi GitHub Actions vì runner vẫn failure trước khi có steps. Không đánh dấu test mới là PASS cho đến khi Node test thực thi.
