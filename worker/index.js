@@ -12609,7 +12609,9 @@ __name(renderMyTrackingNotificationSettings, "renderMyTrackingNotificationSettin
 async function renderTrackedPlayers(interaction, env, requestedPage = 0, notice = "") {
   const guildId = String(interaction?.guild_id || "");
   if (!/^\d{16,22}$/.test(guildId)) return responseMessage(tr(interaction, "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracked players are only available in a Discord server."), void 0, interaction);
-  const stored = await env.BOT_GATEWAY.getByName("primary").getTrackedPlayers(guildId, interactionUserId(interaction));
+  const userId = interactionUserId(interaction);
+  if (!/^\d{16,22}$/.test(userId)) return responseMessage(tr(interaction, "Không xác định được tài khoản Discord để xem danh sách theo dõi.", "Could not identify the Discord account for this tracked list."), void 0, interaction);
+  const stored = await env.BOT_GATEWAY.getByName("primary").getTrackedPlayers(guildId, userId);
   const report = buildTrackedPlayersReport(stored, requestedPage, 10);
   const { pageRecords, page, pageCount } = report;
   const vi = isVietnamese4(interaction);
@@ -12707,7 +12709,9 @@ async function renderTrackedClans(interaction, env, requestedPage = 0, notice = 
     "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.",
     "Tracked clans are only available inside a Discord server."
   ), void 0, interaction);
-  const storedRecords = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(guildId, interactionUserId(interaction));
+  const userId = interactionUserId(interaction);
+  if (!/^\d{16,22}$/.test(userId)) return responseMessage(tr(interaction, "Không xác định được tài khoản Discord để xem danh sách theo dõi.", "Could not identify the Discord account for this tracked list."), void 0, interaction);
+  const storedRecords = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(guildId, userId);
   const report = buildTrackedClansReport(storedRecords, requestedPage, 20);
   const { records, pageRecords, page, pageCount } = report;
   const vi = isVietnamese4(interaction);
