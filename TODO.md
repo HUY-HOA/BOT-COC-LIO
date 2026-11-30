@@ -117,3 +117,13 @@
 - [x] User 1 bỏ theo dõi Clan không làm mất đăng ký User 2; người cuối cùng bỏ theo dõi thì record bị xóa.
 - [x] User không có đăng ký không thể bỏ theo dõi thay người khác.
 - [x] CI run `46409912934`: 85 Node + 27 Workers = 112/112, Wrangler dry-run PASS.
+
+### Fail-closed và Worker Interaction ownership — cập nhật 2026-11-30
+
+- [x] renderTrackedPlayers xác minh Discord User ID trước khi truy vấn danh sách cá nhân.
+- [x] renderTrackedClans xác minh Discord User ID trước khi truy vấn danh sách cá nhân.
+- [x] Thiếu/sai User ID bị từ chối; không dùng getter với User ID rỗng từ danh sách Discord.
+- [x] Thêm 6 Worker Interaction tests ký Ed25519: Player/Clan list isolation, missing-user fail-closed và untrack ownership.
+- [x] CI run 46411518706: 85 Node + 33 Workers = 118/118 PASS; Wrangler dry-run PASS.
+- [ ] Kiểm thử các luồng trên Discord thật bằng tài khoản chủ bot và tài khoản thường.
+- [ ] Không deploy staged v290: version này không chứa source mới nhất của nhánh phát triển.
