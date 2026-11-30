@@ -16579,6 +16579,278 @@ var DiscordGateway = class extends DurableObject {
       else semaphore.active = Math.max(0, semaphore.active - 1);
     }
   }
+  async pollGlobalApiCatalogueBatch() {
+    const stateKey = "global_api_catalogue_state";
+    const now = Date.now();
+    const DAY = 24 * 60 * 60 * 1000;
+    const initialDefinitions = [
+      { key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * DAY, expand: "leagues" },
+      { key: "leaguetiers", path: "/leaguetiers?limit=50", intervalMs: 7 * DAY, expand: "leaguetiers" },
+      { key: "warleagues", path: "/warleagues?limit=50", intervalMs: 7 * DAY, expand: "warleagues" },
+      { key: "builderbaseleagues", path: "/builderbaseleagues?limit=50", intervalMs: 7 * DAY, expand: "builderbaseleagues" },
+      { key: "capitalleagues", path: "/capitalleagues?limit=50", intervalMs: 7 * DAY, expand: "capitalleagues" },
+      { key: "locations", path: "/locations?limit=50", intervalMs: 30 * DAY, expand: "locations" },
+      { key: "goldpass_current", path: "/goldpass/seasons/current", intervalMs: 6 * 60 * 60 * 1000, expand: "" },
+      { key: "labels_players", path: "/labels/players?limit=50", intervalMs: 7 * DAY, expand: "" },
+      { key: "labels_clans", path: "/labels/clans?limit=50", intervalMs: 7 * DAY, expand: "" }
+    ];
+    const saved = await this.ctx.storage.get(stateKey);
+    const state = saved && typeof saved === "object" && !Array.isArray(saved)
+      ? { ...saved }
+      : { version: 1, cursor: 0, sequence: 0, definitions: initialDefinitions, jobs: {} };
+    if (!Array.isArray(state.definitions) || !state.definitions.length) state.definitions = initialDefinitions;
+    if (!state.jobs || typeof state.jobs !== "object" || Array.isArray(state.jobs)) state.jobs = {};
+    const definitions = state.definitions.filter((definition) =>
+      definition && typeof definition.key === "string" &&
+      /^[a-z][a-z0-9_]{1,39}$/.test(definition.key) &&
+      typeof definition.path === "string" && definition.path.startsWith("/") &&
+      !definition.path.startsWith("//") &&
+      Number.isFinite(Number(definition.intervalMs)) && Number(definition.intervalMs) >= 60 * 1000
+    );
+    if (!definitions.length) throw new Error("Global API collector has no valid job definitions.");
+    state.definitions = definitions;
+    const startIndex = ((Math.floor(Number(state.cursor) || 0) % definitions.length) + definitions.length) % definitions.length;
+    let selectedIndex = -1;
+    for (let offset = 0; offset < definitions.length; offset += 1) {
+      const index = (startIndex + offset) % definitions.length;
+      const definition = definitions[index];
+      const job = state.jobs[definition.key] && typeof state.jobs[definition.key] === "object"
+        ? state.jobs[definition.key]
+        : {};
+      const progressDue = Boolean(job.progress) && Number(job.nextAttemptAt || 0) <= now;
+      const newScanDue = !job.progress && Number(job.nextPollAt || 0) <= now;
+      if (progressDue || newScanDue) {
+        selectedIndex = index;
+        break;
+      }
+    }
+    if (selectedIndex < 0) {
+      const nextDueAt = Math.min(...definitions.map((definition) => {
+        const job = state.jobs[definition.key] || {};
+        const value = job.progress ? Number(job.nextAttemptAt || 0) : Number(job.nextPollAt || 0);
+        return value > 0 ? value : now + Number(definition.intervalMs);
+      }));
+      await this.ctx.storage.put(stateKey, state);
+      return { state: "idle", endpoint: "", checkedPages: 0, nextDueAt, totalJobs: definitions.length };
+    }
+
+    const definition = definitions[selectedIndex];
+    const job = state.jobs[definition.key] && typeof state.jobs[definition.key] === "object"
+      ? { ...state.jobs[definition.key] }
+      : {};
+    const MAX_PAGES = 64;
+    const MAX_SNAPSHOT_BYTES = 448 * 1024;
+    const CHUNK_CHARS = 12000;
+    const progress = job.progress && typeof job.progress === "object"
+      ? {
+          ...job.progress,
+          pages: Array.isArray(job.progress.pages) ? [...job.progress.pages] : [],
+          seenCursors: Array.isArray(job.progress.seenCursors) ? [...job.progress.seenCursors] : []
+        }
+      : null;
+    const pollId = progress?.pollId || (String(now) + "_" + String((Number(state.sequence) || 0) + 1));
+    const pageIndex = progress ? Number(progress.pages.length) : 0;
+    if (pageIndex >= MAX_PAGES) {
+      job.nextAttemptAt = now + 6 * 60 * 60 * 1000;
+      job.lastError = "Catalogue page budget reached; the incomplete scan was retained.";
+      state.jobs[definition.key] = job;
+      state.cursor = (selectedIndex + 1) % definitions.length;
+      await this.ctx.storage.put(stateKey, state);
+      return { state: "incomplete", endpoint: definition.key, reason: "page_budget", checkedPages: pageIndex };
+    }
+
+    const [pathname, query = ""] = definition.path.split("?", 2);
+    const params = new URLSearchParams(query);
+    const currentCursor = String(progress?.cursor || "");
+    if (currentCursor) params.set("after", currentCursor);
+    const requestPath = pathname + (params.toString() ? "?" + params.toString() : "");
+    try {
+      const response = await this.cocTrackingRequest(requestPath);
+      const rawPage = JSON.stringify(response);
+      if (typeof rawPage !== "string") throw new TypeError("Global API response is not JSON serializable.");
+      const pageBytes = new TextEncoder().encode(rawPage).byteLength;
+      if (pageBytes > MAX_SNAPSHOT_BYTES) throw new RangeError("One global catalogue page exceeded the 448 KiB safety budget; it was not stored.");
+      const previousBytes = Number(progress?.totalBytes || 0);
+      if (previousBytes + pageBytes > MAX_SNAPSHOT_BYTES) throw new RangeError("Global catalogue scan exceeded the 448 KiB aggregate budget; no partial snapshot was published.");
+      const cursors = response?.paging?.cursors || response?.paging || response?.cursors || {};
+      const nextCursor = typeof cursors.after === "string" ? cursors.after.trim() : "";
+      const seenCursors = progress?.seenCursors || [];
+      if (nextCursor && (nextCursor === currentCursor || seenCursors.includes(nextCursor))) {
+        throw new Error("Global catalogue repeated a paging cursor; refusing an incomplete snapshot.");
+      }
+
+      state.sequence = Number(state.sequence || 0) + (progress ? 0 : 1);
+      const pagePrefix = "global_api_page:" + definition.key + ":" + pollId + ":" + String(pageIndex).padStart(3, "0") + ":";
+      const pageWrites = {};
+      let chunkCount = 0;
+      for (let offset = 0; offset < rawPage.length; offset += CHUNK_CHARS) {
+        const chunkKey = pagePrefix + String(chunkCount).padStart(3, "0");
+        pageWrites[chunkKey] = rawPage.slice(offset, offset + CHUNK_CHARS);
+        chunkCount += 1;
+      }
+      const pageDigestBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawPage));
+      const pageDigest = Array.from(new Uint8Array(pageDigestBuffer)).map((value) => value.toString(16).padStart(2, "0")).join("");
+      const pages = [...(progress?.pages || []), {
+        prefix: pagePrefix,
+        chunkCount,
+        byteLength: pageBytes,
+        sha256: pageDigest
+      }];
+      const totalBytes = previousBytes + pageBytes;
+      state.cursor = (selectedIndex + 1) % definitions.length;
+      const completed = !nextCursor;
+      if (!completed) {
+        const nextProgress = {
+          pollId,
+          pages,
+          cursor: nextCursor,
+          seenCursors: [...seenCursors, nextCursor],
+          totalBytes,
+          startedAt: Number(progress?.startedAt || now)
+        };
+        job.progress = nextProgress;
+        job.nextAttemptAt = 0;
+        job.lastError = "";
+        state.jobs[definition.key] = job;
+        await this.ctx.storage.put({ ...pageWrites, [stateKey]: state });
+        return {
+          state: "partial",
+          endpoint: definition.key,
+          checkedPages: pages.length,
+          totalBytes,
+          nextCursorPending: true
+        };
+      }
+
+      // Persist the final page before assembling the complete scan. If later validation
+      // fails, the prior complete API snapshot remains active and the retry can re-fetch.
+      await this.ctx.storage.put(pageWrites);
+      const allPages = [];
+      const pageKeysToDelete = [];
+      for (const manifest of pages) {
+        if (!manifest || !Number.isInteger(Number(manifest.chunkCount)) || Number(manifest.chunkCount) < 1 || Number(manifest.chunkCount) > 64) {
+          throw new Error("Persisted global catalogue page manifest is invalid.");
+        }
+        const keys = Array.from({ length: Number(manifest.chunkCount) }, (_, index) =>
+          String(manifest.prefix) + String(index).padStart(3, "0")
+        );
+        const storedChunks = await this.ctx.storage.get(keys);
+        let storedRaw = "";
+        for (const key of keys) {
+          const chunk = storedChunks.get(key);
+          if (typeof chunk !== "string") throw new Error("Global catalogue page chunk is missing; the prior complete snapshot remains active.");
+          storedRaw += chunk;
+          pageKeysToDelete.push(key);
+        }
+        const storedDigestBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(storedRaw));
+        const storedDigest = Array.from(new Uint8Array(storedDigestBuffer)).map((value) => value.toString(16).padStart(2, "0")).join("");
+        if (storedDigest !== manifest.sha256 || new TextEncoder().encode(storedRaw).byteLength !== Number(manifest.byteLength)) {
+          throw new Error("Global catalogue page checksum mismatch; the prior complete snapshot remains active.");
+        }
+        allPages.push(JSON.parse(storedRaw));
+      }
+      const aggregate = {
+        endpoint: definition.key,
+        complete: true,
+        pageCount: allPages.length,
+        pages: allPages
+      };
+      const aggregateBytes = new TextEncoder().encode(JSON.stringify(aggregate)).byteLength;
+      if (aggregateBytes > 512 * 1024) throw new RangeError("Complete global catalogue snapshot exceeded 512 KiB after aggregation.");
+      const schemaChanges = await this.captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true);
+
+      if (definition.expand) {
+        const ids = new Set();
+        for (const page of allPages) {
+          for (const item of Array.isArray(page?.items) ? page.items : []) {
+            const id = String(item?.id ?? "").trim();
+            if (/^\d{1,12}$/.test(id)) ids.add(id);
+          }
+        }
+        const additions = [];
+        const addDefinition = (key, path, intervalMs) => {
+          if (!/^[a-z][a-z0-9_]{1,39}$/.test(key) || definitions.some((item) => item.key === key) || additions.some((item) => item.key === key)) return;
+          additions.push({ key, path, intervalMs, expand: "" });
+        };
+        for (const id of ids) {
+          if (definition.expand === "leagues") {
+            addDefinition("league_detail_" + id, "/leagues/" + id, 30 * DAY);
+            addDefinition("league_seasons_" + id, "/leagues/" + id + "/seasons?limit=50", 30 * DAY);
+          } else if (definition.expand === "leaguetiers") {
+            addDefinition("leaguetier_detail_" + id, "/leaguetiers/" + id, 30 * DAY);
+          } else if (definition.expand === "warleagues") {
+            addDefinition("warleague_detail_" + id, "/warleagues/" + id, 30 * DAY);
+          } else if (definition.expand === "builderbaseleagues") {
+            addDefinition("builderbaseleague_detail_" + id, "/builderbaseleagues/" + id, 30 * DAY);
+          } else if (definition.expand === "capitalleagues") {
+            addDefinition("capitalleague_detail_" + id, "/capitalleagues/" + id, 30 * DAY);
+          } else if (definition.expand === "locations") {
+            addDefinition("location_detail_" + id, "/locations/" + id, 30 * DAY);
+          }
+        }
+        if (definition.expand === "leagues" && ids.has("29000022")) {
+          for (const page of allPages) {
+            for (const item of Array.isArray(page?.items) ? page.items : []) {
+              if (String(item?.id || "") !== "29000022") continue;
+              for (const season of Array.isArray(item?.seasons) ? item.seasons : []) {
+                const seasonId = String(season?.id || "");
+                if (/^[A-Za-z0-9._-]{1,24}$/.test(seasonId)) {
+                  addDefinition("league_season_" + seasonId, "/leagues/29000022/seasons/" + encodeURIComponent(seasonId) + "?limit=50", 30 * DAY);
+                }
+              }
+            }
+          }
+        }
+        if (definitions.length + additions.length <= 1200) state.definitions = [...definitions, ...additions];
+      }
+
+      job.progress = null;
+      job.lastSuccessAt = now;
+      job.nextPollAt = now + Math.max(60 * 1000, Number(definition.intervalMs));
+      job.nextAttemptAt = 0;
+      job.attempts = 0;
+      job.lastError = "";
+      job.lastPageCount = allPages.length;
+      job.lastSchemaEventCount = schemaChanges.length;
+      state.jobs[definition.key] = job;
+      const status = {
+        at: now,
+        endpoint: definition.key,
+        pageCount: allPages.length,
+        bytes: totalBytes,
+        schemaChanges: schemaChanges.length,
+        complete: true
+      };
+      await this.ctx.storage.put({
+        [stateKey]: state,
+        ["global_api_catalogue_last:" + definition.key]: status
+      });
+      if (pageKeysToDelete.length) await this.ctx.storage.delete(pageKeysToDelete);
+      return { state: "complete", ...status, totalJobs: state.definitions.length };
+    } catch (error) {
+      const message = String(error?.message || error).slice(0, 180);
+      const attempts = Math.min(12, Math.max(0, Number(job.attempts) || 0) + 1);
+      const statusCode = Number(error?.status || 0);
+      const terminal = [400, 401, 403, 404].includes(statusCode) ||
+        /API CoC.*\((?:400|401|403|404)\)/i.test(message);
+      const retryAfterMs = Math.max(0, Number(error?.retryAfterMs || 0));
+      const backoffMs = terminal ? 24 * 60 * 60 * 1000 : Math.max(retryAfterMs, Math.min(6 * 60 * 60 * 1000, 30000 * (2 ** Math.min(8, attempts - 1))));
+      job.attempts = attempts;
+      job.nextAttemptAt = now + backoffMs;
+      job.lastError = message;
+      state.jobs[definition.key] = job;
+      state.cursor = (selectedIndex + 1) % definitions.length;
+      await this.ctx.storage.put(stateKey, state);
+      console.warn("BOT-COC-LIO global API catalogue poll paused [" + definition.key + "]:", message);
+      return {
+        state: terminal ? "blocked" : "retry",
+        endpoint: definition.key,
+        checkedPages: pageIndex,
+        retryAt: job.nextAttemptAt,
+        error: message
+      };
+    }
+  }
   async pollTrackedPlayers(batchSize = 12) {
     if (this.trackedPlayersPollInFlight) return { checked: 0, notified: 0, total: 0, skipped: true };
     this.trackedPlayersPollInFlight = true;
