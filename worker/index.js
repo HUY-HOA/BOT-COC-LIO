@@ -6214,9 +6214,15 @@ function buildTrackedClanWarSnapshot(war, clanTag) {
 __name(buildTrackedClanWarSnapshot, "buildTrackedClanWarSnapshot");
 function buildTrackedClanWarLogSnapshot(response) {
   const items = Array.isArray(response?.items) ? response.items : [];
-  return items.slice(0, 10).map((war) => ({ endTime: textOrNull2(war?.endTime), result: textOrNull2(war?.result), teamSize: numberOrNull8(war?.teamSize), attacksPerMember: numberOrNull8(war?.attacksPerMember), clan: normalizeTrackedWarSide(war?.clan), opponent: normalizeTrackedWarSide(war?.opponent) })).filter((war) => war.clan || war.opponent);
+  return items.slice(0, 50).map((war) => ({
+    endTime: textOrNull2(war?.endTime),
+    result: textOrNull2(war?.result),
+    teamSize: numberOrNull8(war?.teamSize),
+    attacksPerMember: numberOrNull8(war?.attacksPerMember),
+    clan: normalizeTrackedWarSide(war?.clan),
+    opponent: normalizeTrackedWarSide(war?.opponent)
+  })).filter((war) => war.clan || war.opponent);
 }
-__name(buildTrackedClanWarLogSnapshot, "buildTrackedClanWarLogSnapshot");
 function buildTrackedClanCapitalRaidSnapshot(response) {
   const season = Array.isArray(response?.items) ? response.items[0] : null;
   if (!isRecord14(season)) return null;
@@ -6540,7 +6546,12 @@ function mergeTrackedClanSnapshot(previous, current) {
     for (const war of Array.isArray(next.cwlGroup.wars) ? next.cwlGroup.wars : []) if (war?.warTag) cwlWarsByTag.set(war.warTag, war);
     merged.cwlGroup = { ...next.cwlGroup, wars: [...cwlWarsByTag.values()].slice(-56) };
   } else merged.cwlGroup = isRecord14(before.cwlGroup) ? before.cwlGroup : null;
-  merged.warLog = Array.isArray(next.warLog) ? next.warLog : Array.isArray(before.warLog) ? before.warLog : null;
+  const latestWarLogs = new Map();
+  for (const war of [...(Array.isArray(before.warLog) ? before.warLog : []), ...(Array.isArray(next.warLog) ? next.warLog : [])]) latestWarLogs.set(String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war);
+  merged.warLog = [...latestWarLogs.values()].slice(-50);
+  const archivedWarLogs = new Map();
+  for (const war of [...(Array.isArray(before.warLogArchive) ? before.warLogArchive : []), ...(Array.isArray(before.warLog) ? before.warLog : []), ...(Array.isArray(next.warLog) ? next.warLog : []), ...(Array.isArray(next.warLogArchive) ? next.warLogArchive : [])]) archivedWarLogs.set(String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war);
+  merged.warLogArchive = [...archivedWarLogs.values()].slice(-500);
   merged.capitalRaidSeason = isRecord14(next.capitalRaidSeason) ? next.capitalRaidSeason : isRecord14(before.capitalRaidSeason) ? before.capitalRaidSeason : null;
   const incomingWar = normalizeWarSnapshotForStorage(next.currentWar);
   const previousWar = normalizeWarSnapshotForStorage(before.currentWar);
@@ -16601,10 +16612,16 @@ var DiscordGateway = class extends DurableObject {
         const lastRaidPoll = clanExtraPollStates.get(raidKey);
         const lastCwlPoll = clanExtraPollStates.get(cwlKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
+        const warLogCursorKey = "coc_extra_clan_warlog_cursor:" + tag;
+        const warLogBackfillKey = "coc_extra_clan_poll:" + tag + ":warlog_backfill";
+        const warLogCursor = await this.ctx.storage.get(warLogCursorKey);
+        const lastWarLogBackfill = Number(await this.ctx.storage.get(warLogBackfillKey)) || 0;
+        const pollWarLogBackfill = Boolean(warLogCursor) && now - lastWarLogBackfill >= 24 * 60 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
         const requests = [this.cocTrackingRequest('/clans/' + tagPath(tag)), this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar')];
-        if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=10'));
+        if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50'));
+        if (pollWarLogBackfill) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50&after=' + encodeURIComponent(String(warLogCursor))));
         if (pollRaid) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=1'));
         if (pollCwl) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar/leaguegroup'));
         const results = await Promise.allSettled(requests);
@@ -16612,13 +16629,27 @@ var DiscordGateway = class extends DurableObject {
         const warResult = results[1];
         let resultIndex = 2;
         const warLogResult = pollWarLog ? results[resultIndex++] : null;
+        const warLogBackfillResult = pollWarLogBackfill ? results[resultIndex++] : null;
         const raidResult = pollRaid ? results[resultIndex++] : null;
         const cwlResult = pollCwl ? results[resultIndex++] : null;
         if (profileResult.status !== 'fulfilled') { clanApiCache.set(tag, { error: profileResult.reason }); continue; }
         const cached = { clan: profileResult.value, war: warResult.status === 'fulfilled' ? warResult.value : null, warError: warResult.status === 'rejected' ? warResult.reason : null };
         if (pollWarLog) {
-          if (warLogResult?.status === 'fulfilled') { cached.warLog = warLogResult.value; await this.ctx.storage.put(warLogKey, now); }
-          else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
+          if (warLogResult?.status === 'fulfilled') {
+            cached.warLog = warLogResult.value;
+            await this.ctx.storage.put(warLogKey, now);
+            const cursorAfter = textOrNull2(warLogResult.value?.paging?.cursors?.after, 500);
+            if (cursorAfter) await this.ctx.storage.put(warLogCursorKey, cursorAfter);
+          } else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
+        }
+        if (pollWarLogBackfill) {
+          if (warLogBackfillResult?.status === 'fulfilled') {
+            cached.warLogBackfill = warLogBackfillResult.value;
+            await this.ctx.storage.put(warLogBackfillKey, now);
+            const nextCursor = textOrNull2(warLogBackfillResult.value?.paging?.cursors?.after, 500);
+            if (nextCursor && nextCursor !== String(warLogCursor)) await this.ctx.storage.put(warLogCursorKey, nextCursor);
+            else await this.ctx.storage.delete(warLogCursorKey);
+          } else if (warLogBackfillResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogBackfillKey, now);
         }
         if (pollRaid) {
           if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; await this.ctx.storage.put(raidKey, now); }
@@ -16691,6 +16722,7 @@ var DiscordGateway = class extends DurableObject {
           if (warSnapshot) fresh.currentWar = warSnapshot;
         }
         if (cachedClan.warLog) fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
+        if (cachedClan.warLogBackfill) fresh.warLogArchive = buildTrackedClanWarLogSnapshot(cachedClan.warLogBackfill);
         if (cachedClan.capitalRaidSeason) fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
         if (cachedClan.cwlGroup) fresh.cwlGroup = buildTrackedClanCwlGroupSnapshot(cachedClan.cwlGroup, cachedClan.cwlWars || [], tag);
         if (!cachedClan.war && cachedClan.warError && cachedClan.warError.code !== "COC_RATE_LIMITED") {
