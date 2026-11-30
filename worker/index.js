@@ -5754,12 +5754,12 @@ __name(buildOwnerTrackingBroadcastContent, "buildOwnerTrackingBroadcastContent")
 import { buildTrackingDeliveryTargets } from "../src/notifications/delivery_targets.js";
 
 
-async function buildTrackingDeliveryNonce(eventId, targetId) {
-  const source = String(eventId || "").slice(0, 64) + "|" + String(targetId || "").slice(0, 120);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
-  return Array.from(new Uint8Array(digest)).slice(0, 12).map((value) => value.toString(16).padStart(2, "0")).join("");
-}
-__name(buildTrackingDeliveryNonce, "buildTrackingDeliveryNonce");
+import {
+  buildTrackingDeliveryNonce,
+  getDeliveryFailurePolicy,
+  summarizeDeliveryTargets
+} from "../src/notifications/delivery_policy.js";
+
 
 // src/clan_tracking_notifications.js
 var FIELD_SPECS = [
@@ -15406,18 +15406,14 @@ var DiscordGateway = class extends DurableObject {
           target.lastError = "";
           itemChanged = true;
         } catch (error) {
-          const message = String(error?.message || error).slice(0, 180);
-          const statusMatch = message.match(/\((?:mã|code)\s*(\d{3,5})\)/i);
-          const statusCode = statusMatch ? Number(statusMatch[1]) : 0;
-          const permanent = attempts >= 8 || statusCode >= 400 && statusCode < 500 && statusCode !== 429 || /cannot send messages to this user|50007|missing access|missing permissions/i.test(message);
-          const retryDelay = Math.min(15 * 6e4, 6e4 * 2 ** Math.min(4, attempts - 1));
-          target.state = permanent ? "failed" : "pending";
+          const policy = getDeliveryFailurePolicy(error, attempts, Date.now());
+          target.state = policy.permanent ? "failed" : "pending";
           target.leaseUntil = 0;
-          target.nextAttemptAt = permanent ? 0 : Date.now() + retryDelay;
-          target.lastError = message;
+          target.nextAttemptAt = policy.nextAttemptAt;
+          target.lastError = policy.message;
           itemChanged = true;
           failed++;
-          console.error("BOT-COC-LIO change notification delivery failed [" + target.id + "]:", message);
+          console.error("BOT-COC-LIO change notification delivery failed [" + target.id + "]:", policy.message);
         }
         item = {
           ...item,
@@ -15435,9 +15431,7 @@ var DiscordGateway = class extends DurableObject {
         (target) => ["delivered", "failed", "cancelled"].includes(String(target.state || ""))
       );
       if (terminal) {
-        const deliveredTargets = targets.filter((target) => target.state === "delivered").length;
-        const failedTargets = targets.filter((target) => target.state === "failed").length;
-        const deliveryResult = deliveredTargets > 0 ? failedTargets > 0 ? "partial" : "delivered" : failedTargets > 0 ? "failed" : "cancelled";
+        const deliveryResult = summarizeDeliveryTargets(targets);
         const deliveredAt = Date.now();
         item = {
           ...item,
