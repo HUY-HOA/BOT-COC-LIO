@@ -1,5 +1,26 @@
 # TODO — BOT-COC-LIO
 
+## API-wide monitoring — tài liệu và phạm vi đã kiểm kê (2026-12-01)
+
+- [x] Tạo API_CATALOG.md với inventory 35 operations API v1 theo nhóm Player, Clan, War/CWL, League, Location/Ranking, Gold Pass và Labels.
+- [x] Bổ sung ma trận trường dữ liệu tối thiểu cho Player, Clan, War/CWL, Capital Raid và catalogue toàn cục.
+- [x] Quy định lưu tất cả JSON fields theo cách đệ quy; tự phát hiện field mới, thay đổi kiểu, null/missing và membership của collection.
+- [x] Quy định identity key cho roster, items, achievements, attacks, War Tag, Raid season, District, League/Label và ranking.
+- [x] Quy định chống báo xóa sai do request lỗi, response thiếu hoặc phân trang chưa xong.
+- [x] Nêu rõ giới hạn không thể quét toàn bộ Player/Clan thế giới và các dữ liệu game không có trong API.
+- [x] Bổ sung 30 kiểm thử API-wide, bao gồm phân trang, schema mới, 429/5xx, retry, chống trùng, ngôn ngữ và bảo toàn v298.
+- [ ] Đối chiếu trực tiếp từng route với Supercell Developer Portal bằng token đang cấu hình; không ghi token vào log hoặc GitHub.
+- [ ] Lập danh sách endpoint hiện đang được Worker v298 gọi; kiểm tra schema response thực tế và so với ma trận.
+- [ ] Thiết kế collector registry, field registry và snapshot version theo hướng tương thích ngược.
+- [ ] Thiết kế migration bổ sung snapshot/event/outbox; chứng minh không reset hoặc ghi đè dữ liệu Durable Object hiện hữu.
+- [ ] Implement dynamic field discovery và recursive diff.
+- [ ] Implement collectors theo thứ tự ưu tiên: current War/CWL, roster, Raid/War history, global catalogue, configured ranking.
+- [ ] Implement event outbox chống trùng và chia thông báo không cắt nội dung; xác minh tiếng Việt/Anh đầy đủ và ảnh dưới chữ.
+- [ ] Hoàn thành unit/integration/failure-injection tests và kiểm thử Discord thật trước khi deploy.
+- [ ] Chỉ chuyển sang production sau khi tất cả gate trong API_CATALOG.md đạt.
+
+**Trạng thái chính xác:** Phần kiểm kê và thiết kế API-wide đã được bổ sung vào tài liệu. Không đánh dấu tính năng thu thập toàn bộ API là đã lập trình hoặc đã triển khai. Worker v298 vẫn là production baseline và phải được bảo toàn.
+
 ## Tối ưu polling và Durable Object Storage — đã triển khai v298 (2026-11-30)
 
 - [x] Player: chỉ đọc hồ sơ của tối đa 12 record được chọn; không đọc toàn bộ record Player trước khi chọn batch.
