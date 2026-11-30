@@ -1,5 +1,19 @@
 # TODO — BOT-COC-LIO
 
+## Local Worker build harness — feature branch (2026-12-01)
+
+- [x] Add `wrangler.local.jsonc` using the production compatibility date, current binding names and Cron schedule.
+- [x] Give the local harness a distinct Worker name, `bot-coc-lio-local-test`.
+- [x] Bind an isolated local SQLite Durable Object class using the known class name and migration tag `v1`; do not configure the production namespace ID.
+- [x] Mirror non-secret runtime variables with local-only placeholders; include no production secret values.
+- [x] Add `package.json` scripts for helper tests, bundle syntax check, local dry build and local dev.
+- [x] Add `.dev.vars.example` containing placeholders only.
+- [x] Validate `wrangler.local.jsonc` and `package.json` as valid JSON; rerun helper tests: 27 passed, 0 failed.
+- [ ] Install Wrangler in a network-enabled development environment and run `npm run build:local`; Wrangler is not installed in the current runtime.
+- [ ] Resolve any build warnings against the live bundle and current Wrangler schema.
+- [ ] Run local Worker with mock/safe credentials and local SQLite; do not use production Discord token or production DO.
+- [ ] Add Cloudflare Vitest integration tests for `DiscordGateway` once the original source/test project is recovered.
+
 ## Recursive schema discovery prototype — feature branch (2026-12-01)
 
 - [x] Add `reference/schema-diff.mjs`: canonical JSON, nested field discovery, JSON type registry, first/last observation timestamps, endpoint-specific schema events and recursive snapshot comparison.
