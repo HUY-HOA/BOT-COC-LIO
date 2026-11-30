@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/notification-chunking-safe
+      - work/spec-completion-final
   pull_request:
     branches:
       - main
