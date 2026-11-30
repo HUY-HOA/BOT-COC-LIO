@@ -45,18 +45,39 @@ export function splitNotificationContent(content, options = {}) {
     throw new RangeError('notification title leaves no room for a body line.');
   }
 
-  const lines = body === '' ? [] : body.split('\n');
+  const sourceLines = body === '' ? [] : body.split('\n');
+  const lines = [];
+  const continuationPrefix = '↳ ';
+  for (const line of sourceLines) {
+    if (line.length <= bodyBudget) {
+      lines.push(line);
+      continue;
+    }
+    const codePoints = Array.from(line);
+    let offset = 0;
+    let firstSegment = true;
+    while (offset < codePoints.length) {
+      const prefix = firstSegment ? '' : continuationPrefix;
+      const segmentBudget = bodyBudget - prefix.length;
+      if (segmentBudget < 1) throw new RangeError('Notification continuation marker leaves no room for text.');
+      let segment = '';
+      while (offset < codePoints.length) {
+        const next = codePoints[offset];
+        if (segment.length + next.length > segmentBudget) break;
+        segment += next;
+        offset += 1;
+      }
+      if (!segment) throw new RangeError('Unable to split an oversized notification line safely.');
+      lines.push(prefix + segment);
+      firstSegment = false;
+    }
+  }
+
   const groups = [];
   let current = [];
   let currentLength = 0;
-
   for (const line of lines) {
     const addedLength = (current.length > 0 ? 1 : 0) + line.length;
-    if (line.length > bodyBudget) {
-      throw new RangeError(
-        `A single notification line (${line.length} characters) exceeds the safe body budget (${bodyBudget}); split or compact that field explicitly.`,
-      );
-    }
     if (current.length > 0 && currentLength + addedLength > bodyBudget) {
       groups.push(current);
       current = [line];
