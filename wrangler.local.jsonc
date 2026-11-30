@@ -1,0 +1,50 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bot-coc-lio-local-test",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-24",
+  "compatibility_flags": [],
+  "vars": {
+    "CLOUDFLARE_ACCOUNT_TAG": "LOCAL_TEST_ONLY",
+    "CLOUDFLARE_DO_CLASS_NAME": "DiscordGateway",
+    "CLOUDFLARE_DO_NAMESPACE_ID": "LOCAL_TEST_NAMESPACE_ONLY",
+    "CLOUDFLARE_DO_STORAGE_LIMIT_BYTES": "1073741824",
+    "CLOUDFLARE_DO_STORAGE_READ_UNITS_LIMIT_24H": "5000000",
+    "CLOUDFLARE_DO_STORAGE_WRITE_UNITS_LIMIT_24H": "100000",
+    "CLOUDFLARE_WORKER_REQUESTS_LIMIT_24H": "100000",
+    "GATEWAY_INTENTS": "1"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BOT_GATEWAY",
+        "class_name": "DiscordGateway"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DiscordGateway"]
+    }
+  ],
+  "triggers": {
+    "crons": ["*/1 * * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.25,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 0.25,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "head_sampling_rate": 0.05
+    }
+  }
+}
