@@ -1,15 +1,17 @@
 # TODO — BOT-COC-LIO
 
-## Đặc tả tổng thể BOT-COC-LIO — chốt 2026-12-01
+## Đặc tả tổng thể BOT-COC-LIO — hợp nhất 29 chương, 2026-12-01
 
-- [x] Tạo BOT_SPEC.md làm tài liệu chuẩn cho Discord bot, quyền Guild, thông báo DM/kênh chủ bot, API coverage, schema động, song ngữ, AI service riêng và release gates.
+- [x] Hợp nhất toàn bộ 20 chương từ tài liệu người dùng gửi với các yêu cầu bổ sung thành BOT_SPEC.md duy nhất gồm 29 chương; giữ đủ trường dữ liệu, phạm vi API, sự kiện, lịch polling, báo cáo, giới hạn API và bảo toàn v298.
 - [x] Đối chiếu README, TODO, API_CATALOG, V298_AUDIT và nhánh prototype; phân biệt production, prototype và phần chưa nghiệm thu.
-- [x] Xác nhận nhánh feature/notification-chunking-safe có 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công (run 46508348776).
+- [x] Xác nhận nhánh feature/notification-chunking-safe có 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công (run 46508568095); đây chưa phải Durable Object/Discord E2E.
 - [ ] P0: Hoàn tất kiểm thử event batching, outbox/SQLite Durable Object tương thích record v298, restart/failure injection và Discord E2E.
 - [ ] P1: Tích hợp recursive schema registry/diff và API collector vào source/build project có thể kiểm thử; chưa được coi là hoàn tất chỉ vì helper prototype đạt.
 - [ ] P2: Triển khai collectors theo phạm vi API đã xác minh, gồm current War/CWL, roster, logs, Capital Raid, global catalogues và ranking cấu hình.
 - [ ] P3: Tạo AI service/repository/deployment độc lập, một adapter duy nhất ở bot lõi và cờ tắt AI không ảnh hưởng tracking/notification.
 - [ ] P4: E2E Discord mobile/desktop, đo hiệu suất, migration/rollback; chỉ deploy sau khi đầy đủ gate.
+- [x] Bổ sung vào BOT_SPEC các quy tắc độc lập cho kênh owner, ngôn ngữ VI/EN không trộn, ảnh dưới chữ, quyền Guild và mô-đun AI riêng.
+- [x] Ghi rõ inventory 35 route là danh mục tham chiếu; từng endpoint phải được xác nhận với Supercell Developer Portal và token thật trước khi triển khai collector.
 - [ ] Bổ sung lựa chọn ngôn ngữ riêng cho kênh chủ bot; hiện locale của kênh này vẫn theo ngôn ngữ nền của event.
 
 **Production safety:** Giữ nguyên Worker v298 và Durable Object namespace/data hiện tại cho tới khi mọi kiểm thử tương thích và E2E đạt. GitHub commit không tự triển khai Cloudflare Worker.
