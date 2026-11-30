@@ -266,3 +266,26 @@ Static scan Worker mới SHA `b59442b22fbe16611d2d75aa9aea528d3ad7c5ff`: **12/12
 - README đã được cập nhật danh sách module.
 - Chưa chạy `npm run verify`, Wrangler dry-run, integration tests, Discord end-to-end hoặc deploy.
 - Production vẫn là v283; mọi sửa lỗi mới chỉ nằm trên nhánh phát triển.
+
+
+## 15. Tách chính sách retry và kết quả cuối của outbox (2026-11-30)
+
+Đã thêm `src/notifications/delivery_policy.js` và nối Worker sử dụng ba hàm thuần:
+
+- `buildTrackingDeliveryNonce(eventId, targetId)`: nonce SHA-256 rút gọn 24 ký tự hex, ổn định theo cặp sự kiện/đích gửi.
+- `getDeliveryFailurePolicy(error, attempts, now)`: trích mã lỗi Discord, quyết định lỗi vĩnh viễn hay retry và tính thời điểm retry.
+- `summarizeDeliveryTargets(targets)`: kết luận `delivered`, `partial`, `failed` hoặc `cancelled`.
+
+Giữ nguyên chính sách trước khi tách: backoff từ 1 phút, tăng theo cấp số nhân và trần 15 phút; 429 retry được; lỗi 4xx khác 429 và các lỗi DM bị chặn/thiếu quyền là vĩnh viễn; tối đa 8 lần thử.
+
+### Kiểm thử
+
+Đã chạy bằng Node.js v22.16.0 trên nội dung module và test file khớp với blob GitHub:
+- 11/11 bài test PASS.
+- Bao gồm nonce ổn định/khác nhau theo target, backoff 500/503/520, 429, lỗi 4xx, DM 50007, missing access/permissions, ngưỡng 8 lần thử và 4 trạng thái kết quả.
+
+Tổng test hành vi module đã chạy riêng: **37/37 PASS** (8 subscriber + 6 notification filter + 5 shared-secret + 7 delivery targets + 11 delivery policy). Chưa chạy toàn bộ `npm test` qua workflow/CI.
+
+Static scan Worker sau lần tách policy: 10/10 PASS, trong đó xác nhận 5 module import, không còn implementation inline trùng, nonce/retry/terminal summary gọi đúng module, `/coc`, DO namespace bindings, storage keys, giới hạn tracking/history, owner-channel routing, poll ceilings và Components V2 v283 fix vẫn giữ.
+
+Production vẫn v283; không upload hoặc deploy nhánh này.
