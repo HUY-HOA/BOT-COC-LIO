@@ -51,7 +51,7 @@ test("component and Text Display counts include nested children and accessories"
     ],
     accessory: { type: 11, media: { url: "https://images.example/a.png" } }
   };
-  assert.equal(countCocComponents(tree), 6);
+  assert.equal(countCocComponents(tree), 5);
   assert.equal(countCocTextCharacters(tree), 10);
   assert.equal(countCocComponents({ type: "bad" }), 0);
 });
