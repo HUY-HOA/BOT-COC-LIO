@@ -6757,7 +6757,16 @@ function diffTrackedClanSnapshots(previous, current) {
       for (const [playerTag, oldMember] of oldRaidMembers) if (!newRaidMembers.has(playerTag) && changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".removed", type: "text", labelVi: "Người chơi rời danh sách Đột kích", labelEn: "Player left Raid roster", before: oldMember.name || playerTag, after: "Không còn trong danh sách" });
       for (const [playerTag, member] of newRaidMembers) {
         const oldMember = oldRaidMembers.get(playerTag);
-        if (!oldMember) { if (changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".added", type: "text", labelVi: "Người chơi mới tham gia Đột kích", labelEn: "New Capital Raid participant", before: "Chưa có", after: member.name || playerTag }); for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) { const beforeValue = numberOrNull8(oldMember[field]); const afterValue = numberOrNull8(member[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + member.tag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || member.tag), labelEn: labelEn + " • " + (member.name || member.tag), before: beforeValue, after: afterValue }); } }
+        if (!oldMember) {
+          if (changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + ".added", type: "text", labelVi: "Người chơi mới tham gia Đột kích", labelEn: "New Capital Raid participant", before: "Chưa có", after: member.name || playerTag });
+          continue;
+        }
+        for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) {
+          const beforeValue = numberOrNull8(oldMember[field]);
+          const afterValue = numberOrNull8(member[field]);
+          if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 200) changes.push({ key: "clan.capitalRaid.member." + playerTag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || playerTag), labelEn: labelEn + " • " + (member.name || playerTag), before: beforeValue, after: afterValue });
+        }
+      }
       }
     }
   }
