@@ -24,11 +24,11 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 
 ## Đặc tả tổng thể
 
-- [BOT_SPEC.md](BOT_SPEC.md) là tài liệu chuẩn hợp nhất cho kiến trúc bot, phạm vi API, thông báo không mất dữ liệu, song ngữ, bảo mật, AI độc lập và cổng nghiệm thu. Trạng thái triển khai được phân biệt với prototype; tài liệu không đồng nghĩa triển khai production.
+- [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương: giữ toàn bộ 20 chương yêu cầu gốc và hợp nhất thêm kiến trúc Discord/Guild, song ngữ và bố cục ảnh, schema động, paging, outbox không mất thông báo, AI service độc lập, trạng thái thực tế và các cổng nghiệm thu. Đây là tài liệu yêu cầu, không phải bằng chứng chức năng đã triển khai.
 
 ## Đặc tả theo dõi toàn bộ API
 
-- [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 được ghi nhận trong route catalogue, quy định thu thập mọi trường JSON, phát hiện schema mới, so sánh snapshot, xử lý phân trang, giới hạn phạm vi và 30 kiểm thử bổ sung.
+- [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
 - Prototype no-loss notification và recursive schema diff có 31 test đạt ở nhánh [feature/notification-chunking-safe](https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notification-chunking-safe); prototype chưa tích hợp vào Worker production.
