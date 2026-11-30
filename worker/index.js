@@ -5428,7 +5428,7 @@ function mergeTrackedPlayerSnapshot(previous, current) {
 }
 __name(mergeTrackedPlayerSnapshot, "mergeTrackedPlayerSnapshot");
 function addChange(changes, change) {
-  if (changes.length >= 499) throw new Error("Player change batch exceeds the safe event limit; refusing partial notification.");
+  if (!Array.isArray(changes)) throw new TypeError("changes must be an array.");
   changes.push(change);
 }
 __name(addChange, "addChange");
@@ -5466,7 +5466,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
   if (Array.isArray(previous?.battleLog) && Array.isArray(after.battleLog)) {
     const previousBattleKeys = new Set(previous.battleLog.map((battle) => String(battle?.key || [battle?.battleTimestamp, battle?.attack === true ? "A" : battle?.attack === false ? "D" : "?", battle?.opponentPlayerTag || "", battle?.battleType || ""].join("|"))));
     for (const battle of after.battleLog) {
-      if (previousBattleKeys.has(battle.key) || changes.length >= 499) continue;
+      if (previousBattleKeys.has(battle.key)) continue;
       const directionVi = battle.attack === true ? "Tấn công" : battle.attack === false ? "Phòng thủ" : "Trận đấu";
       const directionEn = battle.attack === true ? "Attack" : battle.attack === false ? "Defense" : "Battle";
       const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "NH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
@@ -5535,6 +5535,16 @@ function displayValue2(value, type, language) {
 __name(displayValue2, "displayValue");
 function formatNumericDelta(before, after, language = "vi") { const delta = Number(after) - Number(before); if (!Number.isFinite(delta)) return ""; const amount = Math.abs(delta).toLocaleString(language === "en" ? "en-US" : "vi-VN", { maximumFractionDigits: 2 }); if (delta > 0) return "+ " + amount; if (delta < 0) return "- " + amount; return language === "en" ? "0 (No change)" : "0 (Không đổi)"; }
 __name(formatNumericDelta, "formatNumericDelta");
+function splitTrackingChangesIntoBatches(changes, batchSize = 100) {
+  if (!Array.isArray(changes)) throw new TypeError("changes must be an array.");
+  const size = Number(batchSize);
+  if (!Number.isInteger(size) || size < 1 || size > 250) throw new RangeError("batchSize must be from 1 to 250.");
+  const batches = [];
+  for (let index = 0; index < changes.length; index += size) batches.push(changes.slice(index, index + size));
+  return batches;
+}
+__name(splitTrackingChangesIntoBatches, "splitTrackingChangesIntoBatches");
+
 function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes, locale = "vi" } = {}) {
   const language = String(locale).toLowerCase().startsWith("en") ? "en" : "vi";
   const tag = normalizePlayerTag(playerTag);
@@ -6466,7 +6476,7 @@ function diffTrackedClanSnapshots(previous, current) {
     const currentMembers = new Map(after.memberList.map((member) => [member.tag, member]));
     for (const [tag, member] of previousMembers) {
       if (currentMembers.has(tag)) continue;
-      if (changes.length < 499) changes.push({
+      changes.push({
         key: "clan.member." + tag + ".left",
         type: "text",
         labelVi: "Th\xE0nh vi\xEAn r\u1EDDi H\u1ED9i",
@@ -6478,7 +6488,7 @@ function diffTrackedClanSnapshots(previous, current) {
     for (const [tag, member] of currentMembers) {
       const previousMember = previousMembers.get(tag);
       if (!previousMember) {
-        if (changes.length < 499) changes.push({
+        changes.push({
           key: "clan.member." + tag + ".joined",
           type: "text",
           labelVi: "Th\xE0nh vi\xEAn gia nh\u1EADp H\u1ED9i",
@@ -6506,7 +6516,7 @@ function diffTrackedClanSnapshots(previous, current) {
         const oldValue = previousMember[field2] ?? null;
         const newValue = member[field2] ?? null;
         if (oldValue === null || newValue === null || oldValue === newValue) continue;
-        if (changes.length >= 499) break;
+        
         changes.push({
           key: "clan.member." + tag + "." + field2,
           type,
@@ -6516,7 +6526,7 @@ function diffTrackedClanSnapshots(previous, current) {
           after: newValue
         });
       }
-      if (changes.length >= 499) break;
+      
     }
   }
   if (Array.isArray(previous.capitalDistricts) && Array.isArray(after.capitalDistricts)) {
@@ -6524,14 +6534,14 @@ function diffTrackedClanSnapshots(previous, current) {
     for (const district of after.capitalDistricts) {
       const oldDistrict = oldDistricts.get(String(district.id ?? district.name));
       if (!oldDistrict) continue;
-      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level && changes.length < 499) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
+      if (oldDistrict.level !== null && district.level !== null && oldDistrict.level !== district.level ) changes.push({ key: "clan.capitalDistrict." + String(district.id ?? district.name) + ".level", type: "number", labelVi: "Cấp khu vực Thủ đô • " + (district.name || district.id), labelEn: "Capital district level • " + (district.name || district.id), before: oldDistrict.level, after: district.level });
     }
   }
   const oldCwl = previous.cwlGroup;
   const newCwl = after.cwlGroup;
   if (isRecord14(oldCwl) && isRecord14(newCwl)) {
-    if (oldCwl.season !== newCwl.season && newCwl.season && changes.length < 499) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
-    if (oldCwl.state !== newCwl.state && newCwl.state && changes.length < 499) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
+    if (oldCwl.season !== newCwl.season && newCwl.season ) changes.push({ key: "clan.cwl.season", type: "text", labelVi: "Mùa Chiến tranh Liên minh", labelEn: "Clan War League season", before: oldCwl.season || "—", after: newCwl.season });
+    if (oldCwl.state !== newCwl.state && newCwl.state ) changes.push({ key: "clan.cwl.state", type: "text", labelVi: "Trạng thái Liên minh", labelEn: "CWL state", before: oldCwl.state || "—", after: newCwl.state });
     for (let roundIndex = 0; roundIndex < (newCwl.rounds || []).length; roundIndex++) {
       const oldTags = new Set(oldCwl.rounds?.[roundIndex]?.warTags || []);
       for (const warTag of newCwl.rounds[roundIndex]?.warTags || []) {
@@ -6552,7 +6562,7 @@ function diffTrackedClanSnapshots(previous, current) {
         changes[changeIndex].labelEn = "CWL • " + changes[changeIndex].labelEn;
       }
       
-      if (changes.length >= 499) break;
+      
     }
   }
   if (Array.isArray(previous.warLog) && Array.isArray(after.warLog)) {
@@ -6568,18 +6578,17 @@ function diffTrackedClanSnapshots(previous, current) {
   const newRaid = after.capitalRaidSeason;
   if (isRecord14(oldRaid) && isRecord14(newRaid)) {
     if (oldRaid.startTime && newRaid.startTime && oldRaid.startTime !== newRaid.startTime) {
-      if (changes.length < 499) changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
+      changes.push({ key: "clan.capitalRaid.newSeason", type: "text", labelVi: "Mùa Đột kích Thủ đô", labelEn: "Capital Raid season", before: oldRaid.startTime, after: newRaid.startTime + " • " + (newRaid.state || "mới") });
     } else if (oldRaid.startTime && oldRaid.startTime === newRaid.startTime) {
       const raidFields = [["capitalTotalLoot", "Tổng vàng Thủ đô cướp được", "Total Capital Gold looted"], ["raidsCompleted", "Số cuộc đột kích hoàn thành", "Completed raids"], ["totalAttacks", "Tổng lượt tấn công", "Total attacks"], ["enemyDistrictsDestroyed", "Khu vực đối phương bị phá hủy", "Enemy districts destroyed"], ["offensiveReward", "Thưởng tấn công", "Offensive reward"], ["defensiveReward", "Thưởng phòng thủ", "Defensive reward"]];
-      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 499) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
+      for (const [field, labelVi, labelEn] of raidFields) { const beforeValue = numberOrNull8(oldRaid[field]); const afterValue = numberOrNull8(newRaid[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue ) changes.push({ key: "clan.capitalRaid." + field, type: "number", labelVi, labelEn, before: beforeValue, after: afterValue }); }
       appendCapitalRaidLogChanges(changes, oldRaid.attackLog, newRaid.attackLog, "attack");
       appendCapitalRaidLogChanges(changes, oldRaid.defenseLog, newRaid.defenseLog, "defense");
       const oldRaidMembers = new Map((oldRaid.members || []).map((member) => [member.tag, member]));
-      for (const member of newRaid.members || []) { const oldMember = oldRaidMembers.get(member.tag); if (!oldMember) continue; for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) { const beforeValue = numberOrNull8(oldMember[field]); const afterValue = numberOrNull8(member[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue && changes.length < 499) changes.push({ key: "clan.capitalRaid.member." + member.tag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || member.tag), labelEn: labelEn + " • " + (member.name || member.tag), before: beforeValue, after: afterValue }); } }
+      for (const member of newRaid.members || []) { const oldMember = oldRaidMembers.get(member.tag); if (!oldMember) continue; for (const [field, labelVi, labelEn] of [["attacks", "Lượt tấn công Đột kích", "Raid attacks"], ["capitalResourcesLooted", "Vàng Thủ đô cướp được", "Capital Gold looted"], ["bonusAttackLimit", "Lượt đánh thưởng", "Bonus attacks"]]) { const beforeValue = numberOrNull8(oldMember[field]); const afterValue = numberOrNull8(member[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue ) changes.push({ key: "clan.capitalRaid.member." + member.tag + "." + field, type: "number", labelVi: labelVi + " • " + (member.name || member.tag), labelEn: labelEn + " • " + (member.name || member.tag), before: beforeValue, after: afterValue }); } }
     }
   }
   appendWarChanges(changes, before.currentWar, after.currentWar);
-  if (changes.length >= 499) throw new Error("Clan change batch exceeds the safe event limit; refusing partial notification.");
   return changes;
 }
 __name(diffTrackedClanSnapshots, "diffTrackedClanSnapshots");
@@ -12094,79 +12103,22 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
 function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {
-  const newline = String.fromCharCode(10);
-  const raw = String(content || '').replaceAll(String.fromCharCode(13), '').slice(0, 1950);
-  const lines = raw.includes(newline) ? raw.split(newline) : raw.split(String.fromCharCode(92) + 'n');
-  const heading = String(lines.shift() || '').trim();
-  const isClan = kind === 'clan';
-  const isVietnamese = /Dữ liệu|Bang hội|Người đăng ký|THÔNG BÁO/i.test(raw);
-  const cleanHeading = heading.replaceAll('🔔', '').replaceAll('**', '').trim();
-  const colon = cleanHeading.indexOf(':');
-  let subject = colon >= 0 ? cleanHeading.slice(colon + 1).trim() : cleanHeading;
-  const displayTag = String(tag || '').trim().slice(0, 24);
-  const suffix = ' (' + displayTag + ')';
-  if (displayTag && subject.endsWith(suffix)) subject = subject.slice(0, -suffix.length);
-  subject = subject.slice(0, 100);
-  const groups = new Map();
-  const notes = [];
-  for (const rawLine of lines) {
-    const line = String(rawLine || '').trim();
-    if (!line) continue;
-    if (['•', '*', '-'].includes(line[0])) {
-      const body = line.slice(1).trim();
-      const splitAt = body.indexOf(':');
-      const arrowAt = body.indexOf('→', splitAt + 1);
-      if (splitAt > 0 && arrowAt > splitAt) {
-        const label = body.slice(0, splitAt).trim().slice(0, 90);
-        const before = body.slice(splitAt + 1, arrowAt).trim().slice(0, 180) || '—';
-        const afterRaw = body.slice(arrowAt + 1).trim();
-        const deltaMarkers = [' | Chênh lệch: ', ' | Δ: '];
-        let deltaAt = -1;
-        let deltaMarker = '';
-        for (const candidate of deltaMarkers) {
-          const found = afterRaw.lastIndexOf(candidate);
-          if (found > deltaAt) { deltaAt = found; deltaMarker = candidate; }
-        }
-        const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim().slice(0, 180) || '—';
-        const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim().slice(0, 80) : '';
-        const category = classifyTrackingChange(label, isClan);
-        if (!groups.has(category)) groups.set(category, []);
-        groups.get(category).push({ name: label || (isVietnamese ? 'Thay đổi' : 'Change'), before, after, delta });
-      } else {
-        notes.push(body);
-      }
-    } else {
-      notes.push(line);
-    }
-  }
-  if (groups.size === 0) groups.set(isClan ? 'clan' : 'village', []);
-  const order = ['war', 'capital', 'heroes', 'magic', 'army', 'resources', 'trophies', 'village', 'achievements', 'clan'];
-  const sorted = [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-  const headerTitle = subject || displayTag || (isClan ? (isVietnamese ? 'Hội' : 'Clan') : (isVietnamese ? 'Người chơi' : 'Player'));
-  const headerContent = ['**' + headerTitle + '**', displayTag].filter(Boolean).join(newline);
-  const headerSection = buildCocIconSection({ content: headerContent, iconUrl: safeTrackingIconUrl(iconUrl), altText: headerTitle });
-  const headerChildren = [headerSection || buildCocTextDisplay(headerContent)].filter(Boolean);
-  if (notes.length) headerChildren.push(buildCocTextDisplay(notes.join(newline).slice(0, 700)));
-  headerChildren.push(buildCocTextDisplay('*BOT-COC-LIO • Clash of Clans*'));
-  const components = [buildCocContainer(headerChildren, { accentColor: 0x00FF00 })].filter(Boolean);
-  for (const [category, items] of sorted) {
-    const meta = TRACKING_CHANGE_CATEGORIES[category] || TRACKING_CHANGE_CATEGORIES[isClan ? 'clan' : 'village'];
-    const categoryName = category === 'clan' ? (isVietnamese ? 'THÔNG TIN HỘI' : 'CLAN INFO') : (isVietnamese ? meta.vi : meta.en);
-    const groupTitle = (meta.emoji || '•') + ' ' + categoryName;
-    const detailLines = items.map((item) => {
-      const delta = String(item.delta || '').trim();
-      const status = delta.startsWith('+') ? '🟢' : delta.startsWith('-') ? '🔴' : (delta === '0' || delta.startsWith('0 ') || delta.startsWith('0 (')) ? '⚪' : '';
-      const deltaLine = delta ? newline + [status, delta].filter(Boolean).join(' ') : '';
-      return '**' + item.name + '**' + newline + (isVietnamese ? 'Trước' : 'Before') + ': ' + item.before + ' → ' + (isVietnamese ? 'Sau' : 'After') + ': ' + item.after + deltaLine;
+  const raw = String(content ?? "").replace(/\r\n?/g, "\n");
+  if (!raw.trim()) throw new TypeError("Notification part is empty.");
+  const children = [buildCocTextDisplay(raw)];
+  const imageUrl = squareImageUrl(safeTrackingIconUrl(iconUrl), 512);
+  if (imageUrl) {
+    children.push({
+      type: COC_COMPONENT_TYPES.MEDIA_GALLERY,
+      items: [{
+        media: { url: imageUrl },
+        description: kind === "clan" ? "Clash of Clans clan badge" : "Clash of Clans player icon"
+      }]
     });
-    const bodyText = detailLines.length ? detailLines.join(newline + newline) : (isVietnamese ? 'Có thay đổi mới được phát hiện.' : 'A new change was detected.');
-    const groupContainer = buildCocContainer([
-      buildCocTextDisplay('**' + groupTitle + '**'),
-      buildCocTextDisplay(bodyText.slice(0, 3000))
-    ], { accentColor: meta.color });
-    if (groupContainer) components.push(groupContainer);
   }
-  return components;
+  const container = buildCocContainer(children, { accentColor: 0x00FF00 });
+  if (!container) throw new Error("Could not build notification message components.");
+  return [container];
 }
 __name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');
 
