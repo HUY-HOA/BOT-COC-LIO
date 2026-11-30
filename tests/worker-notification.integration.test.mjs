@@ -680,8 +680,8 @@ test("Worker delivers an oversized single API field across continuation parts wi
     const queued = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
     assert.ok(queued, "the long-field event must be stored in the outbox");
     const queuedOwner = queued.targets.find((target) => target.kind === "owner_channel");
-    console.log("LONG_VALUE_DIAGNOSTIC", { fullLength: fullValue.length, ownerLength: queuedOwner?.content?.length, ownerTail: queuedOwner?.content?.slice(-240), hasStart: queuedOwner?.content?.includes("START-"), hasEnd: queuedOwner?.content?.includes("-END") });
-    assert.ok(queuedOwner?.content.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
+    const queuedVisibleContent = String(queuedOwner?.content || "").replaceAll("\\-", "-");
+    assert.ok(queuedVisibleContent.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
     await gateway.flushChangeNotificationOutbox();
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
     assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
@@ -695,7 +695,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
       firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
     ];
-    const reconstructed = fragments.join("");
+    const reconstructed = fragments.join("").replaceAll("\\-", "-");
     assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
     assert.ok(reconstructed.endsWith("-END"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
