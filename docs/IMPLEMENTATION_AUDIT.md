@@ -289,3 +289,13 @@ Tổng test hành vi module đã chạy riêng: **37/37 PASS** (8 subscriber + 6
 Static scan Worker sau lần tách policy: 10/10 PASS, trong đó xác nhận 5 module import, không còn implementation inline trùng, nonce/retry/terminal summary gọi đúng module, `/coc`, DO namespace bindings, storage keys, giới hạn tracking/history, owner-channel routing, poll ceilings và Components V2 v283 fix vẫn giữ.
 
 Production vẫn v283; không upload hoặc deploy nhánh này.
+
+
+### Bổ sung: event ID ổn định
+
+Đã chuyển hàm tạo event ID từ method của Durable Object sang `buildChangeNotificationEventId` trong `delivery_policy.js`. Method cũ chỉ còn ủy quyền cho helper, nên payload JSON và SHA-256 rút gọn không đổi.
+
+- Test cùng transition tạo cùng event ID.
+- Test thay snapshot, poll timestamp hoặc loại đối tượng tạo event ID khác.
+- Đã thêm contract test xác nhận Worker gọi helper chung.
+- Production chưa đổi; event ID hiện dùng tiếp tục theo đúng công thức hiện hành.
