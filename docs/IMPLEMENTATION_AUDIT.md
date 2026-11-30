@@ -676,3 +676,44 @@ GitHub Actions run **`46409912934`**, commit **`de348976ce3001a6177752b33eb86a43
 - Tổng: **112/112 automated tests PASS**.
 
 Không có thay đổi production code trong lượt này; test trực tiếp xác nhận các method DO và cấu trúc dữ liệu hiện tại. Worker v283 và namespace SQLite production không bị tác động.
+
+## 28. Fail-closed User ID cho danh sách theo dõi — Worker Interaction integration (2026-11-30)
+
+Đã phát hiện và khóa một đường đi fail-open: getTrackedPlayers(guildId, "") và getTrackedClans(guildId, "") được định nghĩa để trả toàn bộ subscriber (phục vụ truy vấn tổng hợp). Hai hàm dựng danh sách Discord trước đây truyền thẳng interactionUserId() mà không kiểm tra ID rỗng hoặc sai định dạng. Interaction thiếu user/member vì vậy có thể yêu cầu danh sách tổng hợp.
+
+### Thay đổi
+
+- renderTrackedPlayers() và renderTrackedClans() xác minh Discord User ID theo Snowflake 16–22 chữ số trước khi gọi Durable Object.
+- ID thiếu hoặc sai định dạng trả thông báo từ chối; không gọi getter với chuỗi rỗng.
+- Không thay đổi hàm xóa toàn record dành cho API quản trị đã được bảo vệ bằng BOT_CONTROL_SECRET.
+- Không thay đổi namespace, SQLite schema, migration, bindings, secret hoặc dữ liệu production.
+
+### 6/6 Worker Interaction tests PASS
+
+Đã thêm tests/workers/tracking-interaction-ownership.test.mjs, gọi trực tiếp Worker fetch() bằng Discord Interaction payload ký Ed25519; Discord API/webhook được mô phỏng qua MSW:
+
+1. Danh sách Player của User 1 chỉ hiển thị kênh đăng ký của User 1; User 2 chỉ thấy kênh của User 2.
+2. Danh sách Clan có cùng kiểm tra phân tách theo người dùng.
+3. Player list thiếu Discord User ID bị từ chối và không lộ hồ sơ/kênh.
+4. Clan list thiếu Discord User ID bị từ chối và không lộ hồ sơ/kênh.
+5. User 1 bỏ theo dõi Player qua Interaction; đăng ký User 2 vẫn còn.
+6. User 1 bỏ theo dõi Clan qua Interaction; đăng ký User 2 vẫn còn.
+
+### CI cuối
+
+GitHub Actions run 46411518706, commit 104effeeed0429b78f46eec134459d8a7a742099, job 141823355594 hoàn tất success:
+
+- Node tests: 85/85 PASS.
+- Workers Vitest: 5 files, 33/33 PASS.
+- Tổng: 118/118 automated tests PASS.
+- Wrangler 4.169.1 dry-run: PASS, 1098.73 KiB upload / 236.22 KiB gzip; lệnh thoát ở chế độ dry-run, không deploy.
+
+Các test dùng key Ed25519 và bot token giả lập/MSW; chưa gửi Interaction, DM hoặc tin nhắn lên tài khoản Discord thật.
+
+### Production / staging
+
+- Production vẫn Worker v283, 100% traffic; deployment c3288ab3-e71b-445f-b06b-886a7c84ca55.
+- Durable Object namespace SQLite 0dfe7b03a3824d6eb0bcee830927b57d giữ nguyên.
+- Cloudflare staged version v290 được upload từ commit cũ 5afaf5ba7a39a2edddcc1f751c86ce868b16df55; nó không chứa các thay đổi nhánh phát triển mới sau commit này. Không triển khai v290.
+- Chưa kiểm thử bằng Discord client/tài khoản thật; chưa kiểm thử DM/kênh thật, quyền server, API Clash of Clans, Cron/alarm dài hạn hoặc phục hồi sau lỗi mạng.
+- Không deploy, không tạo deployment, không chuyển traffic và không thay đổi dữ liệu production trong lượt này.
