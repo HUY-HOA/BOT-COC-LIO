@@ -8418,7 +8418,7 @@ function updateDailyApiMetrics(previous, input, now = Date.now()) {
       : {
           requests: 0, successes: 0, clientErrors: 0, serverErrors: 0,
           rateLimited: 0, transportErrors: 0, timeouts: 0, invalidPayloads: 0,
-          retries: 0, cacheHits: 0, latencyTotalMs: 0, latencyMaxMs: 0, lastRequestAt: 0
+          retries: 0, cacheHits: 0, latencyTotalMs: 0, latencyMaxMs: 0, lastRequestAt: 0, statusCodes: {}
         };
     if (normalized.kind === "cache_hit") {
       endpointCounter.cacheHits = increment2(endpointCounter.cacheHits);
@@ -8431,6 +8431,11 @@ function updateDailyApiMetrics(previous, input, now = Date.now()) {
         else if (normalized.statusCode >= 400 && normalized.statusCode < 500) endpointCounter.clientErrors = increment2(endpointCounter.clientErrors);
         else if (normalized.statusCode >= 500 && normalized.statusCode < 600) endpointCounter.serverErrors = increment2(endpointCounter.serverErrors);
         if (normalized.statusCode === 429) endpointCounter.rateLimited = increment2(endpointCounter.rateLimited);
+        const statusCodes = isRecord17(endpointCounter.statusCodes) ? { ...endpointCounter.statusCodes } : {};
+        const statusKey = Object.prototype.hasOwnProperty.call(statusCodes, String(normalized.statusCode)) ||
+          Object.keys(statusCodes).length < 12 ? String(normalized.statusCode) : "other";
+        statusCodes[statusKey] = increment2(statusCodes[statusKey]);
+        endpointCounter.statusCodes = statusCodes;
       }
       if (normalized.errorType) {
         endpointCounter.transportErrors = increment2(endpointCounter.transportErrors);
@@ -18392,7 +18397,8 @@ var DiscordGateway = class extends DurableObject {
           rateLimited: Number(metric.rateLimited || 0),
           averageLatencyMs: Number(metric.requests || 0) > 0
             ? Number(metric.latencyTotalMs || 0) / Number(metric.requests)
-            : 0
+            : 0,
+          statusCodes: isRecord17(metric.statusCodes) ? metric.statusCodes : {}
         }))
         .sort((left, right) => right.errors - left.errors || right.requests - left.requests || left.endpoint.localeCompare(right.endpoint))
         .slice(0, 5);
@@ -18401,8 +18407,14 @@ var DiscordGateway = class extends DurableObject {
         lines.push(isEnglish ? "Top Clash API endpoints (requests / errors / 429 / avg ms):"
           : "Endpoint Clash API nổi bật (yêu cầu / lỗi / 429 / ms trung bình):");
         for (const row of endpointMetricRows) {
+          const statusSummary = Object.entries(row.statusCodes)
+            .filter(([status, count]) => /^\\d{3}$/.test(status) && Number(count) > 0)
+            .sort((left, right) => Number(left[0]) - Number(right[0]))
+            .map(([status, count]) => status + "=" + count)
+            .join(",");
           lines.push("- " + row.endpoint + ": " + row.requests + " / " + row.errors + " / " +
-            row.rateLimited + " / " + Math.round(row.averageLatencyMs));
+            row.rateLimited + " / " + Math.round(row.averageLatencyMs) +
+            (statusSummary ? " | HTTP " + statusSummary : ""));
         }
       }
       if (!collected.length) {
