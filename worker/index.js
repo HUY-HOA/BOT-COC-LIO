@@ -6019,6 +6019,7 @@ var FIELD_SPECS = [
   { key: "isFamilyFriendly", type: "boolean", vi: "Th\xE2n thi\u1EC7n gia \u0111\xECnh", en: "Family friendly" },
   { key: "description", type: "text", vi: "Mô tả hội", en: "Clan description" },
   { key: "locationName", type: "text", vi: "Vị trí hội", en: "Clan location" },
+  { key: "locationId", type: "number", vi: "Mã vị trí hội", en: "Clan location ID" },
   { key: "chatLanguage", type: "text", vi: "Ngôn ngữ trò chuyện", en: "Chat language" },
   { key: "clanLabels", type: "text", vi: "Nhãn hội", en: "Clan labels" }
 ];
@@ -6156,6 +6157,7 @@ function buildTrackedClanSnapshot(clan) {
     isFamilyFriendly: booleanOrNull2(source.isFamilyFriendly),
     description: textOrNull2(source.description),
     locationName: localizedName4(source.location?.name),
+    locationId: numberOrNull8(source.location?.id),
     chatLanguage: localizedName4(source.chatLanguage?.name),
     clanLabels: Array.isArray(source.labels) ? source.labels.map((label) => localizedName4(label?.name)).filter(Boolean).sort().join(", ") || null : null,
     capitalDistricts: Array.isArray(source.clanCapital?.districts) ? source.clanCapital.districts.slice(0, 20).map((district) => ({ id: numberOrNull8(district?.id), name: textOrNull2(district?.name), level: numberOrNull8(district?.districtHallLevel) })).filter((district) => district.id !== null || district.name).sort((a, b) => String(a.id ?? a.name).localeCompare(String(b.id ?? b.name))) : null,
@@ -17168,40 +17170,50 @@ var DiscordGateway = class extends DurableObject {
       await this.ctx.storage.put(storageKey, snapshot);
     }
     const locations = await this.ctx.storage.get("coc_global_api_snapshot:locations");
-    const globalLocation = (Array.isArray(locations?.items) ? locations.items : []).find((item) => String(item?.name || item?.localizedName || "").toLowerCase() === "global");
+    const locationItems = Array.isArray(locations?.items) ? locations.items : [];
+    const globalLocation = locationItems.find((item) => String(item?.name || item?.localizedName || "").toLowerCase() === "global");
+    const locationMap = new Map(locationItems.map((item) => [String(item.id), String(item.name || item.localizedName || item.id)]));
+    const trackedClans = await this.ctx.storage.get("tracked_clans") || {};
+    const locationIds = [];
+    const addLocation = (id) => { if (id !== null && id !== undefined && String(id) && !locationIds.includes(String(id)) && locationIds.length < 4) locationIds.push(String(id)); };
+    addLocation(globalLocation?.id);
+    for (const guild of Object.values(trackedClans)) {
+      for (const record of Object.values(guild || {})) addLocation(record?.snapshot?.locationId);
+      if (locationIds.length >= 4) break;
+    }
+    const rankingTypes = [
+      ["players", "Player rankings"],
+      ["clans", "Clan rankings"],
+      ["players-builder-base", "Builder Base player rankings"],
+      ["clans-builder-base", "Builder Base Clan rankings"],
+      ["capitals", "Capital rankings"]
+    ];
+    const rankingRequests = locationIds.flatMap((locationId) => rankingTypes.map(([type, label]) => ({ locationId, type, label, promise: this.cocTrackingRequest("/locations/" + encodeURIComponent(locationId) + "/rankings/" + type + "?limit=200") })));
+    const rankingResults = await Promise.allSettled(rankingRequests.map((entry) => entry.promise));
     let rankingChecks = 0;
-    if (globalLocation?.id !== undefined && globalLocation?.id !== null) {
-      const locationId = encodeURIComponent(String(globalLocation.id));
-      const rankingTypes = [
-        ["players", "Player rankings"],
-        ["clans", "Clan rankings"],
-        ["players-builder-base", "Builder Base player rankings"],
-        ["clans-builder-base", "Builder Base Clan rankings"],
-        ["capitals", "Capital rankings"]
-      ];
-      const rankingResults = await Promise.allSettled(rankingTypes.map(([type]) => this.cocTrackingRequest("/locations/" + locationId + "/rankings/" + type + "?limit=200")));
-      for (let index = 0; index < rankingTypes.length; index++) {
-        const result = rankingResults[index];
-        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
-        rankingChecks++;
-        const [type, label] = rankingTypes[index];
-        const storageKey = "coc_global_api_snapshot:ranking:" + type;
-        const previous = await this.ctx.storage.get(storageKey);
-        const nextItems = result.value.items.slice(0, 200);
-        if (Array.isArray(previous?.items)) {
-          const oldMap = new Map(previous.items.map((item, i) => [getIdentity(item, i), item]));
-          const newMap = new Map(nextItems.map((item, i) => [getIdentity(item, i), item]));
-          for (const [identity, oldItem] of oldMap) {
-            if (!newMap.has(identity)) add("ranking." + type + ".left." + identity, "Rời danh sách xếp hạng • " + label, "Left leaderboard • " + label, describe(oldItem), "Không còn trong 200 vị trí đầu");
-          }
-          for (const [identity, newItem] of newMap) {
-            const oldItem = oldMap.get(identity);
-            if (!oldItem) add("ranking." + type + ".entered." + identity, "Vào danh sách xếp hạng • " + label, "Entered leaderboard • " + label, "Chưa có", describe(newItem));
-            else if (oldItem.rank !== newItem.rank) add("ranking." + type + ".rank." + identity, "Thay đổi thứ hạng • " + (newItem.name || newItem.tag || identity), "Rank changed • " + (newItem.name || newItem.tag || identity), oldItem.rank ?? "—", newItem.rank ?? "—", "number");
-          }
+    for (let index = 0; index < rankingRequests.length; index++) {
+      const result = rankingResults[index];
+      if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+      rankingChecks++;
+      const { locationId, type, label } = rankingRequests[index];
+      const locationName = locationMap.get(locationId) || (String(globalLocation?.id) === locationId ? "Global" : locationId);
+      const scopedLabel = label + " • " + locationName;
+      const storageKey = "coc_global_api_snapshot:ranking:" + locationId + ":" + type;
+      const previous = await this.ctx.storage.get(storageKey);
+      const nextItems = result.value.items.slice(0, 200);
+      if (Array.isArray(previous?.items)) {
+        const oldMap = new Map(previous.items.map((item, i) => [getIdentity(item, i), item]));
+        const newMap = new Map(nextItems.map((item, i) => [getIdentity(item, i), item]));
+        for (const [identity, oldItem] of oldMap) {
+          if (!newMap.has(identity)) add("ranking." + locationId + "." + type + ".left." + identity, "Rời danh sách xếp hạng • " + scopedLabel, "Left leaderboard • " + scopedLabel, describe(oldItem), "Không còn trong 200 vị trí đầu");
         }
-        await this.ctx.storage.put(storageKey, { checkedAt: now, items: nextItems });
+        for (const [identity, newItem] of newMap) {
+          const oldItem = oldMap.get(identity);
+          if (!oldItem) add("ranking." + locationId + "." + type + ".entered." + identity, "Vào danh sách xếp hạng • " + scopedLabel, "Entered leaderboard • " + scopedLabel, "Chưa có", describe(newItem));
+          else if (oldItem.rank !== newItem.rank) add("ranking." + locationId + "." + type + ".rank." + identity, "Thay đổi thứ hạng • " + (newItem.name || newItem.tag || identity), "Rank changed • " + (newItem.name || newItem.tag || identity), oldItem.rank ?? "—", newItem.rank ?? "—", "number");
+        }
       }
+      await this.ctx.storage.put(storageKey, { checkedAt: now, items: nextItems });
     }
     await this.ctx.storage.put(globalPollKey, now);
     if (changes.length) {
