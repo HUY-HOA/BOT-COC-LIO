@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Sửa batch selection Player/Clan trong mã nguồn (chưa deploy)
+
+- Sửa hai poller Player và Clan: chọn đúng số bản ghi theo từng cặp `Guild ID + Tag`, thay vì gom theo Tag rồi vô tình lấy thêm bản ghi cùng Tag ở Guild khác.
+- Giữ cache/API fetch được khử trùng theo Tag, nên một game object giống nhau trong nhiều Guild không tạo request API trùng trong cùng batch.
+- Cursor tiến đúng số bản ghi đã chọn; các lượt quét tiếp theo tiếp tục tuần tự và có xử lý vòng về đầu danh sách.
+- Không thay đổi schema, key lưu trữ, Durable Object namespace, giới hạn theo dõi, nội dung DM, bộ lọc DM hoặc kênh thông báo chủ bot.
+- Đã chạy kiểm tra hành vi cho Tag trùng giữa Guild, batch tiếp theo và trường hợp cursor vòng về đầu.
+- **Chưa triển khai lên Cloudflare và chưa kiểm thử Worker/Discord thật.** Worker live vẫn là v296 cho đến khi bản sửa được build, kiểm thử và triển khai riêng.
+
 ## 2026-11-30 — Discord bot v296: sửa defer nút quản trị
 
 - Log trên v295 vẫn ghi nhận `404 Unknown Webhook` ở luồng owner panel; lỗi xuất hiện trên tương tác component sau khi đã ACK.
