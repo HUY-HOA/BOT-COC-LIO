@@ -53,6 +53,19 @@ function extractFunction(name) {
   throw new Error(`Unterminated function: ${name}`);
 }
 
+
+function loadSetDeclaration(name, extra = {}) {
+  const marker = `var ${name} = new Set([`;
+  const start = source.indexOf(marker);
+  assert.notEqual(start, -1, `Missing Set declaration: ${name}`);
+  const end = source.indexOf("\\n]);", start);
+  assert.notEqual(end, -1, `Unterminated Set declaration: ${name}`);
+  const code = source.slice(start, end + 4) + "\\nglobalThis.__setValue = " + name + ";";
+  const context = { ...extra, Set, Map, Object, Array, String, Number, Math, Date, Promise };
+  vm.createContext(context);
+  vm.runInContext(code, context, { timeout: 1000 });
+  return context.__setValue;
+}
 function loadFunctions(names, extra = {}) {
   const code = names.map(extractFunction).join("\n") + "\n" +
     "globalThis.__testExports = {" + names.join(",") + "};";
@@ -81,9 +94,14 @@ function loadFunctions(names, extra = {}) {
   assert.equal(isCompleteTrackedClanApiResponse({tag:"#XYZ123",name:"Clan",clanLevel:20,members:45}), false);
 
   const handled = new Set(["name", "league.name"]);
+  const playerKnownPaths = loadSetDeclaration("PLAYER_API_HANDLED_PATHS", {
+    SCALAR_FIELDS: [],
+    COLLECTIONS: [{key:"troops"},{key:"spells"},{key:"heroes"},{key:"playerHouse"}]
+  });
+  const clanKnownPaths = loadSetDeclaration("CLAN_API_HANDLED_PATHS", { FIELD_SPECS: [] });
   const knownContainers = new Set([
-    "troops", "spells", "heroes", "playerHouse", "playerHouse.elements",
-    "memberList", "labels", "clanCapital", "clanCapital.districts"
+    ...playerKnownPaths,
+    ...clanKnownPaths
   ]);
   const emptyKnownContainers = buildUnknownApiFieldInventory({
     troops: [], spells: [], heroes: [], playerHouse: { elements: [] },
@@ -94,6 +112,8 @@ function loadFunctions(names, extra = {}) {
     troops: [{ id: 1, name: "Barbarian", futureBalanceField: 7 }]
   }, knownContainers);
   assert.ok(Object.keys(populatedKnownContainer).some((key) => key.includes("futureBalanceField")), "Unknown fields inside known collections must remain discoverable.");
+  assert.ok(playerKnownPaths.has("troops") && playerKnownPaths.has("playerHouse.elements"), "Player collection roots must be marked as known.");
+  assert.ok(clanKnownPaths.has("memberList") && clanKnownPaths.has("labels") && clanKnownPaths.has("clanCapital.districts"), "Clan collection roots must be marked as known.");
   const first = buildUnknownApiFieldInventory({
     name: "Player", league: { name: "Gold" },
     newMetric: 12,
