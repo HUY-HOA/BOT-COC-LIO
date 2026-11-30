@@ -1,5 +1,18 @@
 # TODO — BOT-COC-LIO
 
+## Prototype sửa mất thông báo và schema diff — nhánh riêng (2026-12-01)
+
+- [x] Tạo nhánh `feature/notification-chunking-safe`; giữ riêng khỏi `main` và production.
+- [x] Viết bộ chia thông báo theo dòng, đánh số từng phần và từ chối cắt nội dung.
+- [x] Viết state helper cho outbox nhiều phần: cursor bền vững, retry đúng phần, tiếp tục sau restart, chặn acknowledgement cũ.
+- [x] Viết recursive JSON field discovery, registry merge, schema events và snapshot diff với stable-key arrays.
+- [x] Chạy `node --test tests/*.test.mjs`: **27 passed, 0 failed**.
+- [ ] Tích hợp vào source modules Worker thật; hiện repo bot chỉ có bundle `worker/index.js`, không có source tree/Wrangler config/test harness.
+- [ ] Kiểm thử tương thích các outbox/history records v298 và SQLite Durable Object đang tồn tại.
+- [ ] Kiểm thử Discord thật trên điện thoại/máy tính; chỉ deploy sau khi mọi gate đạt.
+
+Prototype branch: https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notification-chunking-safe
+
 ## Audit phạm vi field thực tế v298 — 2026-12-01
 
 - [x] Tạo `FIELD_COVERAGE_GAP.md` đối chiếu field schema chính thức với snapshot/normalizer đang chạy.
