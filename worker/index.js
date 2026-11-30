@@ -15646,7 +15646,7 @@ var DiscordGateway = class extends DurableObject {
     const selectedAccessGuildId = await this.getOwnerAccessGuildId();
     const updateHistoryStatus = /* @__PURE__ */ __name(async (item, status, deliveredAt = 0) => {
       const historyKey = String(item.historyKey || "");
-      if (!/^(tracked_player_history|tracked_clan_history):\d{16,22}:#[0289PYLQGRJCUV]{3,15}$/.test(historyKey)) return;
+      if (!/^(tracked_player_history|tracked_clan_history):\d{16,22}:#[0289PYLQGRJCUV]{3,15}$/.test(historyKey) && !/^tracked_system_history:\d{16,22}$/.test(historyKey)) return;
       const current = await this.ctx.storage.get(historyKey);
       if (!Array.isArray(current)) return;
       let changed = false;
@@ -17222,6 +17222,83 @@ var DiscordGateway = class extends DurableObject {
     }
     return { checked, rankingChecks, changed: changes.length, skipped: false };
   }
+  async queueDailyTrackingReport() {
+    const now = Date.now();
+    const localNow = new Date(now + 7 * 60 * 60 * 1000);
+    if (localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) return { queued: false, reason: "wait_for_day_boundary" };
+    const today = localNow.toISOString().slice(0, 10);
+    const reportDate = new Date(Date.parse(today + "T00:00:00+07:00") - 1).toISOString().slice(0, 10);
+    const sentKey = "tracking_daily_summary_sent:" + reportDate;
+    if (await this.ctx.storage.get(sentKey)) return { queued: false, reason: "already_sent" };
+    const [playerEntries, clanEntries] = await Promise.all([
+      this.ctx.storage.list({ prefix: "tracked_player_history:", limit: 1000 }),
+      this.ctx.storage.list({ prefix: "tracked_clan_history:", limit: 1000 })
+    ]);
+    const dayStart = Date.parse(reportDate + "T00:00:00+07:00");
+    const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+    const events = [];
+    const collect = (entries, kind) => {
+      for (const [key, history] of entries) {
+        if (!Array.isArray(history)) continue;
+        const tag = String(key).split(":").slice(2).join(":");
+        for (const event of history) {
+          const detectedAt = Number(event?.detectedAt || 0);
+          if (!detectedAt || detectedAt < dayStart || detectedAt >= dayEnd) continue;
+          events.push({ kind, tag, detectedAt, changes: Array.isArray(event.changes) ? event.changes : [] });
+        }
+      }
+    };
+    collect(playerEntries, "player");
+    collect(clanEntries, "clan");
+    const guildId = await this.getOwnerAccessGuildId();
+    const channelId = await this.getOwnerNotificationChannel();
+    if (!/^\d{16,22}$/.test(String(guildId || "")) || !/^\d{16,22}$/.test(String(channelId || ""))) return { queued: false, reason: "owner_channel_not_configured" };
+    if (!events.length) {
+      await this.ctx.storage.put(sentKey, { at: now, eventCount: 0 });
+      return { queued: false, eventCount: 0 };
+    }
+    events.sort((a, b) => a.detectedAt - b.detectedAt);
+    const playerEvents = events.filter((event) => event.kind === "player");
+    const clanEvents = events.filter((event) => event.kind === "clan");
+    const totalChanges = events.reduce((sum, event) => sum + event.changes.length, 0);
+    const locale = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase().startsWith("en") ? "en" : "vi";
+    const lines = locale === "en"
+      ? ["🔔 **BOT-COC-LIO • Daily tracking report**", "Date: " + reportDate, "Player events: " + playerEvents.length, "Clan events: " + clanEvents.length, "Total detected changes: " + totalChanges, "", "**Change details**"]
+      : ["🔔 **BOT-COC-LIO • Báo cáo theo dõi hằng ngày**", "Ngày: " + reportDate, "Sự kiện người chơi: " + playerEvents.length, "Sự kiện Hội: " + clanEvents.length, "Tổng thay đổi phát hiện: " + totalChanges, "", "**Chi tiết thay đổi**"];
+    const reportChanges = [];
+    let detailed = 0;
+    for (const event of events) {
+      for (const change of event.changes) {
+        if (detailed >= 160) break;
+        const label = locale === "en" ? change.labelEn || change.key : change.labelVi || change.key;
+        const before = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
+        const after = locale === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
+        const scope = event.kind === "player" ? (locale === "en" ? "Player" : "Người chơi") : (locale === "en" ? "Clan" : "Hội");
+        const markerText = scope + " " + event.tag + " • " + new Date(event.detectedAt).toISOString().slice(11, 16) + " UTC";
+        lines.push("• **" + markerText + "**\n" + label + "\n" + (locale === "en" ? "Before: " : "Trước: ") + String(before ?? "—") + "\n" + (locale === "en" ? "After: " : "Sau: ") + String(after ?? "—"));
+        reportChanges.push({ key: "daily." + event.kind + "." + event.tag + "." + detailed, type: "text", labelVi: scope + " • " + label, labelEn: scope + " • " + (change.labelEn || change.key), before: String(before ?? "—"), after: String(after ?? "—") });
+        detailed++;
+      }
+      if (detailed >= 160) break;
+    }
+    if (totalChanges > detailed) lines.push(locale === "en" ? "Additional changes are preserved in event history: " + (totalChanges - detailed) : "Các thay đổi còn lại vẫn được lưu trong lịch sử sự kiện: " + (totalChanges - detailed));
+    const content = lines.join("\n\n");
+    const result = await this.queueChangeNotification({
+      kind: "system",
+      guildId: String(guildId),
+      tag: "DAILY",
+      channelId: String(channelId),
+      subscribers: [],
+      locale,
+      content,
+      changes: reportChanges,
+      previousLastPollAt: dayStart,
+      previousSnapshot: { reportDate, eventCount: 0 },
+      nextSnapshot: { reportDate, eventCount: events.length, totalChanges }
+    });
+    await this.ctx.storage.put(sentKey, { at: now, eventCount: events.length, totalChanges, eventId: result.eventId });
+    return { queued: Boolean(result.queued), eventCount: events.length, totalChanges, details: detailed };
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -17256,9 +17333,10 @@ var DiscordGateway = class extends DurableObject {
     }
     const departures = await run(() => this.pollClanDepartureQueue(2));
     const globalApi = await run(() => this.pollGlobalApiChanges());
+    const dailyReport = await run(() => this.queueDailyTrackingReport());
     const delivery = await run(() => this.flushChangeNotificationOutbox());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, departures, globalApi, delivery, earlyDelivery
+      at: Date.now(), players, clans, departures, globalApi, dailyReport, delivery, earlyDelivery
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
