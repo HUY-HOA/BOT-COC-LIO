@@ -178,6 +178,9 @@ describe("BOT-COC-LIO Durable Object notification outbox", () => {
 
   it("runs an empty tracking alarm, stores status and schedules the next alarm", async () => {
     const stub = await createGateway("outbox-alarm-cycle");
+    await runInDurableObject(stub, async (_instance, durableState) => {
+      await durableState.storage.setAlarm(Date.now());
+    });
     await runDurableObjectAlarm(stub);
 
     const state = await runInDurableObject(stub, async (_instance, durableState) => ({
