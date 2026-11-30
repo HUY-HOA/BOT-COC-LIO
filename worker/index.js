@@ -12682,6 +12682,10 @@ async function cocApi(env, path, options = {}) {
       return data;
     }
     lastError = cocApiError(response.status, data, raw);
+    // Preserve structured HTTP outcome for durable collector scheduling without exposing credentials.
+    lastError.status = response.status;
+    lastError.code = response.status === 429 ? "COC_RATE_LIMITED" : "COC_HTTP_" + response.status;
+    if (response.status === 429) lastError.retryAfterMs = retryAfterMs;
     if (response.status !== 429 && response.status < 500) throw lastError;
     if (attempt < maxAttempts - 1) {
       const retryHeader = Number(response.headers.get("Retry-After") || 0);
@@ -17024,7 +17028,9 @@ var DiscordGateway = class extends DurableObject {
       const terminal = [400, 401, 403, 404].includes(statusCode) ||
         /API CoC.*\((?:400|401|403|404)\)/i.test(message);
       const retryAfterMs = Math.max(0, Number(error?.retryAfterMs || 0));
-      const backoffMs = terminal ? 24 * 60 * 60 * 1000 : Math.max(retryAfterMs, Math.min(6 * 60 * 60 * 1000, 30000 * (2 ** Math.min(8, attempts - 1))));
+      const exponentialCap = Math.min(6 * 60 * 60 * 1000, 30000 * (2 ** Math.min(8, attempts - 1)));
+      const jitteredBackoff = Math.floor(exponentialCap * (0.8 + Math.random() * 0.4));
+      const backoffMs = terminal ? 24 * 60 * 60 * 1000 : Math.max(retryAfterMs, jitteredBackoff);
       job.attempts = attempts;
       job.nextAttemptAt = now + backoffMs;
       job.lastError = message;
