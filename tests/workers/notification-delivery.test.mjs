@@ -347,4 +347,55 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
     expect(attempts.every(attempt => attempt.enforceNonce === true)).toBe(true);
   });
 
+
+  it("keeps the owner alert when one subscriber disables every DM category after queueing", async () => {
+    const stub = await createStub("delivery-owner-independent-preferences");
+    await seedAndQueue(stub);
+
+    await runInDurableObject(stub, async (_instance, durableState) => {
+      const key = "tracked_player:" + GUILD_ID + ":" + PLAYER_TAG;
+      const record = await durableState.storage.get(key);
+      const subscriber = record.subscribers.find(entry => entry.userId === USER_ONE);
+      subscriber.preferences = {
+        war: false,
+        capital: false,
+        heroes: false,
+        magic: false,
+        army: false,
+        resources: false,
+        trophies: false,
+        village: false,
+        achievements: false,
+        clan: false
+      };
+      await durableState.storage.put(key, record);
+    });
+
+    const sent = [];
+    network.use(
+      installDmChannelHandler(),
+      http.post("https://discord.com/api/v10/channels/:channelId/messages", async ({ params, request }) => {
+        const body = await request.json();
+        sent.push({ channelId: String(params.channelId), body });
+        return HttpResponse.json({ id: "923456789012345678" });
+      })
+    );
+
+    const result = await stub.flushChangeNotificationOutbox();
+    const state = await readDeliveryState(stub);
+    const owner = sent.find(item => item.channelId === OWNER_CHANNEL);
+
+    expect(result.delivered).toBe(1);
+    expect(state.outbox).toHaveLength(0);
+    expect(state.history[0].deliveryStatus).toBe("delivered");
+    expect(sent.map(item => item.channelId)).not.toContain(DM_ONE);
+    expect(sent.map(item => item.channelId)).toContain(DM_TWO);
+    expect(owner).toBeDefined();
+
+    const ownerText = collectText(owner.body.components);
+    expect(ownerText).toContain("Sao chiến tranh");
+    expect(ownerText).toContain("Anh hùng");
+    expect(ownerText).toContain("Tên hội");
+  });
+
 });
