@@ -6467,7 +6467,7 @@ function mergeTrackedClanSnapshot(previous, current) {
     const sameCwlSeason = isRecord14(before.cwlGroup) && before.cwlGroup.season === next.cwlGroup.season;
     const cwlWarsByTag = new Map((sameCwlSeason && Array.isArray(before.cwlGroup.wars) ? before.cwlGroup.wars : []).filter((war) => war?.warTag).map((war) => [war.warTag, war]));
     for (const war of Array.isArray(next.cwlGroup.wars) ? next.cwlGroup.wars : []) if (war?.warTag) cwlWarsByTag.set(war.warTag, war);
-    merged.cwlGroup = { ...next.cwlGroup, wars: [...cwlWarsByTag.values()].slice(-16) };
+    merged.cwlGroup = { ...next.cwlGroup, wars: [...cwlWarsByTag.values()].slice(-56) };
   } else merged.cwlGroup = isRecord14(before.cwlGroup) ? before.cwlGroup : null;
   merged.warLog = Array.isArray(next.warLog) ? next.warLog : Array.isArray(before.warLog) ? before.warLog : null;
   merged.capitalRaidSeason = isRecord14(next.capitalRaidSeason) ? next.capitalRaidSeason : isRecord14(before.capitalRaidSeason) ? before.capitalRaidSeason : null;
@@ -16501,26 +16501,44 @@ var DiscordGateway = class extends DurableObject {
             cached.cwlGroup = cwlResult.value;
             await this.ctx.storage.put(cwlKey, now);
             const rounds = Array.isArray(cached.cwlGroup?.rounds) ? cached.cwlGroup.rounds : [];
-            let latestKnownRound = null;
-            for (let roundIndex = rounds.length - 1; roundIndex >= 0; roundIndex--) {
-              const tags = (Array.isArray(rounds[roundIndex]?.warTags) ? rounds[roundIndex].warTags : []).filter((warTag) => typeof warTag === "string" && /^#[0289PYLQGRJCUV]{3,15}$/.test(warTag));
-              if (tags.length) { latestKnownRound = [...new Set(tags)].slice(0, 8); break; }
-            }
-            if (latestKnownRound?.length) {
-              const loadCwlWar = (warTag) => {
-                if (cwlWarApiCache.has(warTag)) return cwlWarApiCache.get(warTag);
-                const promise = (async () => {
-                  const warPollKey = "coc_extra_cwl_war_poll:" + warTag;
-                  const lastWarPoll = Number(await this.ctx.storage.get(warPollKey)) || 0;
-                  if (Date.now() - lastWarPoll < 10 * 60 * 1000) return null;
-                  try { const war = await this.cocTrackingRequest("/clanwarleagues/wars/" + tagPath(warTag)); await this.ctx.storage.put(warPollKey, Date.now()); return { warTag, war }; }
-                  catch (error) { if (error?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(warPollKey, Date.now()); throw error; }
-                })();
-                cwlWarApiCache.set(warTag, promise);
-                return promise;
-              };
-              const cwlWarResults = await Promise.allSettled(latestKnownRound.map(loadCwlWar));
-              cached.cwlWars = cwlWarResults.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
+            const allKnownWarTags = [...new Set(rounds.flatMap((round) => (Array.isArray(round?.warTags) ? round.warTags : []).filter((warTag) => typeof warTag === "string" && /^#[0289PYLQGRJCUV]{3,15}$/.test(warTag))))].slice(0, 56);
+
+            if (allKnownWarTags.length) {
+              const cwlCursorKey = "coc_extra_clan_cwl_cursor:" + tag;
+              const rawCwlCursor = Number(await this.ctx.storage.get(cwlCursorKey)) || 0;
+              const cwlCursor = (Math.floor(rawCwlCursor) % allKnownWarTags.length + allKnownWarTags.length) % allKnownWarTags.length;
+              const selectedCwlTags = [];
+              let scannedCwlTags = 0;
+              for (let offset = 0; offset < allKnownWarTags.length; offset++) {
+                const candidate = allKnownWarTags[(cwlCursor + offset) % allKnownWarTags.length];
+                scannedCwlTags = offset + 1;
+                const lastWarPoll = Number(await this.ctx.storage.get("coc_extra_cwl_war_poll:" + candidate)) || 0;
+                if (Date.now() - lastWarPoll >= 10 * 60 * 1000) selectedCwlTags.push(candidate);
+                if (selectedCwlTags.length >= 8) break;
+              }
+              if (scannedCwlTags > 0) await this.ctx.storage.put(cwlCursorKey, (cwlCursor + scannedCwlTags) % allKnownWarTags.length);
+              if (selectedCwlTags.length) {
+                const loadCwlWar = (warTag) => {
+                  if (cwlWarApiCache.has(warTag)) return cwlWarApiCache.get(warTag);
+                  const promise = (async () => {
+                    const warPollKey = "coc_extra_cwl_war_poll:" + warTag;
+                    const lastWarPoll = Number(await this.ctx.storage.get(warPollKey)) || 0;
+                    if (Date.now() - lastWarPoll < 10 * 60 * 1000) return null;
+                    try {
+                      const war = await this.cocTrackingRequest("/clanwarleagues/wars/" + tagPath(warTag));
+                      await this.ctx.storage.put(warPollKey, Date.now());
+                      return { warTag, war };
+                    } catch (error) {
+                      if (error?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(warPollKey, Date.now());
+                      throw error;
+                    }
+                  })();
+                  cwlWarApiCache.set(warTag, promise);
+                  return promise;
+                };
+                const cwlWarResults = await Promise.allSettled(selectedCwlTags.map(loadCwlWar));
+                cached.cwlWars = cwlWarResults.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
+              }
             }
           } else if (cwlResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(cwlKey, now);
         }
