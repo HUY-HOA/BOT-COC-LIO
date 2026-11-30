@@ -5236,6 +5236,8 @@ var SCALAR_FIELDS = [
   { key: "clanRole", type: "text", vi: "Vai tr\xF2 trong h\u1ED9i", en: "Clan role" },
   { key: "warPreference", type: "text", vi: "\u01AFu ti\xEAn chi\u1EBFn tranh", en: "War preference" },
   { key: "league", type: "text", vi: "Gi\u1EA3i L\xE0ng ch\xEDnh", en: "Home Village league" },
+  { key: "leagueTier", type: "text", vi: "Hạng giải Làng chính", en: "Home Village league tier" },
+  { key: "leagueTierId", type: "number", vi: "Mã hạng giải Làng chính", en: "Home Village league tier ID" },
   { key: "builderBaseLeague", type: "text", vi: "Gi\u1EA3i Th\u1EE3 x\xE2y", en: "Builder Base league" },
   { key: "legendCurrentTrophies", type: "number", vi: "C\xFAp Huy\u1EC1n tho\u1EA1i m\xF9a hi\u1EC7n t\u1EA1i", en: "Current Legend trophies" },
   { key: "legendPreviousTrophies", type: "number", vi: "C\xFAp Huy\u1EC1n tho\u1EA1i m\xF9a tr\u01B0\u1EDBc", en: "Previous Legend trophies" },
@@ -5351,6 +5353,8 @@ function buildTrackedPlayerSnapshot(player) {
     else if (field2.key === "clanTag") value = clan ? textOrNull(clan.tag, 20) : clanPresent ? "\u2014" : null;
     else if (field2.key === "clanRole") value = textOrNull(source.role || clan?.role, 30) || (clanPresent ? "\u2014" : null);
     else if (field2.key === "league") value = localizedName3(source.league?.name);
+    else if (field2.key === "leagueTier") value = localizedName3(source.leagueTier?.name);
+    else if (field2.key === "leagueTierId") value = numberOrNull6(source.leagueTier?.id);
     else if (field2.key === "builderBaseLeague") value = localizedName3(source.builderBaseLeague?.name);
     else if (field2.key === "legendCurrentTrophies") value = seasonTrophies(legend.currentSeason);
     else if (field2.key === "legendPreviousTrophies") value = seasonTrophies(legend.previousSeason);
@@ -5383,7 +5387,7 @@ __name(buildTrackedPlayerSnapshot, "buildTrackedPlayerSnapshot");
 function normalizeTrackedPlayerBattleLog(response) {
   const raw = Array.isArray(response) ? response : Array.isArray(response?.items) ? response.items : [];
   const normalizeResources = (list) => (Array.isArray(list) ? list : []).slice(0, 10).map((resource) => ({ name: textOrNull(resource?.name || resource?.type || resource?.resource || resource?.id, 30) || "Tài nguyên", amount: numberOrNull6(resource?.amount ?? resource?.value) })).filter((resource) => resource.amount !== null).sort((a, b) => a.name.localeCompare(b.name));
-  const entries = raw.slice(0, 30).map((entry) => ({ battleTimestamp: textOrNull(entry?.battleTimestamp || entry?.timestamp || entry?.battleTime, 50), battleType: textOrNull(entry?.battleType, 40), attack: booleanOrNull(entry?.attack), opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20), opponentName: textOrNull(entry?.opponentName, 80), opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel), stars: numberOrNull6(entry?.stars), destructionPercentage: numberOrNull6(entry?.destructionPercentage), duration: numberOrNull6(entry?.battleTime ?? entry?.duration), lootedResources: normalizeResources(entry?.lootedResources), extraLootedResources: normalizeResources(entry?.extraLootedResources), armyShareCode: textOrNull(entry?.armyShareCode, 200) })).filter((entry) => entry.battleTimestamp);
+  const entries = raw.slice(0, 30).map((entry) => ({ battleTimestamp: textOrNull(entry?.battleTimestamp || entry?.timestamp || entry?.battleTime, 50), battleType: textOrNull(entry?.battleType, 40), attack: booleanOrNull(entry?.attack), opponentPlayerTag: textOrNull(entry?.opponentPlayerTag, 20), opponentName: textOrNull(entry?.opponentName, 80), opponentTownHallLevel: numberOrNull6(entry?.opponentTownHallLevel), stars: numberOrNull6(entry?.stars), destructionPercentage: numberOrNull6(entry?.destructionPercentage), duration: numberOrNull6(entry?.battleTime ?? entry?.duration), lootedResources: normalizeResources(entry?.lootedResources), extraLootedResources: normalizeResources(entry?.extraLootedResources), availableLoot: normalizeResources(entry?.availableLoot), armyShareCode: textOrNull(entry?.armyShareCode, 200) })).filter((entry) => entry.battleTimestamp);
   const unique = new Map();
   for (const entry of entries) { const key = [entry.battleTimestamp, entry.attack === true ? "A" : entry.attack === false ? "D" : "?", entry.opponentPlayerTag || "", entry.battleType || ""].join("|"); if (!unique.has(key)) unique.set(key, { ...entry, key }); }
   return [...unique.values()].slice(0, 30);
@@ -5409,26 +5413,28 @@ function mergeTrackedPlayerSnapshot(previous, current) {
   for (const collection of COLLECTIONS) {
     const oldItems = Array.isArray(before[collection.key]) ? before[collection.key] : [];
     const newItems = Array.isArray(next[collection.key]) ? next[collection.key] : null;
-    const byKey = new Map(oldItems.filter(isRecord12).map((item) => [itemKey(item), item]));
-    if (newItems) {
+    const oldByKey = new Map(oldItems.filter(isRecord12).map((item) => [itemKey(item), item]));
+    const nextByKey = new Map();
+    if (newItems === null) {
+      for (const item of oldItems) if (isRecord12(item)) nextByKey.set(itemKey(item), item);
+    } else {
       for (const item of newItems) {
         if (!isRecord12(item)) continue;
         const key = itemKey(item);
-        const oldItem = byKey.get(key) || {};
+        const oldItem = oldByKey.get(key) || {};
         const combined = { ...oldItem };
         for (const field2 of ["id", "name", "village", "level", "maxLevel", "value", "target", "stars", "superTroopIsActive"]) {
           if (item[field2] !== null && item[field2] !== void 0 && item[field2] !== "") combined[field2] = item[field2];
         }
-        byKey.set(key, combined);
+        nextByKey.set(key, combined);
       }
     }
-    merged[collection.key] = [...byKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
+    merged[collection.key] = [...nextByKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
   }
   return merged;
 }
-__name(mergeTrackedPlayerSnapshot, "mergeTrackedPlayerSnapshot");
 function addChange(changes, change) {
-  if (changes.length < 80) changes.push(change);
+  if (changes.length < 200) changes.push(change);
 }
 __name(addChange, "addChange");
 function diffTrackedPlayerSnapshots(previous, current) {
@@ -5470,14 +5476,16 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const directionEn = battle.attack === true ? "Attack" : battle.attack === false ? "Defense" : "Battle";
       const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "NH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
       const result = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
-      const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("vi-VN")).join(", ");
-      const parts = [battle.battleType, opponent, result, resources ? "Cướp được: " + resources : ""].filter(Boolean);
+      const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
+      const available = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
+      const parts = [battle.battleType, opponent, result, resources ? "Loot: " + resources : "", available ? "Available: " + available : ""].filter(Boolean);
       addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp });
     }
   }
   for (const collection of COLLECTIONS) {
     const hadPreviousCollection = Array.isArray(previous?.[collection.key]);
     const oldItems = new Map((before[collection.key] || []).map((item) => [itemKey(item), item]));
+    const currentItems = new Map((after[collection.key] || []).map((item) => [itemKey(item), item]));
     for (const item of after[collection.key] || []) {
       const oldItem = oldItems.get(itemKey(item));
       if (!oldItem) {
@@ -5515,6 +5523,19 @@ function diffTrackedPlayerSnapshots(previous, current) {
         });
       }
     }
+    if (hadPreviousCollection && Array.isArray(current?.[collection.key])) {
+      for (const [key, oldItem] of oldItems) {
+        if (currentItems.has(key)) continue;
+        addChange(changes, {
+          key: collection.key + ".removed." + key,
+          type: "text",
+          labelVi: collection.vi + " • Đã xóa: " + oldItem.name,
+          labelEn: collection.en + " • Removed: " + oldItem.name,
+          before: oldItem.name,
+          after: "removed"
+        });
+      }
+    }
   }
   return changes;
 }
@@ -5537,31 +5558,27 @@ __name(formatNumericDelta, "formatNumericDelta");
 function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes, locale = "vi" } = {}) {
   const language = String(locale).toLowerCase().startsWith("en") ? "en" : "vi";
   const tag = normalizePlayerTag(playerTag);
-  const name = safeDiscordText(playerName || tag || (language === "en" ? "Unknown player" : "Ng\u01B0\u1EDDi ch\u01A1i ch\u01B0a r\xF5"));
-  const lines = [language === "en" ? "\u{1F514} **Player data changed: " + name + " (" + tag + ")**" : "\u{1F514} **D\u1EEF li\u1EC7u ng\u01B0\u1EDDi ch\u01A1i thay \u0111\u1ED5i: " + name + " (" + tag + ")**"];
-  for (const change of Array.isArray(changes) ? changes.slice(0, 35) : []) {
+  const name = safeDiscordText(playerName || tag || (language === "en" ? "Unknown player" : "Người chơi chưa rõ"));
+  const lines = [language === "en" ? "🔔 **Player data changed: " + name + " (" + tag + ")**" : "🔔 **Dữ liệu người chơi thay đổi: " + name + " (" + tag + ")**"];
+  for (const change of Array.isArray(changes) ? changes : []) {
     let selectedLabel = language === "en" ? change.labelEn : change.labelVi;
     if (language !== "en" && String(change.key || "").startsWith("achievements.")) {
-      const labelParts = String(selectedLabel || "").split(" \u2022 ");
+      const labelParts = String(selectedLabel || "").split(" • ");
       if (labelParts.length >= 2) {
         const achievementName = String(change.achievementName || labelParts[1]).trim();
         labelParts[1] = localizePlayerAchievementName(achievementName, "vi");
-        selectedLabel = labelParts.join(" \u2022 ");
+        selectedLabel = labelParts.join(" • ");
       }
     }
     const label = safeDiscordText(selectedLabel);
     const beforeText = displayValue2(change.before, change.type, language);
     const afterText = displayValue2(change.after, change.type, language);
     const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
-    lines.push("\u2022 " + label + ": " + beforeText + " \u2192 " + afterText + (deltaText ? " | Chênh lệch: " + deltaText : ""));
+    const deltaLabel = language === "en" ? "Delta: " : "Chênh lệch: ";
+    lines.push("• " + label + ": " + beforeText + " → " + afterText + (deltaText ? " | " + deltaLabel + deltaText : ""));
   }
-  if (Array.isArray(changes) && changes.length > 35) {
-    lines.push(language === "en" ? "\u2026and " + (changes.length - 35) + " more changes." : "\u2026v\xE0 " + (changes.length - 35) + " thay \u0111\u1ED5i kh\xE1c.");
-  }
-  const content = lines.join("\n");
-  return content.length <= 1800 ? content : content.slice(0, 1790) + "\n\u2026";
+  return lines.join("\n");
 }
-__name(buildTrackedPlayerNotificationContent, "buildTrackedPlayerNotificationContent");
 
 // src/tracked_players_helpers.js
 function isRecord13(value) {
