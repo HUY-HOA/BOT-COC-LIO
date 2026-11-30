@@ -5888,6 +5888,8 @@ function buildTrackingDeliveryTargets({
   subscribers = [],
   ownerChannelId = "",
   content = "",
+  ownerContent = "",
+  ownerLocale = "vi",
   guildId = "",
   kind = "player",
   tag = "",
@@ -5915,12 +5917,13 @@ function buildTrackingDeliveryTargets({
       leaseUntil: 0
     });
   }
-  if (ownerChannelEnabled && String(content || "")) {
+  if (ownerChannelEnabled && String(ownerContent || content || "")) {
     targets.push({
       id: "owner-channel",
       kind: "owner_channel",
       destinationId: selectedChannelId,
-      content: String(content || ""),
+      content: String(ownerContent || content || ""),
+      locale: String(ownerLocale || "vi").toLowerCase().startsWith("en") ? "en" : "vi",
       iconUrl: safeIconUrl,
       state: "pending",
       attempts: 0,
@@ -10339,6 +10342,7 @@ async function renderOwnerDashboard(interaction, env) {
   ]);
   const ownerAccessGuildId = await stub.getOwnerAccessGuildId();
   const ownerNotificationChannel = await stub.getOwnerNotificationChannel();
+  const ownerNotificationLocale = await stub.getOwnerNotificationLocale();
   const ownerChannelLabel = ownerNotificationChannel ? (await resolveDiscordChannelLabels(env, [ownerNotificationChannel], vi ? "Tên kênh không khả dụng" : "Channel name unavailable")).get(ownerNotificationChannel) : "";
   const resourceAlertStatus = buildResourceAlertConfiguration({
     channelId: env.BOT_OWNER_ALERT_CHANNEL_ID || ownerNotificationChannel,
@@ -10383,7 +10387,8 @@ async function renderOwnerDashboard(interaction, env) {
           { name: tr(interaction, "L\xE0ng \u0111ang theo d\xF5i", "Tracked villages"), value: String(new Set(trackedPlayersInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "H\u1ED9i \u0111ang theo d\xF5i", "Tracked clans"), value: String(new Set(trackedClansInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "M\xE1y ch\u1EE7 \u0111\u01B0\u1EE3c ph\xE9p cho ng\u01B0\u1EDDi d\xF9ng", "Allowed server for members"), value: ownerAccessGuildId || tr(interaction, "Ch\u01B0a ch\u1ECDn m\xE1y ch\u1EE7", "No server selected"), inline: false },
-          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false }
+          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false },
+          { name: tr(interaction, "Ngôn ngữ kênh chủ bot", "Owner channel language"), value: ownerNotificationLocale === "en" ? "English" : "Tiếng Việt", inline: false }
         ]
       }
     ));
@@ -10445,6 +10450,10 @@ async function renderOwnerDashboard(interaction, env) {
   for (let index = 0; index < buttons.length; index += 5) {
     buttonRows.push({ type: 1, components: buttons.slice(index, index + 5) });
   }
+  buttonRows.push({ type: 1, components: [
+    { type: 2, style: ownerNotificationLocale === "vi" ? 1 : 2, custom_id: "coc_owner_alert_channel_locale_vi", label: "Tiếng Việt" },
+    { type: 2, style: ownerNotificationLocale === "en" ? 1 : 2, custom_id: "coc_owner_alert_channel_locale_en", label: "English" }
+  ] });
   if (hasCurrentGuild) {
     buttonRows.push({ type: 1, components: [{
       type: 8,
@@ -10801,6 +10810,14 @@ async function handleComponentInteraction(interaction, env, ctx) {
       return responseMessage(tr(interaction, "Con tr\u1ECF ph\xE2n trang nh\xE3n kh\xF4ng h\u1EE3p l\u1EC7. H\xE3y m\u1EDF l\u1EA1i danh m\u1EE5c.", "The label pagination cursor is invalid. Reopen the catalogue."), void 0, interaction);
     }
     return COC_API_VIEWS.renderLabels(env, interaction, kind, { direction, cursor }, page);
+  }
+  if (customId === "coc_owner_alert_channel_locale_vi" || customId === "coc_owner_alert_channel_locale_en") {
+    if (!await isBotOwner(interaction, env)) {
+      return responseMessage(tr(interaction, "Chỉ chủ bot mới được đổi ngôn ngữ kênh thông báo.", "Only the bot owner can change the alert channel language."), void 0, interaction);
+    }
+    const locale = customId.endsWith("_en") ? "en" : "vi";
+    await env.BOT_GATEWAY.getByName("primary").setOwnerNotificationLocale(locale);
+    return renderOwnerDashboard(interaction, env);
   }
   if (customId === "coc_owner_alert_channel_select") {
     if (!await isBotOwner(interaction, env)) {
@@ -15329,10 +15346,17 @@ var DiscordGateway = class extends DurableObject {
       const selectedAccessGuildId = await this.getOwnerAccessGuildId();
       const dmSubscribers = selectedAccessGuildId && selectedAccessGuildId === guildId ? subscribers : [];
       const ownerChannelId = await this.getOwnerNotificationChannel();
+      const ownerLocale = await this.getOwnerNotificationLocale();
+      const ownerChanges = Array.isArray(input.changes) ? input.changes : [];
+      const ownerContent = kind === "player"
+        ? buildTrackedPlayerNotificationContent({ playerName: input.entityName || tag, playerTag: tag, changes: ownerChanges, locale: ownerLocale })
+        : buildTrackedClanNotificationContent({ clanName: input.entityName || tag, clanTag: tag, changes: ownerChanges, locale: ownerLocale });
       const targets = buildTrackingDeliveryTargets({
         subscribers: dmSubscribers,
         ownerChannelId,
         content: String(input.content || ""),
+        ownerContent,
+        ownerLocale,
         guildId,
         kind,
         tag,
@@ -15352,6 +15376,8 @@ var DiscordGateway = class extends DurableObject {
         channelId,
         locale: String(input.locale || "vi").slice(0, 12),
         content: String(input.content || ""),
+        ownerContent,
+        ownerLocale,
         changes: Array.isArray(input.changes) ? input.changes : [],
         iconUrl,
         targets,
@@ -15488,14 +15514,15 @@ var DiscordGateway = class extends DurableObject {
       const currentOwnerChannelId = targets.some((target) => ["dm", "channel_mirror", "owner_channel"].includes(String(target?.kind || "")))
         ? await this.getOwnerNotificationChannel()
         : "";
-      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && String(item.content || "")) {
+      if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && String(item.ownerContent || item.content || "")) {
         let ownerTarget = targets.find((target) => target.kind === "owner_channel");
         if (!ownerTarget) {
           ownerTarget = {
             id: "owner-channel",
             kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            content: String(item.content || ""),
+            content: String(item.ownerContent || item.content || ""),
+            locale: String(item.ownerLocale || "vi"),
             iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
@@ -15506,7 +15533,7 @@ var DiscordGateway = class extends DurableObject {
           itemChanged = true;
         } else {
           if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
-          const fullContent = String(item.content || ownerTarget.content || "");
+          const fullContent = String(item.ownerContent || item.content || ownerTarget.content || "");
           if (!Array.isArray(ownerTarget.parts) && fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
           if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
@@ -15562,7 +15589,8 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            if (!Array.isArray(target.parts)) target.content = String(item.content || target.content || "");
+            if (!Array.isArray(target.parts)) target.content = String(item.ownerContent || item.content || target.content || "");
+            target.locale = String(item.ownerLocale || target.locale || "vi");
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {
@@ -15601,7 +15629,8 @@ var DiscordGateway = class extends DurableObject {
           }
           destinationId = String(currentChannelId);
           target.destinationId = destinationId;
-          if (!Array.isArray(target.parts)) target.content = String(item.content || target.content || "");
+          if (!Array.isArray(target.parts)) target.content = String(item.ownerContent || item.content || target.content || "");
+          target.locale = String(item.ownerLocale || target.locale || "vi");
           target.iconUrl = target.iconUrl || item.iconUrl || "";
         } else if (target.kind !== "dm" || target.ownerBroadcast === true) {
           target.state = "cancelled";
@@ -16296,6 +16325,18 @@ var DiscordGateway = class extends DurableObject {
     return this.withUserStorageLock(async () => {
       if (value) await this.ctx.storage.put("owner_notification_channel_id", value);
       else await this.ctx.storage.delete("owner_notification_channel_id");
+      return value;
+    });
+  }
+  async getOwnerNotificationLocale() {
+    const value = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase();
+    return value === "en" ? "en" : "vi";
+  }
+  async setOwnerNotificationLocale(locale) {
+    const value = String(locale || "").toLowerCase();
+    if (!["vi", "en"].includes(value)) throw new TypeError("Owner notification locale must be vi or en.");
+    return this.withUserStorageLock(async () => {
+      await this.ctx.storage.put("owner_notification_locale", value);
       return value;
     });
   }
