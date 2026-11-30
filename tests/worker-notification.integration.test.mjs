@@ -630,5 +630,57 @@ test("owner-configured rankings poll only selected routes and emit RANK_CHANGED 
   }
 });
 
+test("Worker delivers an oversized single API field across continuation parts without losing Unicode", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const fullValue = "START-" + "🧙".repeat(1200) + "-END";
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Long Field Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Placeholder",
+      changes: [{
+        key: "test.extended_field",
+        type: "text",
+        labelVi: "Trường dữ liệu dài",
+        labelEn: "Long API field",
+        before: "old",
+        after: fullValue
+      }],
+      previousLastPollAt: 9000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
+    assert.ok(ownerMessages.length > 1);
+    assert.ok(ownerMessages.every((message) => message.length <= 1700));
+    assert.ok(ownerMessages.every((message) => /\\(\\d+\\/\\d+\\)/.test(message)));
+
+    let reconstructed = "";
+    for (const message of ownerMessages) {
+      const body = message.split("\\n").slice(1).join("\\n");
+      if (body.startsWith("↳ ")) reconstructed += body.slice(2);
+      else reconstructed = body;
+    }
+    assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
+    assert.ok(reconstructed.endsWith("-END"));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
 
 }
