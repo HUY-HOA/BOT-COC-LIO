@@ -148,3 +148,42 @@ test('owner channel language and content are stored independently of DM language
     'coc_owner_alert_channel_locale_en'
   ]) assert.ok(source.includes(field));
 });
+
+test('War Log and Capital Raid collectors persist and advance separate pagination cursors', () => {
+  const poller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    'async getCocApiCheck()',
+  );
+  for (const token of [
+    'coc_extra_clan_warlog_paging:',
+    'coc_extra_clan_raid_paging:',
+    'paging.cursors?.after',
+    'encodeURIComponent(warLogAfter)',
+    'encodeURIComponent(raidAfter)',
+    'coc_extra_clan_warlog_page:',
+    'coc_extra_clan_raid_page:',
+    'warlog_page_',
+    'capitalraid_page_',
+    'complete: true'
+  ]) assert.ok(poller.includes(token), 'Missing pagination invariant: ' + token);
+  assert.ok(poller.includes('retryAt: now + delayMs'));
+  assert.ok(poller.includes('retryAfterMs'));
+  assert.ok(poller.includes('did not advance; refusing an infinite page loop'));
+});
+
+test('War Log and Capital Raid page snapshots are marked rolling/incomplete for deletion semantics', () => {
+  const capture = functionBody(
+    source,
+    'const captureClanEndpoint = async',
+    'const discoveredSchemaChanges = [];',
+  );
+  assert.ok(capture.includes('this.captureApiResponseSnapshot("clan"'));
+  const poller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    'async getCocApiCheck()',
+  );
+  assert.ok(poller.includes('captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false)'));
+  assert.ok(poller.includes('captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false)'));
+});
