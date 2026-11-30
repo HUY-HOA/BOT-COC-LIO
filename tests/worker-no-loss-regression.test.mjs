@@ -187,3 +187,22 @@ test('War Log and Capital Raid page snapshots are marked rolling/incomplete for 
   assert.ok(poller.includes('captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false)'));
   assert.ok(poller.includes('captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false)'));
 });
+
+test('recursive schema diff uses endpoint-aware stable identities for API arrays', () => {
+  const body = functionBody(
+    source,
+    'async captureApiResponseSnapshot(',
+    'async acknowledgeApiSchemaChanges(',
+  );
+  for (const token of [
+    'const identityValue = (item, field) => field === "$value" ? item : getPath(item, field)',
+    'arrayIdentityFields = (items, path = "")',
+    'playerhouseelements',
+    'wartags|war_tags',
+    'members',
+    'battlelog',
+    'capitalraid',
+    'ranking',
+    'if (fields) {'
+  ]) assert.ok(body.includes(token), 'Missing stable identity rule: ' + token);
+});
