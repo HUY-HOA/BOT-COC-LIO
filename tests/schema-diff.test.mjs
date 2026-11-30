@@ -3,31 +3,61 @@ import assert from 'node:assert/strict';
 import {
   canonicalJson,
   ChangeBudgetExceededError,
+  compareFieldSchema,
   diffJsonSnapshots,
   discoverJsonFields,
+  mergeFieldRegistry,
 } from '../reference/schema-diff.mjs';
 
-test('discovers nested fields, types, parent paths and first/last observation times', () => {
-  const first = discoverJsonFields({
+test('discovers nested fields, mixed array types and parent paths', () => {
+  const observed = discoverJsonFields({
     tag: '#ABC',
     trophies: 0,
     enabled: false,
-    clan: { name: 'Alpha', members: [{ tag: '#P1', role: null }] },
+    clan: { name: 'Alpha', members: [{ tag: '#P1', role: null }, { tag: '#P2', role: 'member' }] },
   }, { endpoint: '/players/{tag}', observedAt: 1000 });
-  const second = discoverJsonFields({
-    tag: '#ABC',
-    trophies: 1,
-    enabled: false,
-    clan: { name: 'Alpha', members: [{ tag: '#P1', role: 'member' }] },
-  }, { endpoint: '/players/{tag}', observedAt: 2000 });
-
-  const byPath = new Map(first.map((row) => [row.path, row]));
+  const byPath = new Map(observed.map((row) => [row.path, row]));
   assert.equal(byPath.get('trophies').type, 'integer');
   assert.equal(byPath.get('enabled').type, 'boolean');
-  assert.equal(byPath.get('clan.members[].role').type, 'null');
+  assert.equal(byPath.get('clan.members[].role').type, 'mixed');
+  assert.deepEqual(byPath.get('clan.members[].role').types, ['null', 'string']);
   assert.equal(byPath.get('clan.members[]').type, 'object');
-  assert.equal(second.find((row) => row.path === 'tag').firstSeenAt, 2000);
-  assert.equal(second.find((row) => row.path === 'tag').lastSeenAt, 2000);
+  assert.equal(byPath.get('clan.members[]').parentPath, 'clan.members');
+});
+
+test('merges first-seen and last-seen timestamps over observations', () => {
+  const first = discoverJsonFields({ tag: '#ABC', trophies: 0 }, { endpoint: '/players', observedAt: 1000 });
+  const registry = mergeFieldRegistry([], first);
+  const second = discoverJsonFields({ tag: '#ABC', trophies: 1 }, { endpoint: '/players', observedAt: 2000 });
+  const merged = mergeFieldRegistry(registry, second);
+  const tag = merged.find((row) => row.path === 'tag');
+  assert.equal(tag.firstSeenAt, 1000);
+  assert.equal(tag.lastSeenAt, 2000);
+  assert.equal(tag.observations, 2);
+});
+
+test('detects newly discovered fields and only declares removal for a complete response', () => {
+  const prior = mergeFieldRegistry([], discoverJsonFields({ tag: '#ABC', legacy: true }, {
+    endpoint: '/players', observedAt: 1000,
+  }));
+  const current = discoverJsonFields({ tag: '#ABC', newField: 1 }, { endpoint: '/players', observedAt: 2000 });
+  const partial = compareFieldSchema(prior, current, { endpoint: '/players', detectedAt: 2000 });
+  assert.deepEqual(partial.map((event) => event.eventType), ['FIELD_DISCOVERED']);
+  const complete = compareFieldSchema(prior, current, {
+    endpoint: '/players', completeSnapshot: true, detectedAt: 2000,
+  });
+  assert.deepEqual(complete.map((event) => event.eventType), ['FIELD_DISCOVERED', 'FIELD_REMOVED']);
+});
+
+test('reports new data types while preserving previous observed types', () => {
+  const prior = mergeFieldRegistry([], discoverJsonFields({ trophies: 100 }, {
+    endpoint: '/players', observedAt: 1000,
+  }));
+  const current = discoverJsonFields({ trophies: '100' }, { endpoint: '/players', observedAt: 2000 });
+  const [event] = compareFieldSchema(prior, current, { endpoint: '/players', detectedAt: 2000 });
+  assert.equal(event.eventType, 'FIELD_TYPE_CHANGED');
+  assert.deepEqual(event.beforeTypes, ['integer']);
+  assert.deepEqual(event.afterTypes, ['integer', 'string']);
 });
 
 test('canonical JSON sorts object keys but keeps array order and scalar values', () => {
@@ -43,7 +73,7 @@ test('distinguishes missing, null, false, zero and empty string', () => {
   );
   assert.deepEqual(events.map((e) => [e.eventType, e.path]).sort(), [
     ['ADDED', 'e'],
-    ['FIELD_TYPE_CHANGED', 'a'],
+    ['REMOVED', 'a'],
     ['UPDATED', 'b'],
     ['UPDATED', 'd'],
   ]);
