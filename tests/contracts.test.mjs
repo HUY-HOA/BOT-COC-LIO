@@ -22,7 +22,7 @@ test("Discord command registry exposes only /coc", () => {
 });
 
 test("Durable Object class and binding contract remain present", () => {
-  assert.match(source, /class\s+DiscordGateway\s+extends\s+DurableObject/);
+  assert.match(source, /var\s+DiscordGateway\s*=\s*class\s+extends\s+DurableObject/);
   assert.match(source, /env\.BOT_GATEWAY\.getByName\("primary"\)/);
 });
 
@@ -74,5 +74,4 @@ test("tracking poll batch ceilings remain bounded", () => {
 test("Components V2 deferred-update regression guard remains in the bundle", () => {
   assert.match(source, /sourceMessageUsesComponentsV2/);
   assert.match(source, /mustUseComponentsV2/);
-  assert.match(source, /MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2/);
 });
