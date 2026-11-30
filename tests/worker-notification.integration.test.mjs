@@ -327,7 +327,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     await gateway.flushChangeNotificationOutbox();
     const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
     assert.equal(pendingEntries.size, 1, "the dispatcher must checkpoint the large report when its per-pass send budget is reached");
-    const [pendingKey, afterFirstPass] = [...pendingEntries.entries()];
+    const [pendingKey, afterFirstPass] = [...pendingEntries.entries()][0];
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
     const restarted = await instantiateGateway(storage);
