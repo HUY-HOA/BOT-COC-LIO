@@ -10,7 +10,7 @@
 - [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
-- [x] GitHub Actions trên commit hiện tại: 61 tests (59 nền + 2 kiểm thử báo cáo ngày) dự kiến; Worker syntax check, Wrangler local dry-run và repository secret scan đều thành công. Xác nhận CI: runs 46540000126, 46539992227 và 46540000084.
+- [x] GitHub Actions trên commit hiện tại: 61 tests (59 nền + 2 kiểm thử báo cáo ngày), 61 passed / 0 failed; Worker syntax check, Wrangler local dry-run và repository secret scan đều thành công. Xác nhận CI: runs 46540000126, 46539992227 và 46540000084.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
 - [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
