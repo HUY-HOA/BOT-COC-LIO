@@ -4,6 +4,7 @@ import {
   acknowledgeNotificationPart,
   getCurrentNotificationPart,
   initializeNotificationTargetParts,
+  migrateLegacyNotificationTarget,
   retryNotificationPart,
 } from '../reference/notification-outbox-parts.mjs';
 
@@ -70,4 +71,41 @@ test('a part cursor without persisted parts fails closed', () => {
     () => initializeNotificationTargetParts({ ...makeTarget(), partIndex: 1 }, source),
     /cursor but no persisted parts/,
   );
+});
+
+test('legacy v298 pending content migrates as one exact part without re-rendering', () => {
+  const legacyContent = '🔔 Existing v298 alert\n• Current text is preserved exactly';
+  const legacy = { ...makeTarget(), state: 'pending', attempts: 2, nextAttemptAt: 1234 };
+  const migrated = (migrateLegacyNotificationTarget(legacy, legacyContent));
+  assert.deepEqual(migrated.parts, [legacyContent]);
+  assert.equal(migrated.sourceContent, legacyContent);
+  assert.equal(migrated.partIndex, 0);
+  assert.equal(migrated.partCount, 1);
+  assert.equal(migrated.legacySinglePart, true);
+  assert.equal(migrated.state, 'pending');
+  assert.equal(migrated.attempts, 2);
+  assert.equal(migrated.nextAttemptAt, 1234);
+});
+
+test('legacy migration is idempotent and rejects a changed persisted body', () => {
+  const legacyContent = '🔔 Existing alert';
+  const first = migrateLegacyNotificationTarget(makeTarget(), legacyContent);
+  const second = migrateLegacyNotificationTarget(first, legacyContent);
+  assert.equal(second, first);
+  assert.throws(() => migrateLegacyNotificationTarget(first, legacyContent + ' changed'), /different persisted part content/);
+});
+
+test('legacy migration refuses a cursor that could skip undelivered content', () => {
+  assert.throws(
+    () => migrateLegacyNotificationTarget({ ...makeTarget(), partIndex: 1 }, 'legacy body'),
+    /non-zero cursor/,
+  );
+});
+
+test('persisted part metadata and recipient identity are validated before delivery', () => {
+  const target = initializeNotificationTargetParts(makeTarget(), source, { maxChars: 256 });
+  assert.throws(() => getCurrentNotificationPart({ ...target, partCount: 999 }, 'event-123'), /partCount/);
+  assert.throws(() => getCurrentNotificationPart(target, ''), /eventId/);
+  assert.throws(() => getCurrentNotificationPart({ ...target, id: '' }, 'event-123'), /target.id/);
+  assert.throws(() => acknowledgeNotificationPart(target, 0, Number.NaN), /deliveredAt/);
 });
