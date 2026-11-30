@@ -3,10 +3,21 @@
 ## Bot Discord gốc — phải bảo toàn
 
 - [ ] Xác nhận danh sách slash command thật trên Discord sau đồng bộ; mã nguồn hiện đăng ký `/coc` là slash command chính.
-- [ ] Kiểm thử trong Discord: mở `/coc`, điều hướng hai nhóm Theo dõi Làng/Hội, thêm và gỡ đăng ký, lịch sử, tùy chọn DM, owner dashboard, chẩn đoán hệ thống.
-- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xác định được frontend/URL Mapping gốc trong repo hiện có.
+- [ ] Kiểm thử trên Discord điện thoại: mở `/coc` v277; bấm Tra cứu người chơi/Bang hội, Theo dõi người chơi/Bang hội, hai danh sách, Thông báo DM và Quản trị bot.
+- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xử lý trong thay đổi giao diện v277.
 - [ ] Kết nối web dashboard mới vào Discord Activity/URL Mapping khi có cấu hình ứng dụng và quyền tương ứng; hiện web app vẫn mở bằng URL riêng.
 - [ ] Không thay Worker `bot-coc-lio`, slash command `/coc`, Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu bot gốc khi chỉ sửa dashboard.
+
+## Discord bot — giao diện /coc v277 (2026-11-30)
+
+- [x] Bỏ các thẻ mô tả dài và phần chân trang trong bảng điều khiển chính; giữ một tiêu đề và dòng mô tả ngắn.
+- [x] Thay menu nhóm trung gian bằng nút trực tiếp: Tra cứu người chơi, Tra cứu bang hội, Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
+- [x] Tra cứu người chơi và bang hội mở form nhập Player Tag/Clan Tag hoặc tên hội trực tiếp; không cần vào menu chọn loại tra cứu.
+- [x] Danh sách người chơi/bang hội mở trực tiếp từ bảng điều khiển.
+- [x] Giữ nút quản trị chỉ cho chủ bot và nút mở Activity nếu cấu hình Activity được bật.
+- [x] Deploy Cloudflare Worker version 277, version ID `ef9aeff2-ad10-4a83-bb28-930b190e2785`, deployment ID `bfa5362e-7afe-4435-91c6-06b98fe47123`, 100% traffic.
+- [x] Giữ nguyên cả 16 bindings và Durable Object namespace SQLite `BOT_GATEWAY` (namespace ID `0dfe7b03a3824d6eb0bcee830927b57d`).
+- [ ] Kiểm thử thao tác thật trên Discord mobile, nhất là hai form tra cứu và hai nút mở danh sách.
 
 ## Web dashboard riêng — trạng thái 2026-11-30
 
@@ -48,7 +59,8 @@
 - Theo dõi trong web app là hệ thống riêng, chưa đồng bộ đăng ký, lịch sử, DM preferences hoặc owner dashboard trong Durable Object của bot gốc.
 - Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
 - Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
-- Worker version mới nhất được xác nhận nhận 100% traffic tại thời điểm 2026-11-30: `54d67c5b-b285-442d-b361-badbc99fb17f`; Deployment ID `9a6a263d-95aa-4bb1-aca3-0b0ddde82a48`.
+- Worker Discord bot mới nhất được xác nhận nhận 100% traffic: version 277 (`ef9aeff2-ad10-4a83-bb28-930b190e2785`), deployment `bfa5362e-7afe-4435-91c6-06b98fe47123`. Web dashboard riêng vẫn có Worker version `54d67c5b-b285-442d-b361-badbc99fb17f`.
+- Lưu ý: `worker/index.js` trong repo vẫn là snapshot cũ v256; không deploy lại file đó lên bot gốc. Worker live v277 đã được cập nhật trực tiếp trên Cloudflare và còn giữ nguyên dữ liệu Durable Object.
 
 ## Bảo mật
 
