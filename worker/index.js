@@ -15368,41 +15368,61 @@ var DiscordGateway = class extends DurableObject {
     const channelId = String(input.channelId || "");
     const iconUrl = safeTrackingIconUrl(input.iconUrl);
     const historyKey = kind === "player" ? "tracked_player_history:" + guildId + ":" + tag : "tracked_clan_history:" + guildId + ":" + tag;
+    const historyPrefix = kind === "player"
+      ? "tracked_player_history_event:" + guildId + ":" + tag + ":"
+      : "tracked_clan_history_event:" + guildId + ":" + tag + ":";
+    const historyIndexPrefix = kind === "player"
+      ? "tracked_player_history_event_index:" + guildId + ":" + tag + ":"
+      : "tracked_clan_history_event_index:" + guildId + ":" + tag + ":";
     if (!["player", "clan"].includes(kind) || !/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(channelId) || (kind === "player" ? !normalizePlayerTag(tag) : !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag))) {
       throw new Error("Invalid change-notification subscription.");
     }
     const now = Date.now();
     const eventId = await this.changeNotificationEventId(input);
     const outboxPrefix = "change_alert_outbox:";
+    const historyIndexKey = historyIndexPrefix + eventId;
+    const indexedHistoryKey = await this.ctx.storage.get(historyIndexKey);
+    const indexedEvent = typeof indexedHistoryKey === "string" ? await this.ctx.storage.get(indexedHistoryKey) : null;
     const storedHistory = await this.ctx.storage.get(historyKey);
-    const history = kind === "player" ? pruneTrackedPlayerHistory(storedHistory, now) : pruneTrackedClanHistory(storedHistory, now);
-    const previousEvent = history.find((item) => item?.eventId === eventId) || null;
+    const legacyHistory = kind === "player" ? pruneTrackedPlayerHistory(storedHistory, now) : pruneTrackedClanHistory(storedHistory, now);
+    const legacyEvent = legacyHistory.find((item) => item?.eventId === eventId) || null;
+    const previousEvent = indexedEvent && indexedEvent.eventId === eventId ? indexedEvent : legacyEvent;
     if (["delivered", "partial", "failed", "cancelled"].includes(String(previousEvent?.deliveryStatus || ""))) {
       return { queued: false, eventId };
     }
-    const outboxKey = previousEvent?.outboxKey || outboxPrefix + String(now).padStart(13, "0") + ":" + eventId;
+    const detectedAt = Number(previousEvent?.detectedAt || now);
+    const historyEventKey = String(previousEvent?.historyEventKey || indexedHistoryKey || (historyPrefix + String(detectedAt).padStart(13, "0") + ":" + eventId));
+    const outboxKey = previousEvent?.outboxKey || outboxPrefix + String(detectedAt).padStart(13, "0") + ":" + eventId;
     const event = previousEvent || {
       eventId,
       outboxKey,
-      detectedAt: now,
+      detectedAt,
       content: String(input.content || ""),
       changes: Array.isArray(input.changes) ? input.changes : [],
       iconUrl,
       deliveryStatus: "pending"
     };
-    if (previousEvent) {
-      event.content = String(input.content || event.content || "");
-      event.changes = Array.isArray(input.changes) ? input.changes : (Array.isArray(event.changes) ? event.changes : []);
-    }
+    event.eventId = eventId;
+    event.outboxKey = outboxKey;
+    event.historyKey = historyKey;
+    event.historyEventKey = historyEventKey;
+    event.historyEventIndexKey = historyIndexKey;
+    event.kind = kind;
+    event.guildId = guildId;
+    event.tag = tag;
+    event.content = String(input.content || event.content || "");
+    event.changes = Array.isArray(input.changes) ? input.changes : (Array.isArray(event.changes) ? event.changes : []);
+    event.iconUrl = iconUrl || event.iconUrl || "";
     const serializedEventBytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
     if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
-    event.outboxKey = outboxKey;
-    event.iconUrl = iconUrl || event.iconUrl || "";
-    if (!previousEvent) history.push(event);
-    const retainedHistory = history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS));
+
+    // Store each event under its own key. The old v298 history array remains readable and is not reset.
+    await this.ctx.storage.put({
+      [historyEventKey]: event,
+      [historyIndexKey]: historyEventKey
+    });
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
-    let nextOutboxRecord = null;
     if (!pending) {
       const subscribers = Array.isArray(input.subscribers) ? input.subscribers : [];
       const selectedAccessGuildId = await this.getOwnerAccessGuildId();
@@ -15424,52 +15444,39 @@ var DiscordGateway = class extends DurableObject {
         tag,
         iconUrl
       });
-      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify({
+      const outboxPayload = {
         version: 3,
-        event,
+        eventId,
+        nonce: eventId,
+        kind,
+        guildId,
+        tag,
+        channelId,
+        locale: String(input.locale || "vi").slice(0, 12),
         content: String(input.content || ""),
         ownerContent,
         ownerLocale,
+        changes: Array.isArray(input.changes) ? input.changes : [],
+        iconUrl,
         targets,
-        changes: Array.isArray(input.changes) ? input.changes : []
-      })).byteLength;
+        historyKey,
+        historyEventKey,
+        historyEventIndexKey: historyIndexKey,
+        createdAt: Number(event.detectedAt || now),
+        attempts: 0,
+        state: "pending",
+        nextAttemptAt: now,
+        leaseUntil: 0
+      };
+      const estimatedOutboxBytes = new TextEncoder().encode(JSON.stringify(outboxPayload)).byteLength;
       if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
-        nextOutboxRecord = {
-          version: 3,
-          eventId,
-          nonce: eventId,
-          kind,
-          guildId,
-          tag,
-          channelId,
-          locale: String(input.locale || "vi").slice(0, 12),
-          content: String(input.content || ""),
-          ownerContent,
-          ownerLocale,
-          changes: Array.isArray(input.changes) ? input.changes : [],
-          iconUrl,
-          targets,
-          historyKey,
-          createdAt: Number(event.detectedAt || now),
-          attempts: 0,
-          state: "pending",
-          nextAttemptAt: now,
-          leaseUntil: 0
-        };
+        await this.ctx.storage.put(outboxKey, outboxPayload);
       } else {
         event.deliveryStatus = "cancelled";
+        await this.ctx.storage.put(historyEventKey, event);
       }
-    }
-    if (nextOutboxRecord) {
-      // One multi-key Durable Object write commits history and its outbox record together.
-      await this.ctx.storage.put({
-        [historyKey]: retainedHistory,
-        [outboxKey]: nextOutboxRecord
-      });
-    } else {
-      await this.ctx.storage.put(historyKey, retainedHistory);
     }
     return { queued: !pending && hasDeliveryTargets, eventId };
   }
@@ -15495,6 +15502,18 @@ var DiscordGateway = class extends DurableObject {
     let cancelled = 0;
     const selectedAccessGuildId = await this.getOwnerAccessGuildId();
     const updateHistoryStatus = /* @__PURE__ */ __name(async (item, status, deliveredAt = 0) => {
+      const historyEventKey = String(item.historyEventKey || "");
+      if (historyEventKey.startsWith("tracked_player_history_event:") || historyEventKey.startsWith("tracked_clan_history_event:")) {
+        const storedEvent = await this.ctx.storage.get(historyEventKey);
+        if (storedEvent && storedEvent.eventId === item.eventId) {
+          await this.ctx.storage.put(historyEventKey, {
+            ...storedEvent,
+            deliveryStatus: status,
+            ...deliveredAt > 0 ? { deliveredAt } : {}
+          });
+          return;
+        }
+      }
       const historyKey = String(item.historyKey || "");
       if (!/^(tracked_player_history|tracked_clan_history):\d{16,22}:#[0289PYLQGRJCUV]{3,15}$/.test(historyKey)) return;
       const current = await this.ctx.storage.get(historyKey);
@@ -16051,14 +16070,34 @@ var DiscordGateway = class extends DurableObject {
     const guild = String(guildId || "");
     const tag = normalizePlayerTag(rawTag);
     if (!/^\d{16,22}$/.test(guild) || !tag) return [];
-    const key = "tracked_player_history:" + guild + ":" + tag;
-    const value = await this.ctx.storage.get(key);
-    const now = Date.now();
-    const history = pruneTrackedPlayerHistory(value, now);
-    if (history.length !== (Array.isArray(value) ? value.length : 0)) {
-      await this.ctx.storage.put(key, history.slice(-MAX_TRACKED_PLAYER_HISTORY_ITEMS));
+    const legacyKey = "tracked_player_history:" + guild + ":" + tag;
+    const legacy = pruneTrackedPlayerHistory(await this.ctx.storage.get(legacyKey), Date.now());
+    const prefix = "tracked_player_history_event:" + guild + ":" + tag + ":";
+    const byEventId = new Map(legacy.map((event) => [String(event.eventId), event]));
+    let cursor = "";
+    let scanned = 0;
+    while (true) {
+      const options = { prefix, limit: 500 };
+      if (cursor) options.startAfter = cursor;
+      const entries = await this.ctx.storage.list(options);
+      for (const [key, event] of entries) {
+        scanned++;
+        if (scanned > 50000) throw new RangeError("Player history exceeds the safe read page budget; records were not discarded.");
+        if (!event || typeof event !== "object" || !/^[a-f0-9]{24}$/.test(String(event.eventId || ""))) continue;
+        byEventId.set(String(event.eventId), event);
+        cursor = key;
+      }
+      if (entries.size < 500) break;
     }
-    return history.slice(-MAX_TRACKED_PLAYER_HISTORY_ITEMS);
+    const now = Date.now();
+    const cutoff = now - TRACKED_PLAYER_HISTORY_RETENTION_MS;
+    const history = [...byEventId.values()]
+      .filter((event) => Number(event?.detectedAt) > cutoff && Number(event?.detectedAt) <= now + 60000)
+      .sort((left, right) => Number(left.detectedAt) - Number(right.detectedAt) || String(left.eventId).localeCompare(String(right.eventId)));
+    if (Array.isArray(await this.ctx.storage.get(legacyKey)) && legacy.length !== (await this.ctx.storage.get(legacyKey)).length) {
+      await this.ctx.storage.put(legacyKey, legacy);
+    }
+    return history;
   }
   async cleanupTrackedPlayerHistoryBatch() {
     return this.withUserStorageLock(async () => {
@@ -16897,10 +16936,32 @@ var DiscordGateway = class extends DurableObject {
     const guild = String(guildId || "");
     const tag = String(rawTag || "").toUpperCase();
     if (!/^\d{16,22}$/.test(guild) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)) return [];
-    const key = "tracked_clan_history:" + guild + ":" + tag;
-    const value = await this.ctx.storage.get(key);
-    const history = pruneTrackedClanHistory(value, Date.now());
-    if (history.length !== (Array.isArray(value) ? value.length : 0)) await this.ctx.storage.put(key, history);
+    const legacyKey = "tracked_clan_history:" + guild + ":" + tag;
+    const legacy = pruneTrackedClanHistory(await this.ctx.storage.get(legacyKey), Date.now());
+    const prefix = "tracked_clan_history_event:" + guild + ":" + tag + ":";
+    const byEventId = new Map(legacy.map((event) => [String(event.eventId), event]));
+    let cursor = "";
+    let scanned = 0;
+    while (true) {
+      const options = { prefix, limit: 500 };
+      if (cursor) options.startAfter = cursor;
+      const entries = await this.ctx.storage.list(options);
+      for (const [key, event] of entries) {
+        scanned++;
+        if (scanned > 50000) throw new RangeError("Clan history exceeds the safe read page budget; records were not discarded.");
+        if (!event || typeof event !== "object" || !/^[a-f0-9]{24}$/.test(String(event.eventId || ""))) continue;
+        byEventId.set(String(event.eventId), event);
+        cursor = key;
+      }
+      if (entries.size < 500) break;
+    }
+    const now = Date.now();
+    const cutoff = now - TRACKED_CLAN_HISTORY_RETENTION_MS;
+    const history = [...byEventId.values()]
+      .filter((event) => Number(event?.detectedAt) > cutoff && Number(event?.detectedAt) <= now + 60000)
+      .sort((left, right) => Number(left.detectedAt) - Number(right.detectedAt) || String(left.eventId).localeCompare(String(right.eventId)));
+    const storedLegacy = await this.ctx.storage.get(legacyKey);
+    if (Array.isArray(storedLegacy) && legacy.length !== storedLegacy.length) await this.ctx.storage.put(legacyKey, legacy);
     return history;
   }
   async cleanupTrackedClanHistoryBatch() {
