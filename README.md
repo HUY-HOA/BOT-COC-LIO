@@ -61,6 +61,7 @@ Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec
 - `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
 - `src/security/control_security.js`: kiểm tra shared secret.
 - `src/notifications/delivery_targets.js`: tách DM cá nhân và kênh chủ bot thành các đích gửi độc lập.
+- `src/notifications/delivery_policy.js`: nonce, retry backoff và trạng thái cuối của hàng đợi thông báo.
 
 Các lệnh dự án:
 - `npm install`: cài phụ thuộc đã pin.
