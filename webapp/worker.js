@@ -82,18 +82,31 @@ async function trackedRoute(req,env,row,url){
   const saved=await env.DB.prepare("SELECT id FROM tracked_items WHERE account_id=? AND kind=? AND tag=?").bind(row.id,kind,value).first();return reply({tracked:true,id:saved.id,kind,tag:value,name,baseline_saved:true},201)
  }
  const history=url.pathname.match(/^\/api\/follow\/([a-f0-9-]{36})\/history$/);
- if(history&&req.method==="GET"){const item=await env.DB.prepare("SELECT id FROM tracked_items WHERE id=? AND account_id=?").bind(history[1],row.id).first();if(!item)return fail("Không tìm thấy mục theo dõi.",404);const events=await env.DB.prepare("SELECT id,kind,tag,title,detail,created_at FROM tracking_events WHERE account_id=? AND tracked_id=? ORDER BY created_at DESC LIMIT 100").bind(row.id,item.id).all();return reply({items:events.results||[]})}
+ if(history&&req.method==="GET"){const item=await env.DB.prepare("SELECT id FROM tracked_items WHERE id=? AND account_id=?").bind(history[1],row.id).first();if(!item)return fail("Không tìm thấy mục theo dõi.",404);const events=await env.DB.prepare("SELECT id,kind,tag,title,detail,created_at,delivery_state,attempts FROM tracking_events WHERE account_id=? AND tracked_id=? ORDER BY created_at DESC LIMIT 100").bind(row.id,item.id).all();return reply({items:events.results||[]})}
  const remove=url.pathname.match(/^\/api\/follow\/([a-f0-9-]{36})$/);
  if(remove&&req.method==="DELETE"){const result=await env.DB.prepare("DELETE FROM tracked_items WHERE id=? AND account_id=?").bind(remove[1],row.id).run();return reply({removed:Number(result.meta?.changes||0)>0})}
  return fail("Không tìm thấy API theo dõi.",404)
+}
+async function deliverTrackingEvents(env){
+ const now=Date.now();
+ const pending=await env.DB.prepare("SELECT e.id,e.account_id,e.title,e.detail,e.created_at,e.attempts,a.webhook_cipher FROM tracking_events e JOIN accounts a ON a.id=e.account_id WHERE e.delivery_state='pending' AND e.next_attempt_at<=? AND a.webhook_cipher IS NOT NULL ORDER BY e.created_at LIMIT 30").bind(now).all();
+ for(const item of pending.results||[]){
+  try{
+   const webhook=await unseal(item.webhook_cipher,env);
+   await sendWebhook(webhook,{embeds:[{title:item.title,description:item.detail,color:10147000,footer:{text:"BOT-COC-LIO · Theo dõi thay đổi"},timestamp:new Date(item.created_at).toISOString()}],allowed_mentions:{parse:[]}});
+   await env.DB.prepare("UPDATE tracking_events SET delivery_state='sent' WHERE id=?").bind(item.id).run();
+  }catch(error){
+   const attempts=Number(item.attempts||0)+1,delay=Math.min(3600000,Math.max(60000,attempts*120000)),state=attempts>=10?"failed":"pending";
+   await env.DB.prepare("UPDATE tracking_events SET attempts=?,next_attempt_at=?,delivery_state=? WHERE id=?").bind(attempts,now+delay,state,item.id).run();
+  }
+ }
 }
 async function processTracked(env){
  const now=Date.now(),due=await env.DB.prepare("SELECT t.id,t.account_id,t.kind,t.tag,t.name,t.snapshot_json,a.coc_api_cipher,a.webhook_cipher FROM tracked_items t JOIN accounts a ON a.id=t.account_id WHERE a.coc_api_cipher IS NOT NULL AND ((t.kind='player' AND t.last_poll_at<=?) OR (t.kind='clan' AND t.last_poll_at<=?)) ORDER BY t.last_poll_at ASC LIMIT 18").bind(now-15*60*1000,now-5*60*1000).all();
  for(const item of due.results||[]){try{
   const row={coc_api_cipher:item.coc_api_cipher,webhook_cipher:item.webhook_cipher},path=(item.kind==="player"?"/players/":"/clans/")+encodeURIComponent(item.tag),data=await coc(path,env,row),next=snapshotForTracking(item.kind,data),previous=JSON.parse(item.snapshot_json||"{}"),changes=trackingChanges(item.kind,previous,next),name=String(data.name||item.name||item.tag).slice(0,80);
   if(changes.length){const title=(item.kind==="player"?"Người chơi ":"Bang hội ")+name+" có thay đổi",detail=changes.slice(0,12).map(c=>c.label+": "+String(c.before??"—")+" → "+String(c.after??"—")).join("\n").slice(0,3500),id=crypto.randomUUID();
-   await env.DB.prepare("INSERT INTO tracking_events(id,account_id,tracked_id,kind,tag,title,detail,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(id,item.account_id,item.id,item.kind,item.tag,title,detail,now).run();
-   if(item.webhook_cipher){const webhook=await unseal(item.webhook_cipher,env);await sendWebhook(webhook,{embeds:[{title,description:detail,color:10147000,footer:{text:"BOT-COC-LIO · Theo dõi thay đổi"},timestamp:new Date(now).toISOString()}],allowed_mentions:{parse:[]}})}
+   await env.DB.prepare("INSERT INTO tracking_events(id,account_id,tracked_id,kind,tag,title,detail,created_at,delivery_state,attempts,next_attempt_at) VALUES(?,?,?,?,?,?,?,?,?,0,0)").bind(id,item.account_id,item.id,item.kind,item.tag,title,detail,now,item.webhook_cipher?"pending":"no_webhook").run();
    await env.DB.prepare("DELETE FROM tracking_events WHERE account_id=? AND tracked_id=? AND created_at<?").bind(item.account_id,item.id,now-90*86400000).run();
   }
   await env.DB.prepare("UPDATE tracked_items SET name=?,snapshot_json=?,last_poll_at=?,last_error='' WHERE id=?").bind(name,JSON.stringify(next),now,item.id).run();
@@ -102,5 +115,5 @@ async function processTracked(env){
 
 export default{
  async fetch(req,env,ctx){const url=new URL(req.url),path=url.pathname;if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,DELETE,OPTIONS","access-control-allow-headers":"Content-Type,X-App-Key","access-control-max-age":"86400"}});if(path==="/"||path==="/dashboard")return new Response(PAGE,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin"}});if(path==="/health")return reply({service:"BOT-COC-LIO Dashboard",status:"ok",time:new Date().toISOString()});if(!path.startsWith("/api/"))return fail("Không tìm thấy trang.",404);try{const row=await account(req,env);let response;if(path==="/api/settings"||path==="/api/settings/webhook"||path==="/api/settings/test"||path==="/api/settings/coc-api-token"||path==="/api/settings/coc-api-test")response=await routeSettings(req,env,row,path);else if(path.startsWith("/api/reminders"))response=await routeReminders(req,env,row,url);else if(path.startsWith("/api/follow"))response=await trackedRoute(req,env,row,url);else response=await lookup(url,env,row);const h=new Headers(response.headers);h.set("access-control-allow-origin","*");h.set("access-control-allow-methods","GET,POST,DELETE,OPTIONS");h.set("access-control-allow-headers","Content-Type,X-App-Key");return new Response(response.body,{status:response.status,headers:h})}catch(e){if(e instanceof Response)return e;return fail(String(e.message||e).slice(0,220),500)}},
- async scheduled(event,env,ctx){ctx.waitUntil(Promise.all([processDue(env),processTracked(env)]))}
+ async scheduled(event,env,ctx){ctx.waitUntil(Promise.all([processDue(env),processTracked(env),deliverTrackingEvents(env)]))}
 };
