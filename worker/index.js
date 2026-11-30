@@ -16258,13 +16258,16 @@ var DiscordGateway = class extends DurableObject {
     const displayPath = (path) => String(path || "$").replace(/\[([^\]]+)\]/g, "[$1]");
     const diffEvents = [];
     const addDiff = (eventType, path, before, after, identity = "") => {
+      if (safeEndpoint.startsWith("rank_") && /\.rank$/.test(path) && ["INCREASED", "DECREASED", "UPDATED"].includes(eventType)) {
+        eventType = "RANK_CHANGED";
+      }
       if (diffEvents.length >= 5000) throw new RangeError("API recursive diff exceeds 5000 events; no partial event set was returned.");
       const beforeType = jsonType(before);
       const afterType = jsonType(after);
       const valueType = after !== MISSING && (typeof after === "number" || typeof before === "number") ? "number"
         : after !== MISSING && (typeof after === "boolean" || typeof before === "boolean") ? "boolean" : "text";
-      const labelVi = (eventType === "ADDED" ? "Trường/dữ liệu API mới" : eventType === "REMOVED" ? "Trường/dữ liệu API không còn" : eventType === "INCREASED" ? "Dữ liệu API tăng" : eventType === "DECREASED" ? "Dữ liệu API giảm" : eventType === "STATUS_CHANGED" ? "Trạng thái API thay đổi" : eventType === "FIELD_TYPE_CHANGED" ? "Kiểu dữ liệu API thay đổi" : "Dữ liệu API cập nhật") + " • " + safeEndpoint + " • " + displayPath(path);
-      const labelEn = (eventType === "ADDED" ? "New API data" : eventType === "REMOVED" ? "API data no longer present" : eventType === "INCREASED" ? "API value increased" : eventType === "DECREASED" ? "API value decreased" : eventType === "STATUS_CHANGED" ? "API status changed" : eventType === "FIELD_TYPE_CHANGED" ? "API field type changed" : "API data updated") + " • " + safeEndpoint + " • " + displayPath(path);
+      const labelVi = (eventType === "RANK_CHANGED" ? "Thứ hạng thay đổi" : eventType === "ADDED" ? "Trường/dữ liệu API mới" : eventType === "REMOVED" ? "Trường/dữ liệu API không còn" : eventType === "INCREASED" ? "Dữ liệu API tăng" : eventType === "DECREASED" ? "Dữ liệu API giảm" : eventType === "STATUS_CHANGED" ? "Trạng thái API thay đổi" : eventType === "FIELD_TYPE_CHANGED" ? "Kiểu dữ liệu API thay đổi" : "Dữ liệu API cập nhật") + " • " + safeEndpoint + " • " + displayPath(path);
+      const labelEn = (eventType === "RANK_CHANGED" ? "Ranking changed" : eventType === "ADDED" ? "New API data" : eventType === "REMOVED" ? "API data no longer present" : eventType === "INCREASED" ? "API value increased" : eventType === "DECREASED" ? "API value decreased" : eventType === "STATUS_CHANGED" ? "API status changed" : eventType === "FIELD_TYPE_CHANGED" ? "API field type changed" : "API data updated") + " • " + safeEndpoint + " • " + displayPath(path);
       const eventKey = "diff|" + previousVersion + "|" + version + "|" + path + "|" + eventType + "|" + identity;
       diffEvents.push({
         eventKey,
@@ -16600,6 +16603,29 @@ var DiscordGateway = class extends DurableObject {
       : { version: 1, cursor: 0, sequence: 0, definitions: initialDefinitions, jobs: {} };
     if (!Array.isArray(state.definitions) || !state.definitions.length) state.definitions = initialDefinitions;
     if (!state.jobs || typeof state.jobs !== "object" || Array.isArray(state.jobs)) state.jobs = {};
+    // Configured ranking routes are rebuilt from owner settings each tick; unconfigured
+    // locations/types are never scanned.
+    const baseDefinitions = state.definitions.filter((definition) => definition && definition.ownerConfig !== true);
+    const rankingRouteCodes = {
+      players: "p",
+      clans: "c",
+      "players-builder-base": "bp",
+      "clans-builder-base": "bc",
+      capitals: "cap"
+    };
+    const storedRankingConfigs = await this.getOwnerRankingConfigurations();
+    const rankingDefinitions = storedRankingConfigs.filter((entry) => entry.enabled !== false).map((entry) => {
+      const code = rankingRouteCodes[entry.rankingType];
+      const key = "rank_" + code + "_" + entry.locationId;
+      return {
+        key,
+        path: "/locations/" + encodeURIComponent(entry.locationId) + "/rankings/" + entry.rankingType + "?limit=50",
+        intervalMs: entry.intervalHours * 60 * 60 * 1000,
+        expand: "ranking",
+        ownerConfig: true
+      };
+    });
+    state.definitions = [...baseDefinitions, ...rankingDefinitions];
     const definitions = state.definitions.filter((definition) =>
       definition && typeof definition.key === "string" &&
       /^[a-z][a-z0-9_]{1,39}$/.test(definition.key) &&
@@ -17192,6 +17218,40 @@ var DiscordGateway = class extends DurableObject {
     return this.withUserStorageLock(async () => {
       await this.ctx.storage.put("owner_notification_locale", value);
       return value;
+    });
+  }
+  async getOwnerRankingConfigurations() {
+    const stored = await this.ctx.storage.get("global_api_ranking_configs");
+    return Array.isArray(stored) ? stored.filter((entry) =>
+      entry && (entry.locationId === "global" || /^\d{1,12}$/.test(String(entry.locationId || ""))) &&
+      ["players", "clans", "players-builder-base", "clans-builder-base", "capitals"].includes(String(entry.rankingType || "")) &&
+      Number.isInteger(Number(entry.intervalHours)) && Number(entry.intervalHours) >= 6 && Number(entry.intervalHours) <= 168
+    ).map((entry) => ({
+      locationId: String(entry.locationId),
+      rankingType: String(entry.rankingType),
+      intervalHours: Number(entry.intervalHours),
+      enabled: entry.enabled !== false
+    })) : [];
+  }
+  async setOwnerRankingConfigurations(configurations) {
+    if (!Array.isArray(configurations) || configurations.length > 20) {
+      throw new RangeError("Configure no more than 20 location/ranking combinations.");
+    }
+    const allowedTypes = new Set(["players", "clans", "players-builder-base", "clans-builder-base", "capitals"]);
+    const unique = new Map();
+    for (const raw of configurations) {
+      const locationId = String(raw?.locationId || "").trim().toLowerCase();
+      const rankingType = String(raw?.rankingType || "").trim().toLowerCase();
+      const intervalHours = Number(raw?.intervalHours);
+      if (!(locationId === "global" || /^\d{1,12}$/.test(locationId))) throw new TypeError("Ranking location must be global or a numeric API Location ID.");
+      if (!allowedTypes.has(rankingType)) throw new TypeError("Unsupported Clash ranking type.");
+      if (!Number.isInteger(intervalHours) || intervalHours < 6 || intervalHours > 168) throw new RangeError("Ranking interval must be from 6 to 168 hours.");
+      unique.set(locationId + "|" + rankingType, { locationId, rankingType, intervalHours, enabled: true });
+    }
+    return this.withUserStorageLock(async () => {
+      const normalized = [...unique.values()].sort((a, b) => a.locationId.localeCompare(b.locationId) || a.rankingType.localeCompare(b.rankingType));
+      await this.ctx.storage.put("global_api_ranking_configs", normalized);
+      return normalized;
     });
   }
   async getOwnerTrackedItems(kind = "players", after = "", pageSize = 8) {
