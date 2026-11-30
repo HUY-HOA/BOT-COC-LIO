@@ -5748,101 +5748,14 @@ function buildOwnerTrackedItems({
 __name(buildOwnerTrackedItems, "buildOwnerTrackedItems");
 
 // src/tracking_delivery_helpers.js
-var USER_ID_PATTERN = /^\d{16,22}$/;
-var CHANNEL_ID_PATTERN = /^\d{16,22}$/;
-function safeText6(value, max = 80) {
-  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
-}
-__name(safeText6, "safeText");
-function safeTimestamp2(value, fallback = 0) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 && parsed <= 864e13 ? Math.floor(parsed) : fallback;
-}
-__name(safeTimestamp2, "safeTimestamp");
-function localeValue(value, fallback = "vi") {
-  return String(value || fallback).toLowerCase().startsWith("en") ? "en" : "vi";
-}
-__name(localeValue, "localeValue");
-var TRACKING_PREFERENCE_KEYS = ["war","capital","heroes","magic","army","resources","trophies","village","achievements","clan"];
-function normalizeTrackingPreferences(value) {
-  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return Object.fromEntries(TRACKING_PREFERENCE_KEYS.map((key) => [key, typeof source[key] === "boolean" ? source[key] : true]));
-}
-__name(normalizeTrackingPreferences, "normalizeTrackingPreferences");
-function normalizeTrackingSubscribers(record) {
-  const raw = Array.isArray(record?.subscribers) ? record.subscribers : null;
-  const source = raw || [{
-    userId: "",
-    username: "",
-    displayName: "",
-    channelId: record?.channelId,
-    locale: record?.locale,
-    addedAt: record?.addedAt,
-    legacy: true
-  }];
-  const result = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const entry of source) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-    const userId = USER_ID_PATTERN.test(String(entry.userId || "")) ? String(entry.userId) : "";
-    const channelId = CHANNEL_ID_PATTERN.test(String(entry.channelId || "")) ? String(entry.channelId) : "";
-    if (!channelId && !userId) continue;
-    const key = userId || "legacy:" + channelId;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push({
-      userId,
-      username: safeText6(entry.username, 80),
-      displayName: safeText6(entry.displayName || entry.username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD c\u0169"), 80),
-      channelId,
-      locale: localeValue(entry.locale || record?.locale),
-      preferences: normalizeTrackingPreferences(entry.preferences),
-      addedAt: safeTimestamp2(entry.addedAt, safeTimestamp2(record?.addedAt, Date.now()))
-    });
-  }
-  return result;
-}
-__name(normalizeTrackingSubscribers, "normalizeTrackingSubscribers");
-function upsertTrackingSubscriber(record, input, now = Date.now()) {
-  const subscribers = normalizeTrackingSubscribers(record);
-  const userId = USER_ID_PATTERN.test(String(input?.userId || "")) ? String(input.userId) : "";
-  const channelId = CHANNEL_ID_PATTERN.test(String(input?.channelId || "")) ? String(input.channelId) : "";
-  if (!channelId) throw new TypeError("A valid Discord channel is required for a tracking subscription.");
-  const key = userId || "legacy:" + channelId;
-  const previous = subscribers.find((item) => (item.userId || "legacy:" + item.channelId) === key);
-  const username = safeText6(input?.username, 80);
-  const displayName = safeText6(input?.displayName || username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD"), 80);
-  const nextSubscriber = {
-    userId,
-    username,
-    displayName,
-    channelId,
-    locale: localeValue(input?.locale || previous?.locale),
-    preferences: normalizeTrackingPreferences(previous?.preferences),
-    // A newly identified user starts a fresh subscription; never inherit the
-    // timestamp of an unattributed legacy record.
-    addedAt: previous ? safeTimestamp2(previous.addedAt, safeTimestamp2(now, Date.now())) : safeTimestamp2(now, Date.now())
-  };
-  let next;
-  if (userId) {
-    next = [
-      ...subscribers.filter((item) => item.userId && item.userId !== userId),
-      nextSubscriber
-    ];
-  } else {
-    next = previous ? subscribers.map((item) => item === previous ? nextSubscriber : item) : [...subscribers, nextSubscriber];
-  }
-  return { subscribers: next, added: !previous, subscriber: nextSubscriber };
-}
-__name(upsertTrackingSubscriber, "upsertTrackingSubscriber");
-function removeTrackingSubscriber(record, userId = "") {
-  const id = USER_ID_PATTERN.test(String(userId || "")) ? String(userId) : "";
-  const subscribers = normalizeTrackingSubscribers(record);
-  if (!id) return { subscribers: [], removed: subscribers.length > 0 };
-  const next = subscribers.filter((item) => item.userId !== id);
-  return { subscribers: next, removed: next.length !== subscribers.length };
-}
-__name(removeTrackingSubscriber, "removeTrackingSubscriber");
+import {
+  TRACKING_PREFERENCE_KEYS,
+  normalizeTrackingPreferences,
+  normalizeTrackingSubscribers,
+  upsertTrackingSubscriber,
+  removeTrackingSubscriber
+} from "../src/tracking/subscribers.js";
+
 function clipped(value, max) {
   const text = String(value || "");
   return text.length <= max ? text : text.slice(0, Math.max(0, max - 1)) + "\u2026";
