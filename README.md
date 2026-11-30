@@ -22,6 +22,10 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
 
+## Đặc tả tổng thể
+
+- [BOT_SPEC.md](BOT_SPEC.md) là tài liệu chuẩn hợp nhất cho kiến trúc bot, phạm vi API, thông báo không mất dữ liệu, song ngữ, bảo mật, AI độc lập và cổng nghiệm thu. Trạng thái triển khai được phân biệt với prototype; tài liệu không đồng nghĩa triển khai production.
+
 ## Đặc tả theo dõi toàn bộ API
 
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 được ghi nhận trong route catalogue, quy định thu thập mọi trường JSON, phát hiện schema mới, so sánh snapshot, xử lý phân trang, giới hạn phạm vi và 30 kiểm thử bổ sung.
