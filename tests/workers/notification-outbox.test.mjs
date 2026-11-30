@@ -273,4 +273,90 @@ describe("BOT-COC-LIO Durable Object notification outbox", () => {
     expect(outboxItem.targets.some(target => target.kind === "dm" && target.content.includes("101"))).toBe(true);
   });
 
+
+  it("polls a Clan profile and current war, detects a level change and queues notifications", async () => {
+    const stub = await createGateway("outbox-clan-poll");
+    const now = Date.now();
+    await stub.setOwnerNotificationChannel(CHANNEL_ID);
+
+    await runInDurableObject(stub, async (instance, durableState) => {
+      instance.env.COC_API_TOKEN = "mock-coc-api-token";
+      await durableState.storage.put("tracked_clans", {
+        [GUILD_ID]: {
+          [PLAYER_TAG]: {
+            tag: PLAYER_TAG,
+            name: "Tracked Clan",
+            channelId: TRACKING_CHANNEL_ID,
+            locale: "vi",
+            addedAt: now - 60_000,
+            lastPollAt: now - 60_000,
+            snapshot: {
+              clanLevel: 1,
+              members: 20
+            },
+            subscribers: [{
+              userId: "123456789012345678",
+              channelId: TRACKING_CHANNEL_ID,
+              username: "clan-subscriber",
+              displayName: "Clan Subscriber",
+              locale: "vi",
+              addedAt: now - 60_000,
+              preferences: { clan: true, war: true }
+            }]
+          }
+        }
+      });
+      await durableState.storage.put("coc_extra_clan_poll:" + PLAYER_TAG + ":warlog", now);
+      await durableState.storage.put("coc_extra_clan_poll:" + PLAYER_TAG + ":capitalraid", now);
+      await durableState.storage.put("coc_extra_clan_poll:" + PLAYER_TAG + ":cwlgroup", now);
+    });
+
+    const apiPaths = [];
+    network.use(
+      http.get("https://cocproxy.royaleapi.dev/v1/clans/:clanTag", async ({ request }) => {
+        apiPaths.push(new URL(request.url).pathname);
+        expect(request.headers.get("Authorization")).toBe("Bearer mock-coc-api-token");
+        return HttpResponse.json({
+          tag: PLAYER_TAG,
+          name: "Tracked Clan",
+          clanLevel: 2,
+          members: 20,
+          clanPoints: 12_000,
+          type: "open"
+        });
+      }),
+      http.get("https://cocproxy.royaleapi.dev/v1/clans/:clanTag/currentwar", async ({ request }) => {
+        apiPaths.push(new URL(request.url).pathname);
+        expect(request.headers.get("Authorization")).toBe("Bearer mock-coc-api-token");
+        return HttpResponse.json({ state: "notInWar" });
+      })
+    );
+
+    const result = await stub.pollTrackedBatch(6);
+    const historyKey = "tracked_clan_history:" + GUILD_ID + ":" + PLAYER_TAG;
+    const state = await runInDurableObject(stub, async (_instance, durableState) => {
+      const tracked = await durableState.storage.get("tracked_clans");
+      return {
+        record: tracked?.[GUILD_ID]?.[PLAYER_TAG],
+        outbox: await durableState.storage.list({ prefix: "change_alert_outbox:" }),
+        history: await durableState.storage.get(historyKey)
+      };
+    });
+
+    expect(apiPaths).toHaveLength(2);
+    expect(result.checked).toBe(1);
+    expect(result.notified).toBe(1);
+    expect(state.record.snapshot.clanLevel).toBe(2);
+    expect(state.outbox.size).toBe(1);
+    expect(state.history).toHaveLength(1);
+    expect(state.history[0].changes.some(change =>
+      change.key === "clanLevel" && change.before === 1 && change.after === 2
+    )).toBe(true);
+
+    const [outboxItem] = [...state.outbox.values()];
+    expect(outboxItem.eventId).toBe(state.history[0].eventId);
+    expect(outboxItem.targets.some(target => target.kind === "owner_channel" && target.content.includes("2"))).toBe(true);
+    expect(outboxItem.targets.some(target => target.kind === "dm" && target.content.includes("2"))).toBe(true);
+  });
+
 });
