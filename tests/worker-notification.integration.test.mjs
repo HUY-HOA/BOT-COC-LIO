@@ -252,10 +252,14 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     const allDmText = dmMessages.join("\n");
     const allOwnerText = ownerMessages.join("\n");
     for (let index = 0; index < 90; index += 1) {
-      assert.ok(allDmText.includes("DM_FIELD_" + String(index).padStart(3, "0")));
+      assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
       assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
     }
-    assert.ok(ownerMessages.every((text) => !text.includes("Trước:") && !text.includes("Sau:")));
+    assert.ok(dmMessages.every((text) => text.includes("Dữ liệu người chơi thay đổi")));
+    assert.ok(ownerMessages.every((text) => text.includes("Player data changed")));
+    assert.ok(!allDmText.includes("Test field "));
+    assert.ok(!allOwnerText.includes("Trường kiểm thử "));
+    assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
     mock.restoreFetch();
