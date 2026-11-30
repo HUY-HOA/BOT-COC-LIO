@@ -6224,24 +6224,58 @@ function buildTrackedClanWarLogSnapshot(response) {
   })).filter((war) => war.clan || war.opponent);
 }
 function buildTrackedClanCapitalRaidSnapshot(response) {
-  const season = Array.isArray(response?.items) ? response.items[0] : null;
-  if (!isRecord14(season)) return null;
-  const members = Array.isArray(season.members) ? season.members.slice(0, 50).map((member) => ({ tag: textOrNull2(member?.tag), name: textOrNull2(member?.name), attacks: numberOrNull8(member?.attacks), attackLimit: numberOrNull8(member?.attackLimit), bonusAttackLimit: numberOrNull8(member?.bonusAttackLimit), capitalResourcesLooted: numberOrNull8(member?.capitalResourcesLooted) })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) : null;
-  const normalizeRaidLogs = (entries, sideKey) => Array.isArray(entries) ? entries.slice(0, 50).map((entry) => ({ clanTag: textOrNull2(entry?.[sideKey]?.tag), clanName: textOrNull2(entry?.[sideKey]?.name), attackCount: numberOrNull8(entry?.attackCount), districtCount: numberOrNull8(entry?.districtCount), districtsDestroyed: numberOrNull8(entry?.districtsDestroyed), districts: Array.isArray(entry?.districts) ? entry.districts.slice(0, 30).map((district) => ({ id: numberOrNull8(district?.id), name: textOrNull2(district?.name), stars: numberOrNull8(district?.stars), destructionPercent: numberOrNull8(district?.destructionPercent), attackCount: numberOrNull8(district?.attackCount), totalLooted: numberOrNull8(district?.totalLooted), districtHallLevel: numberOrNull8(district?.districtHallLevel), attacks: Array.isArray(district?.attacks) ? district.attacks.slice(0, 30).map((attack) => ({ attackerTag: textOrNull2(attack?.attacker?.tag), attackerName: textOrNull2(attack?.attacker?.name), stars: numberOrNull8(attack?.stars), destructionPercent: numberOrNull8(attack?.destructionPercent) })) : null })) : null })).sort((a, b) => String(a.clanTag || a.clanName).localeCompare(String(b.clanTag || b.clanName))) : null;
-  return {
-    state: textOrNull2(season.state),
-    startTime: textOrNull2(season.startTime),
-    endTime: textOrNull2(season.endTime),
-    capitalTotalLoot: numberOrNull8(season.capitalTotalLoot),
-    raidsCompleted: numberOrNull8(season.raidsCompleted),
-    totalAttacks: numberOrNull8(season.totalAttacks),
-    enemyDistrictsDestroyed: numberOrNull8(season.enemyDistrictsDestroyed),
-    offensiveReward: numberOrNull8(season.offensiveReward),
-    defensiveReward: numberOrNull8(season.defensiveReward),
-    members,
-    attackLog: normalizeRaidLogs(season.attackLog, "defender"),
-    defenseLog: normalizeRaidLogs(season.defenseLog, "attacker")
+  if (!isRecord14(response)) return null;
+  const normalizeSeason = (season) => {
+    if (!isRecord14(season)) return null;
+    const members = Array.isArray(season.members) ? season.members.slice(0, 50).map((member) => ({
+      tag: textOrNull2(member?.tag),
+      name: textOrNull2(member?.name),
+      attacks: numberOrNull8(member?.attacks),
+      attackLimit: numberOrNull8(member?.attackLimit),
+      bonusAttackLimit: numberOrNull8(member?.bonusAttackLimit),
+      capitalResourcesLooted: numberOrNull8(member?.capitalResourcesLooted)
+    })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) : null;
+    const normalizeRaidLogs = (entries, sideKey) => Array.isArray(entries) ? entries.slice(0, 50).map((entry) => ({
+      clanTag: textOrNull2(entry?.[sideKey]?.tag),
+      clanName: textOrNull2(entry?.[sideKey]?.name),
+      attackCount: numberOrNull8(entry?.attackCount),
+      districtCount: numberOrNull8(entry?.districtCount),
+      districtsDestroyed: numberOrNull8(entry?.districtsDestroyed),
+      districts: Array.isArray(entry?.districts) ? entry.districts.slice(0, 30).map((district) => ({
+        id: numberOrNull8(district?.id),
+        name: textOrNull2(district?.name),
+        stars: numberOrNull8(district?.stars),
+        destructionPercent: numberOrNull8(district?.destructionPercent),
+        attackCount: numberOrNull8(district?.attackCount),
+        totalLooted: numberOrNull8(district?.totalLooted),
+        districtHallLevel: numberOrNull8(district?.districtHallLevel),
+        attacks: Array.isArray(district?.attacks) ? district.attacks.slice(0, 30).map((attack) => ({
+          attackerTag: textOrNull2(attack?.attacker?.tag),
+          attackerName: textOrNull2(attack?.attacker?.name),
+          stars: numberOrNull8(attack?.stars),
+          destructionPercent: numberOrNull8(attack?.destructionPercent)
+        })) : null
+      })) : null
+    })).sort((a, b) => String(a.clanTag || a.clanName).localeCompare(String(b.clanTag || b.clanName))) : null;
+    return {
+      state: textOrNull2(season.state),
+      startTime: textOrNull2(season.startTime),
+      endTime: textOrNull2(season.endTime),
+      capitalTotalLoot: numberOrNull8(season.capitalTotalLoot),
+      raidsCompleted: numberOrNull8(season.raidsCompleted),
+      totalAttacks: numberOrNull8(season.totalAttacks),
+      enemyDistrictsDestroyed: numberOrNull8(season.enemyDistrictsDestroyed),
+      offensiveReward: numberOrNull8(season.offensiveReward),
+      defensiveReward: numberOrNull8(season.defensiveReward),
+      members,
+      attackLog: normalizeRaidLogs(season.attackLog, "defender"),
+      defenseLog: normalizeRaidLogs(season.defenseLog, "attacker")
+    };
   };
+  const items = Array.isArray(response.items) ? response.items : null;
+  const seasons = items ? items.slice(0, 5).map(normalizeSeason).filter(Boolean) : null;
+  const latest = seasons?.[0] || normalizeSeason(response.items?.[0]);
+  return latest ? { ...latest, seasons } : null;
 }
 function buildTrackedClanCwlGroupSnapshot(response, warEntries = [], clanTag = "") {
   if (!isRecord14(response)) return null;
@@ -6552,7 +6586,12 @@ function mergeTrackedClanSnapshot(previous, current) {
   const archivedWarLogs = new Map();
   for (const war of [...(Array.isArray(before.warLogArchive) ? before.warLogArchive : []), ...(Array.isArray(before.warLog) ? before.warLog : []), ...(Array.isArray(next.warLog) ? next.warLog : []), ...(Array.isArray(next.warLogArchive) ? next.warLogArchive : [])]) archivedWarLogs.set(String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war);
   merged.warLogArchive = [...archivedWarLogs.values()].slice(-500);
-  merged.capitalRaidSeason = isRecord14(next.capitalRaidSeason) ? next.capitalRaidSeason : isRecord14(before.capitalRaidSeason) ? before.capitalRaidSeason : null;
+  const raidSeasonsByStart = new Map();
+  for (const season of [...(Array.isArray(before.capitalRaidSeason?.seasons) ? before.capitalRaidSeason.seasons : []), ...(Array.isArray(before.capitalRaidHistory) ? before.capitalRaidHistory : []), ...(Array.isArray(next.capitalRaidSeason?.seasons) ? next.capitalRaidSeason.seasons : []), ...(Array.isArray(next.capitalRaidHistory) ? next.capitalRaidHistory : [])]) if (season?.startTime) raidSeasonsByStart.set(season.startTime, season);
+  const latestRaid = isRecord14(next.capitalRaidSeason) ? next.capitalRaidSeason : isRecord14(before.capitalRaidSeason) ? before.capitalRaidSeason : null;
+  if (latestRaid) merged.capitalRaidSeason = { ...latestRaid, seasons: [...raidSeasonsByStart.values()].sort((a, b) => String(a.startTime).localeCompare(String(b.startTime))).slice(-50) };
+  else merged.capitalRaidSeason = null;
+  merged.capitalRaidHistory = [...raidSeasonsByStart.values()].sort((a, b) => String(a.startTime).localeCompare(String(b.startTime))).slice(-50);
   const incomingWar = normalizeWarSnapshotForStorage(next.currentWar);
   const previousWar = normalizeWarSnapshotForStorage(before.currentWar);
   if (incomingWar || previousWar) merged.currentWar = incomingWar || previousWar;
@@ -6689,7 +6728,7 @@ function diffTrackedClanSnapshots(previous, current) {
         changes[changeIndex].labelVi = "CWL • " + changes[changeIndex].labelVi;
         changes[changeIndex].labelEn = "CWL • " + changes[changeIndex].labelEn;
       }
-      if (changes.length > 200) changes.length = 80;
+      if (changes.length > 200) changes.length = 200;
       if (changes.length >= 200) break;
     }
   }
@@ -16613,16 +16652,23 @@ var DiscordGateway = class extends DurableObject {
         const lastCwlPoll = clanExtraPollStates.get(cwlKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
         const warLogCursorKey = "coc_extra_clan_warlog_cursor:" + tag;
+        const warLogBackfillCursorKey = "coc_extra_clan_warlog_backfill_cursor:" + tag;
         const warLogBackfillKey = "coc_extra_clan_poll:" + tag + ":warlog_backfill";
-        const warLogCursor = await this.ctx.storage.get(warLogCursorKey);
+        const warLogCursor = await this.ctx.storage.get(warLogBackfillCursorKey);
         const lastWarLogBackfill = Number(await this.ctx.storage.get(warLogBackfillKey)) || 0;
         const pollWarLogBackfill = Boolean(warLogCursor) && now - lastWarLogBackfill >= 24 * 60 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
+        const raidBackfillCursorKey = "coc_extra_clan_capitalraid_backfill_cursor:" + tag;
+        const raidBackfillKey = "coc_extra_clan_poll:" + tag + ":capitalraid_backfill";
+        const raidBackfillCursor = await this.ctx.storage.get(raidBackfillCursorKey);
+        const lastRaidBackfillPoll = Number(await this.ctx.storage.get(raidBackfillKey)) || 0;
+        const pollRaidBackfill = Boolean(raidBackfillCursor) && now - lastRaidBackfillPoll >= 24 * 60 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
         const requests = [this.cocTrackingRequest('/clans/' + tagPath(tag)), this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar')];
         if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50'));
         if (pollWarLogBackfill) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50&after=' + encodeURIComponent(String(warLogCursor))));
-        if (pollRaid) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=1'));
+        if (pollRaid) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=5'));
+        if (pollRaidBackfill) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=5&after=' + encodeURIComponent(String(raidBackfillCursor))));
         if (pollCwl) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar/leaguegroup'));
         const results = await Promise.allSettled(requests);
         const profileResult = results[0];
@@ -16631,6 +16677,7 @@ var DiscordGateway = class extends DurableObject {
         const warLogResult = pollWarLog ? results[resultIndex++] : null;
         const warLogBackfillResult = pollWarLogBackfill ? results[resultIndex++] : null;
         const raidResult = pollRaid ? results[resultIndex++] : null;
+        const raidBackfillResult = pollRaidBackfill ? results[resultIndex++] : null;
         const cwlResult = pollCwl ? results[resultIndex++] : null;
         if (profileResult.status !== 'fulfilled') { clanApiCache.set(tag, { error: profileResult.reason }); continue; }
         const cached = { clan: profileResult.value, war: warResult.status === 'fulfilled' ? warResult.value : null, warError: warResult.status === 'rejected' ? warResult.reason : null };
@@ -16639,7 +16686,7 @@ var DiscordGateway = class extends DurableObject {
             cached.warLog = warLogResult.value;
             await this.ctx.storage.put(warLogKey, now);
             const cursorAfter = textOrNull2(warLogResult.value?.paging?.cursors?.after, 500);
-            if (cursorAfter) await this.ctx.storage.put(warLogCursorKey, cursorAfter);
+            if (cursorAfter && !await this.ctx.storage.get(warLogBackfillCursorKey)) await this.ctx.storage.put(warLogBackfillCursorKey, cursorAfter);
           } else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
         }
         if (pollWarLogBackfill) {
@@ -16647,13 +16694,26 @@ var DiscordGateway = class extends DurableObject {
             cached.warLogBackfill = warLogBackfillResult.value;
             await this.ctx.storage.put(warLogBackfillKey, now);
             const nextCursor = textOrNull2(warLogBackfillResult.value?.paging?.cursors?.after, 500);
-            if (nextCursor && nextCursor !== String(warLogCursor)) await this.ctx.storage.put(warLogCursorKey, nextCursor);
-            else await this.ctx.storage.delete(warLogCursorKey);
+            if (nextCursor && nextCursor !== String(warLogCursor)) await this.ctx.storage.put(warLogBackfillCursorKey, nextCursor);
+            else await this.ctx.storage.delete(warLogBackfillCursorKey);
           } else if (warLogBackfillResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogBackfillKey, now);
         }
         if (pollRaid) {
-          if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; await this.ctx.storage.put(raidKey, now); }
-          else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
+          if (raidResult?.status === 'fulfilled') {
+            cached.capitalRaidSeason = raidResult.value;
+            await this.ctx.storage.put(raidKey, now);
+            const cursorAfter = textOrNull2(raidResult.value?.paging?.cursors?.after, 500);
+            if (cursorAfter && !await this.ctx.storage.get(raidBackfillCursorKey)) await this.ctx.storage.put(raidBackfillCursorKey, cursorAfter);
+          } else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
+        }
+        if (pollRaidBackfill) {
+          if (raidBackfillResult?.status === 'fulfilled') {
+            cached.capitalRaidBackfill = raidBackfillResult.value;
+            await this.ctx.storage.put(raidBackfillKey, now);
+            const nextCursor = textOrNull2(raidBackfillResult.value?.paging?.cursors?.after, 500);
+            if (nextCursor && nextCursor !== String(raidBackfillCursor)) await this.ctx.storage.put(raidBackfillCursorKey, nextCursor);
+            else await this.ctx.storage.delete(raidBackfillCursorKey);
+          } else if (raidBackfillResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidBackfillKey, now);
         }
         if (pollCwl) {
           if (cwlResult?.status === 'fulfilled') {
@@ -16724,6 +16784,7 @@ var DiscordGateway = class extends DurableObject {
         if (cachedClan.warLog) fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
         if (cachedClan.warLogBackfill) fresh.warLogArchive = buildTrackedClanWarLogSnapshot(cachedClan.warLogBackfill);
         if (cachedClan.capitalRaidSeason) fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
+        if (cachedClan.capitalRaidBackfill) fresh.capitalRaidHistory = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidBackfill)?.seasons || [];
         if (cachedClan.cwlGroup) fresh.cwlGroup = buildTrackedClanCwlGroupSnapshot(cachedClan.cwlGroup, cachedClan.cwlWars || [], tag);
         if (!cachedClan.war && cachedClan.warError && cachedClan.warError.code !== "COC_RATE_LIMITED") {
           console.warn("BOT-COC-LIO tracked clan War poll unavailable [" + tag + "]:", String(cachedClan.warError?.message || cachedClan.warError).slice(0, 160));
