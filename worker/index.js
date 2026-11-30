@@ -14836,6 +14836,34 @@ var DiscordGateway = class extends DurableObject {
       return entry;
     });
   }
+  async recordScheduledTasks(inputs) {
+    const prepared = [];
+    for (const input of Array.isArray(inputs) ? inputs : []) {
+      const name = String(input?.name || "");
+      if (!DIAGNOSTIC_TASK_NAMES.includes(name)) continue;
+      const state = ["ok", "warning", "error"].includes(String(input?.state || "")) ? String(input.state) : "error";
+      const startedAt = Number(input?.startedAt);
+      const finishedAt = Number(input?.finishedAt);
+      const start = Number.isFinite(startedAt) && startedAt > 0 ? startedAt : Date.now();
+      const finish = Number.isFinite(finishedAt) && finishedAt >= start ? finishedAt : Date.now();
+      const duration = Number(input?.durationMs);
+      prepared.push([name, {
+        state,
+        startedAt: start,
+        finishedAt: finish,
+        durationMs: Number.isFinite(duration) && duration >= 0 ? Math.min(6e5, Math.floor(duration)) : Math.min(6e5, finish - start),
+        error: String(input?.error || "").replace(/(?:Bearer\s+|(?:token|authorization)\s*[:=]\s*)[^\s,"]+/gi, "[REDACTED]").slice(0, 180)
+      }]);
+    }
+    if (!prepared.length) return { updated: 0 };
+    return this.withUserStorageLock(async () => {
+      const stored = await this.ctx.storage.get("scheduled_tasks");
+      const tasks = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+      for (const [name, entry] of prepared) tasks[name] = entry;
+      await this.ctx.storage.put("scheduled_tasks", tasks);
+      return { updated: prepared.length };
+    });
+  }
   async withUserStorageLock(operation) {
     const previous = this.userStorageQueue || Promise.resolve();
     let release;
@@ -15568,7 +15596,7 @@ var DiscordGateway = class extends DurableObject {
           continue;
         }
         if (target.kind === "owner_channel") {
-          const currentChannelId = await this.getOwnerNotificationChannel();
+          const currentChannelId = currentOwnerChannelId;
           if (!/^\d{16,22}$/.test(String(currentChannelId || ""))) {
             target.state = "cancelled";
             target.leaseUntil = 0;
@@ -15955,8 +15983,7 @@ var DiscordGateway = class extends DurableObject {
       for (const tagValue of rawTags) {
         const tag = normalizePlayerTag(tagValue);
         if (!tag) continue;
-        const record = await this.ctx.storage.get("tracked_player:" + guildId + ":" + tag);
-        if (record && normalizeTrackingSubscribers(record).length) entries.push({ guildId, tag, record });
+        entries.push({ guildId, tag, recordKey: "tracked_player:" + guildId + ":" + tag });
       }
     }
     if (!entries.length) {
@@ -15966,18 +15993,28 @@ var DiscordGateway = class extends DurableObject {
     const rawCursor = Number(await this.ctx.storage.get("tracked_players_cursor")) || 0;
     const cursor = (Math.floor(rawCursor) % entries.length + entries.length) % entries.length;
     const count = Math.min(12, entries.length, Math.max(1, Math.min(12, Math.floor(Number(batchSize) || 12))));
-    // Select records by (Guild ID, Tag), not Tag alone. The same game tag can
-    // be monitored in multiple Guilds and each Guild has its own subscribers.
-    const selected = Array.from(
+    // Select by (Guild ID, Tag), then read only the selected Player records.
+    const selectedIndexes = Array.from(
       { length: count },
       (_, offset) => entries[(cursor + offset) % entries.length]
     );
     const scanIndex = (cursor + count) % entries.length;
-    await this.ctx.storage.put('tracked_players_cursor', scanIndex);
+    await this.ctx.storage.put("tracked_players_cursor", scanIndex);
+    const selectedRecords = await this.ctx.storage.get(selectedIndexes.map((entry) => entry.recordKey));
+    const selected = selectedIndexes.flatMap((entry) => {
+      const record = selectedRecords.get(entry.recordKey);
+      return record && normalizeTrackingSubscribers(record).length ? [{ ...entry, record }] : [];
+    });
+    if (!selected.length) return { checked: 0, notified: 0, total: entries.length };
     let checked = 0;
     let notified = 0;
     const playerApiCache = new Map();
     const uniquePlayerTags = [...new Set(selected.map((entry) => entry.tag))];
+    const playerExtraPollKeys = uniquePlayerTags.flatMap((tag) => [
+      "coc_extra_player_poll:" + tag + ":battlelog",
+      "coc_extra_player_poll:" + tag + ":leaguehistory"
+    ]);
+    const playerExtraPollStates = playerExtraPollKeys.length ? await this.ctx.storage.get(playerExtraPollKeys) : new Map();
     let playerFetchIndex = 0;
     const fetchPlayerWorker = async () => {
       while (true) {
@@ -15987,7 +16024,8 @@ var DiscordGateway = class extends DurableObject {
         try {
           const battleLogKey = "coc_extra_player_poll:" + tag + ":battlelog";
           const leagueHistoryKey = "coc_extra_player_poll:" + tag + ":leaguehistory";
-          const [lastBattleLogPoll, lastLeagueHistoryPoll] = await Promise.all([this.ctx.storage.get(battleLogKey), this.ctx.storage.get(leagueHistoryKey)]);
+          const lastBattleLogPoll = playerExtraPollStates.get(battleLogKey);
+          const lastLeagueHistoryPoll = playerExtraPollStates.get(leagueHistoryKey);
           const pollBattleLog = Date.now() - Number(lastBattleLogPoll || 0) >= 3 * 60 * 1000;
           const pollLeagueHistory = Date.now() - Number(lastLeagueHistoryPoll || 0) >= 6 * 60 * 60 * 1000;
           const requests = [this.cocTrackingRequest("/players/" + tagPath(tag))];
@@ -16013,6 +16051,9 @@ var DiscordGateway = class extends DurableObject {
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, uniquePlayerTags.length) }, () => fetchPlayerWorker()));
+    // Refresh subscriber/channel settings once for this selected batch.
+    const latestPlayerRecords = await this.ctx.storage.get(selected.map((entry) => entry.recordKey));
+    const pendingPlayerUpdates = [];
     for (const entry of selected) {
       const { guildId, tag } = entry;
       const recordKey = "tracked_player:" + guildId + ":" + tag;
@@ -16028,7 +16069,7 @@ var DiscordGateway = class extends DurableObject {
         if (Array.isArray(cachedPlayer.leagueHistory) || (cachedPlayer.leagueHistory && typeof cachedPlayer.leagueHistory === "object")) freshPlayerSnapshot.leagueHistory = normalizeTrackedPlayerLeagueHistory(cachedPlayer.leagueHistory);
         const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
         const changes = diffTrackedPlayerSnapshots(previous, snapshot);
-        const latest = await this.ctx.storage.get(recordKey);
+        const latest = latestPlayerRecords.get(recordKey);
         if (!latest) continue;
         const subscribers = normalizeTrackingSubscribers(latest);
         if (!subscribers.length) continue;
@@ -16069,19 +16110,33 @@ var DiscordGateway = class extends DurableObject {
           });
           notified++;
         }
-        await this.withUserStorageLock(async () => {
-          const current = await this.ctx.storage.get(recordKey);
-          if (!current || !normalizeTrackingSubscribers(current).length) return;
-          if (!changes.length && Date.now() - Number(current.lastPollAt || 0) < 300000) return;
-          current.snapshot = snapshot;
-          current.name = String(player.name || current.name || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80);
-          current.lastPollAt = Date.now();
-          await this.ctx.storage.put(recordKey, current);
+        pendingPlayerUpdates.push({
+          recordKey,
+          snapshot,
+          name: String(player.name || latest.name || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80),
+          hasChanges: changes.length > 0,
+          updatedAt: Date.now()
         });
         checked++;
       } catch (error) {
         if (error?.code !== "COC_RATE_LIMITED") console.error("BOT-COC-LIO tracked player poll failed [" + tag + "]:", String(error?.message || error).slice(0, 180));
       }
+    }
+    if (pendingPlayerUpdates.length) {
+      await this.withUserStorageLock(async () => {
+        const currentRecords = await this.ctx.storage.get(pendingPlayerUpdates.map((item) => item.recordKey));
+        const writes = {};
+        for (const update of pendingPlayerUpdates) {
+          const current = currentRecords.get(update.recordKey);
+          if (!current || !normalizeTrackingSubscribers(current).length) continue;
+          if (!update.hasChanges && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
+          current.snapshot = update.snapshot;
+          current.name = update.name;
+          current.lastPollAt = update.updatedAt;
+          writes[update.recordKey] = current;
+        }
+        if (Object.keys(writes).length) await this.ctx.storage.put(writes);
+      });
     }
     return { checked, notified, total: entries.length };
   }
@@ -16323,6 +16378,12 @@ var DiscordGateway = class extends DurableObject {
     const clanApiCache = new Map();
     const cwlWarApiCache = new Map();
     const uniqueClanTags = [...new Set(selected.map((entry) => entry.tag))];
+    const clanExtraPollKeys = uniqueClanTags.flatMap((tag) => [
+      "coc_extra_clan_poll:" + tag + ":warlog",
+      "coc_extra_clan_poll:" + tag + ":capitalraid",
+      "coc_extra_clan_poll:" + tag + ":cwlgroup"
+    ]);
+    const clanExtraPollStates = clanExtraPollKeys.length ? await this.ctx.storage.get(clanExtraPollKeys) : new Map();
     let clanFetchIndex = 0;
     const fetchClanWorker = async () => {
       while (true) {
@@ -16333,7 +16394,9 @@ var DiscordGateway = class extends DurableObject {
         const warLogKey = 'coc_extra_clan_poll:' + tag + ':warlog';
         const raidKey = 'coc_extra_clan_poll:' + tag + ':capitalraid';
         const cwlKey = 'coc_extra_clan_poll:' + tag + ':cwlgroup';
-        const [lastWarLogPoll, lastRaidPoll, lastCwlPoll] = await Promise.all([this.ctx.storage.get(warLogKey), this.ctx.storage.get(raidKey), this.ctx.storage.get(cwlKey)]);
+        const lastWarLogPoll = clanExtraPollStates.get(warLogKey);
+        const lastRaidPoll = clanExtraPollStates.get(raidKey);
+        const lastCwlPoll = clanExtraPollStates.get(cwlKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
@@ -16390,6 +16453,9 @@ var DiscordGateway = class extends DurableObject {
       }
     };
     await Promise.all(Array.from({ length: Math.min(2, uniqueClanTags.length) }, () => fetchClanWorker()));
+    // Refresh the full tracked map once, after the network requests complete.
+    const latestTrackedForNotifications = await this.ctx.storage.get("tracked_clans") || {};
+    const pendingClanUpdates = [];
     for (const entry of selected) {
       const { guildId, tag, record } = entry;
       if (!/^\d{16,22}$/.test(guildId) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)) continue;
@@ -16412,8 +16478,7 @@ var DiscordGateway = class extends DurableObject {
         const previous = record.snapshot && typeof record.snapshot === "object" && !Array.isArray(record.snapshot) ? record.snapshot : {};
         const snapshot = mergeTrackedClanSnapshot(previous, fresh);
         const changes = diffTrackedClanSnapshots(previous, snapshot);
-        const latest = await this.ctx.storage.get("tracked_clans") || {};
-        const currentRecord = latest[guildId]?.[tag];
+        const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
         const subscribers = normalizeTrackingSubscribers(currentRecord);
         if (!subscribers.length) continue;
@@ -16454,20 +16519,34 @@ var DiscordGateway = class extends DurableObject {
           });
           notified++;
         }
-        await this.withUserStorageLock(async () => {
-          const current = await this.ctx.storage.get("tracked_clans") || {};
-          const currentSubscription = current[guildId]?.[tag];
-          if (!currentSubscription || !normalizeTrackingSubscribers(currentSubscription).length) return;
-          if (!changes.length && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) return;
-          currentSubscription.snapshot = snapshot;
-          currentSubscription.name = String(clan.name || currentSubscription.name || tag).slice(0, 80);
-          currentSubscription.lastPollAt = Date.now();
-          await this.ctx.storage.put("tracked_clans", current);
+        pendingClanUpdates.push({
+          guildId,
+          tag,
+          snapshot,
+          name: String(clan.name || currentRecord.name || tag).slice(0, 80),
+          hasChanges: changes.length > 0,
+          updatedAt: Date.now()
         });
         checked++;
       } catch (error) {
         if (error?.code !== "COC_RATE_LIMITED") console.error("BOT-COC-LIO tracked clan poll failed [" + tag + "]:", String(error?.message || error).slice(0, 180));
       }
+    }
+    if (pendingClanUpdates.length) {
+      await this.withUserStorageLock(async () => {
+        const current = await this.ctx.storage.get("tracked_clans") || {};
+        let changed = false;
+        for (const update of pendingClanUpdates) {
+          const currentSubscription = current[update.guildId]?.[update.tag];
+          if (!currentSubscription || !normalizeTrackingSubscribers(currentSubscription).length) continue;
+          if (!update.hasChanges && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
+          currentSubscription.snapshot = update.snapshot;
+          currentSubscription.name = update.name;
+          currentSubscription.lastPollAt = update.updatedAt;
+          changed = true;
+        }
+        if (changed) await this.ctx.storage.put("tracked_clans", current);
+      });
     }
     return { checked, notified, total: entries.length };
   }
@@ -17244,25 +17323,19 @@ var index_default = {
   },
   async scheduled(event, env, ctx) {
     const stub = env.BOT_GATEWAY.getByName("primary");
+    const scheduledTaskEntries = [];
     const run = /* @__PURE__ */ __name(async (task, operation) => {
       const startedAt = Date.now();
       const persist = /* @__PURE__ */ __name(async (state, error = "") => {
         const finishedAt = Date.now();
-        try {
-          await stub.recordScheduledTask({
-            name: task,
-            state,
-            startedAt,
-            finishedAt,
-            durationMs: finishedAt - startedAt,
-            error
-          });
-        } catch (storageError) {
-          console.error(
-            "BOT-COC-LIO scheduled status write failed [" + task + "]:",
-            String(storageError?.message || storageError).slice(0, 160)
-          );
-        }
+        scheduledTaskEntries.push({
+          name: task,
+          state,
+          startedAt,
+          finishedAt,
+          durationMs: finishedAt - startedAt,
+          error
+        });
       }, "persist");
       try {
         const result = await operation();
@@ -17348,6 +17421,11 @@ var index_default = {
       await run("tracked-player-history-retention", () => stub.cleanupTrackedPlayerHistoryBatch());
       await run("tracked-clan-history-retention", () => stub.cleanupTrackedClanHistoryBatch());
       await run("retention-cleanup", () => stub.cleanupStorageRetention());
+      try {
+        await stub.recordScheduledTasks(scheduledTaskEntries);
+      } catch (storageError) {
+        console.error("BOT-COC-LIO scheduled status batch write failed:", String(storageError?.message || storageError).slice(0, 160));
+      }
     })());
   }
 };

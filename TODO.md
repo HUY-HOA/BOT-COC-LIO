@@ -1,5 +1,22 @@
 # TODO — BOT-COC-LIO
 
+## Tối ưu polling và Durable Object Storage — nhánh thử nghiệm (2026-11-30)
+
+- [x] Player: chỉ đọc hồ sơ của tối đa 12 record được chọn; không đọc toàn bộ record Player trước khi chọn batch.
+- [x] Player: gom đọc dấu thời gian Battle Log/League History, làm mới subscriber theo lô và gom cập nhật snapshot theo lô.
+- [x] Clan: gom đọc dấu thời gian War Log/Raid/CWL; chỉ làm mới bản đồ theo dõi sau khi API trả dữ liệu; gom cập nhật snapshot vào một lần ghi.
+- [x] Cron diagnostics: gom 11 trạng thái tác vụ thành một lần đọc/ghi `scheduled_tasks` cho mỗi lượt Cron.
+- [x] Tái sử dụng kết quả đọc kênh thông báo chủ bot trong cùng lượt gửi.
+- [x] Giữ nguyên nhịp Alarm mục tiêu 15 giây, batch Player 12, Clan 6, giới hạn đồng thời/giãn API request, quy tắc DM riêng và thông báo kênh chủ bot.
+- [x] Kiểm tra cú pháp phần Worker bundle sau khi tách import/export module để phân tích.
+- [x] Mô phỏng Player trùng Tag ở 2 Guild: chỉ một API profile request, cả 2 Guild vẫn được xử lý.
+- [x] Mô phỏng Clan trùng Tag ở 2 Guild: một lượt fetch profile/current-war, cả 2 Guild vẫn được cập nhật.
+- [x] Mô phỏng đăng ký mới phát sinh trong lúc polling: batch commit giữ nguyên subscriber mới ở Player và Clan.
+- [ ] Build bằng Wrangler trong cấu hình triển khai thực tế; repo hiện lưu bundle `worker/index.js`, không có manifest/build config của dự án nguồn.
+- [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, kênh chủ bot, hủy theo dõi, chuyển Guild, retry và rate limit.
+- [ ] Sau khi được cho phép triển khai, so sánh Cloudflare DO row reads/writes, CPU và độ trễ thông báo trước/sau.
+- [ ] Chỉ triển khai Cloudflare sau khi build và kiểm thử thực tế đạt; không thay Durable Object namespace hoặc reset dữ liệu.
+
 ## Sửa mã nguồn — batch tracking Player/Clan (2026-11-30)
 
 - [x] Sửa batch Player: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.

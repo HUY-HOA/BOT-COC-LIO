@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-30 — Tối ưu polling và Durable Object Storage (nhánh thử nghiệm, chưa deploy)
+
+- Player poller chỉ tải các record đã được chọn trong batch, thay vì đọc hồ sơ của toàn bộ Player được theo dõi trước khi chọn 12 mục.
+- Đọc dấu thời gian Battle Log/League History và War Log/Raid/CWL theo lô; không thay đổi chu kỳ gọi các endpoint phụ.
+- Gom đọc subscriber hiện hành và cập nhật snapshot Player theo lô; khi commit vẫn đọc trạng thái mới nhất trong storage dưới lock để bảo toàn thao tác thêm/hủy đăng ký đồng thời.
+- Clan poller làm mới bản đồ `tracked_clans` một lần sau khi lấy API; cập nhật snapshot của cả batch rồi chỉ ghi bản đồ một lần, vẫn merge trên trạng thái mới nhất dưới lock.
+- Gom trạng thái 11 tác vụ Cron vào một lần đọc/ghi `scheduled_tasks`, thay vì ghi riêng sau từng tác vụ.
+- Tái sử dụng kết quả đọc cấu hình kênh chủ bot trong cùng lượt gửi outbox.
+- Giữ nguyên Alarm mục tiêu 15 giây, Player batch 12, Clan batch 6, concurrency/rate-limit guard, cơ chế gửi DM riêng và thông báo đầy đủ độc lập tại kênh chủ bot. Không đổi schema/key, namespace hoặc bindings.
+- Kiểm thử mô phỏng: cùng Tag tại 2 Guild chỉ tạo một lần lấy API cho mỗi game object nhưng xử lý đủ hai Guild; kiểm tra subscriber mới phát sinh đồng thời vẫn được giữ.
+- Đã kiểm tra cú pháp JavaScript của bundle sau khi tách câu lệnh import Cloudflare và export module để parser chạy ở chế độ script. Chưa chạy Wrangler build hoặc kiểm thử Discord/Cloudflare thật.
+- **Chỉ nằm trên nhánh `perf/polling-storage-batch`; chưa merge vào `main`, chưa triển khai Cloudflare.** Worker live vẫn là v296 cho đến khi có build, kiểm thử và phê duyệt triển khai.
+
 ## 2026-11-30 — Sửa batch selection Player/Clan trong mã nguồn (chưa deploy)
 
 - Sửa hai poller Player và Clan: chọn đúng số bản ghi theo từng cặp `Guild ID + Tag`, thay vì gom theo Tag rồi vô tình lấy thêm bản ghi cùng Tag ở Guild khác.
