@@ -200,7 +200,7 @@ AI không được trở thành dependency của luồng tracking, diff, storage
 | Theo dõi Player/Clan cơ bản | Đang hoạt động trong v298 |
 | Tối ưu batch/storage Player/Clan | Đã triển khai v298; vẫn cần đo trước/sau dài hạn |
 | Owner channel độc lập với DM filters | Đã có trong v298 |
-| Ngôn ngữ DM VI/EN | Có trong v298; cần E2E xác minh bố cục nội dung/ảnh |
+| Ngôn ngữ DM VI/EN | Có trong v298; owner-channel locale riêng chưa có (nhánh prototype hiện theo ngôn ngữ nền của event); cần E2E xác minh bố cục nội dung/ảnh |
 | API route inventory | Đã ghi 35 operations trong API_CATALOG.md; chưa có collector chạy đủ 35 |
 | Recursive schema discovery helper | Có prototype ở nhánh riêng |
 | No-loss chunking/outbox helper | Có prototype ở nhánh riêng |
@@ -238,7 +238,7 @@ Nguồn trạng thái: README.md, TODO.md, V298_AUDIT.md, API_CATALOG.md, FIELD_
 ### Gate 4 — Discord E2E
 - Kiểm thử bằng tài khoản thật ở Guild được phép và Guild khác.
 - Kiểm thử chuyển Guild/kênh owner, DM filters, DM opt-in/out, retry và rate limit.
-- Kiểm thử VI/EN tách biệt, multipart đúng thứ tự, ảnh dưới chữ trên điện thoại và desktop.
+- Kiểm thử VI/EN tách biệt; bổ sung cài đặt locale riêng cho owner channel (không dùng ngôn ngữ nền của event); multipart đúng thứ tự; ảnh dưới chữ trên điện thoại và desktop.
 
 ### Gate 5 — AI isolation
 - AI service có repo/deployment/config/secrets riêng.
