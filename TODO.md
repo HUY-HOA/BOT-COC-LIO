@@ -86,7 +86,7 @@
 
 - [x] Tách 8 module: subscriber/DM, notification filters, delivery targets, delivery policy, shared-secret, Discord interaction signature, bot owner authorization và Components V2.
 - [x] Node tests: 85/85 PASS trên GitHub Actions.
-- [x] Workers runtime integration tests: 23/23 PASS; bao gồm outbox, poll Player/Clan, alarm, DO eviction, retry và Discord nonce idempotency qua MSW.
+- [x] Workers runtime integration tests: 27/27 PASS; bao gồm outbox, poll Player/Clan, alarm, DO eviction, retry và Discord nonce idempotency qua MSW.
 - [x] Wrangler `4.169.1` dry-run PASS; không deploy.
 - [x] Cloudflare chấp nhận staged version v290; xác minh lại binding `BOT_GATEWAY` vẫn dùng namespace SQLite hiện tại.
 - [x] Xác minh deployment production vẫn v283 ở 100%; không có thay đổi traffic hoặc dữ liệu.
@@ -107,3 +107,13 @@
 - [x] CI cuối run `46408930032`: 85 Node + 22 Workers = 107/107, Wrangler dry-run PASS.
 
 - [x] Chủ bot chọn được kênh cảnh báo chung hợp lệ; Worker xác minh Guild/type trước khi lưu channel ID.
+
+
+### Kiểm thử dữ liệu tracking theo người dùng trong Durable Object
+
+- [x] Hai subscriber cùng Player: danh sách cá nhân không lộ đăng ký người khác.
+- [x] User 1 bỏ theo dõi Player không làm mất đăng ký User 2; người cuối cùng bỏ theo dõi thì record bị xóa.
+- [x] Hai subscriber cùng Clan: danh sách cá nhân không lộ đăng ký người khác.
+- [x] User 1 bỏ theo dõi Clan không làm mất đăng ký User 2; người cuối cùng bỏ theo dõi thì record bị xóa.
+- [x] User không có đăng ký không thể bỏ theo dõi thay người khác.
+- [x] CI run `46409912934`: 85 Node + 27 Workers = 112/112, Wrangler dry-run PASS.
