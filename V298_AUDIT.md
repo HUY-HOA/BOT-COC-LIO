@@ -158,7 +158,11 @@ API không cung cấp dữ liệu game riêng tư hoặc đầy đủ như vị 
 - Các trường đó trong helper v298 chỉ là optional/fallback mapping, không phải dữ liệu API được đảm bảo. Khi thiếu, hệ thống phải dùng canonical content hash và không tự bịa thời gian/tên đối thủ.
 - Schema công bố có `availableLoot`; giữ trường này trong coverage matrix.
 
-## 9. Trạng thái sau audit
+## 9. Field-level gap matrix
+
+Xem [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) để biết từng field được giữ/bị bỏ trong Player, Battle Log, League History, Clan roster, Current War, War Log, CWL và Capital Raid; tài liệu cũng ghi các giới hạn collector chính xác và thứ tự ưu tiên sửa.
+
+## 10. Trạng thái sau audit
 
 - **Đã làm:** Xác minh Worker v298/100% traffic; kiểm tra trực tiếp bundle live; lập API_CATALOG.md; ghi lại các điểm đang hoạt động và khoảng cách chính trong audit này.
 - **Chưa làm:** Sửa Worker code, thêm schema/event collector, migration storage, sửa chunk notification, chạy end-to-end thật và deploy.
