@@ -5272,7 +5272,7 @@ var COLLECTIONS = [
 
 function buildUnknownApiFieldInventory(source, handledPaths, maxFields = 160) {
   const inventory = {};
-  const blockedKey = /(?:^|_)(?:token|secret|password|credential|authorization)(?:$|_)/i;
+  const blockedKey = /token|secret|password|credential|authorization|private.?key|api.?key|webhook|cookie|session|auth|email|phone|ip/i;
   const safeString = (value, maximum = 480) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, maximum);
   const add = (schemaPath, actualPath, type, value) => {
     if (handledPaths.has(schemaPath) || Object.keys(inventory).length >= maxFields) return;

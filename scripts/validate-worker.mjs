@@ -51,13 +51,21 @@ function loadFunctions(names, extra = {}) {
   const handled = new Set(["name", "league.name"]);
   const first = buildUnknownApiFieldInventory({
     name: "Player", league: { name: "Gold" },
-    newMetric: 12, profile: { futureFlag: true, credential: "must-not-leak" },
+    newMetric: 12,
+    profile: {
+      futureFlag: true, credential: "must-not-leak",
+      apiToken: "secret-token", clientSecret: "secret-client",
+      api_key: "secret-key", authorization: "secret-auth",
+      privateKey: "secret-private", email: "private@example.invalid"
+    },
     troops: [{ id: 1, name: "Barbarian", nextField: "new" }]
   }, handled);
   assert.ok(Object.keys(first).some((key) => key === "newMetric"));
   assert.ok(Object.keys(first).some((key) => key.includes("futureFlag")));
   assert.ok(Object.keys(first).some((key) => key.includes("nextField")));
-  assert.ok(!Object.keys(first).some((key) => key.includes("credential")));
+  for (const sensitive of ["credential","apiToken","clientSecret","api_key","authorization","privateKey","email"]) {
+    assert.ok(!Object.keys(first).some((key) => key.toLowerCase().includes(sensitive.toLowerCase())), `Sensitive field leaked into inventory: ${sensitive}`);
+  }
   assert.ok(!Object.keys(first).some((key) => key === "name" || key === "league.name"));
 
   const changes = [];
@@ -113,6 +121,6 @@ for (const marker of [
   "markExtraPollFailure"
 ]) assert.ok(source.includes(marker), `Missing required implementation marker: ${marker}`);
 assert.ok(source.includes("clipped(ownerTarget.content || item.ownerContent || item.content ||"), "Owner outbox refresh must preserve owner-specific language.");
-assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||").toString(), "Owner-specific body must be persisted in the outbox.");
+assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||"), "Owner-specific body must be persisted in the outbox.");
 
 console.log("BOT-COC-LIO feature validation: PASS");
