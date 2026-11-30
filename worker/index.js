@@ -13334,7 +13334,7 @@ async function renderTrackedPlayers(interaction, env, requestedPage = 0, notice 
     { type: 2, style: 2, label: tr(interaction, "Sau \u25B6", "Next \u25B6"), custom_id: "coc_tracked_players_page:" + Math.min(pageCount - 1, page + 1), disabled: page >= pageCount - 1 },
     { type: 2, style: 1, label: tr(interaction, "L\xE0m m\u1EDBi", "Refresh"), custom_id: "coc_tracked_players_refresh:" + page, emoji: { name: "\u{1F504}" } }
   ] });
-  components.push({ type: 1, components: [{ type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Dashboard"), emoji: { name: "\u21A9\uFE0F" } }] });
+  components.push({ type: 1, components: [{ type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "B\u1EA3ng ch\u00EDnh", "Main menu"), emoji: { name: "\u21A9\uFE0F" } }] });
   return responseEmbeds(interaction, [makeEmbed(
     interaction,
     vi ? "NG\u01AF\u1EDCI CH\u01A0I \u0110ANG \u0110\u01AF\u1EE2C THEO D\xD5I" : "TRACKED PLAYERS",
@@ -13372,7 +13372,7 @@ async function renderTrackedPlayerHistory(interaction, env, rawTag, requestedPag
       { type: 2, style: 2, custom_id: "coc_tracked_players_history_page:" + tag + ":" + Math.min(pageCount - 1, page + 1), label: tr(interaction, "Sau \u25B6", "Next \u25B6"), disabled: page >= pageCount - 1 }
     ] },
     { type: 1, components: [
-      { type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "Quay l\u1EA1i Tra c\u1EE9u", "Dashboard"), emoji: { name: "\u21A9\uFE0F" } },
+      { type: 2, style: 2, custom_id: "coc_home", label: tr(interaction, "B\u1EA3ng ch\u00EDnh", "Main menu"), emoji: { name: "\u21A9\uFE0F" } },
       { type: 2, style: 2, custom_id: "coc_tracked_players_refresh:0", label: tr(interaction, "Danh s\xE1ch theo d\xF5i", "Tracked list") }
     ] }
   ];
@@ -13480,7 +13480,7 @@ async function renderTrackedClans(interaction, env, requestedPage = 0, notice = 
       type: 2,
       style: 2,
       custom_id: "coc_home",
-      label: tr(interaction, "Quay l\u1EA1i m\u1EE5c H\u1ED9i", "Dashboard"),
+      label: tr(interaction, "B\u1EA3ng ch\u00EDnh", "Main menu"),
       emoji: { name: "\u21A9\uFE0F" }
     }
   ] });
