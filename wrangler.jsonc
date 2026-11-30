@@ -7,7 +7,6 @@
   "workers_dev": true,
   "preview_urls": true,
   "keep_vars": true,
-  "usage_model": "standard",
   "logpush": false,
   "observability": {
     "enabled": true,
@@ -36,10 +35,14 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["DiscordGateway"]
+      "new_sqlite_classes": [
+        "DiscordGateway"
+      ]
     }
   ],
   "triggers": {
-    "crons": ["*/1 * * * *"]
+    "crons": [
+      "*/1 * * * *"
+    ]
   }
 }
