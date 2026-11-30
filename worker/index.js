@@ -6222,8 +6222,27 @@ __name(buildTrackedClanCapitalRaidSnapshot, "buildTrackedClanCapitalRaidSnapshot
 function buildTrackedClanCwlGroupSnapshot(response, warEntries = [], clanTag = "") {
   if (!isRecord14(response)) return null;
   const clans = (Array.isArray(response.clans) ? response.clans : []).slice(0, 8).map((clan) => ({ tag: textOrNull2(clan?.tag), name: textOrNull2(clan?.name), clanLevel: numberOrNull8(clan?.clanLevel), members: (Array.isArray(clan?.members) ? clan.members : []).slice(0, 50).map((member) => ({ tag: textOrNull2(member?.tag), name: textOrNull2(member?.name), townHallLevel: numberOrNull8(member?.townHallLevel) })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) })).filter((clan) => clan.tag);
-  const rounds = (Array.isArray(response.rounds) ? response.rounds : []).slice(0, 8).map((round) => ({ warTags: (Array.isArray(round?.warTags) ? round.warTags : []).slice(0, 8).map((tag) => textOrNull2(tag)).filter(Boolean) }));
-  const wars = (Array.isArray(warEntries) ? warEntries : []).slice(0, 8).map((entry) => { const snapshot = buildTrackedClanWarSnapshot(entry?.war, clanTag); if (!snapshot) return null; snapshot.warTag = textOrNull2(entry?.warTag) || snapshot.warTag; return snapshot; }).filter(Boolean);
+  const rounds = (Array.isArray(response.rounds) ? response.rounds : []).map((round) => ({ warTags: (Array.isArray(round?.warTags) ? round.warTags : []).map((tag) => textOrNull2(tag)).filter(Boolean) }));
+  const wars = (Array.isArray(warEntries) ? warEntries : []).map((entry) => {
+    const snapshot = buildTrackedClanWarSnapshot(entry?.war, clanTag);
+    if (!snapshot) return null;
+    snapshot.warTag = textOrNull2(entry?.warTag) || snapshot.warTag;
+    snapshot.roundIndexes = Array.isArray(entry?.roundIndexes) ? [...entry.roundIndexes] : [];
+    for (const sideKey of ["clan", "opponent"]) {
+      if (snapshot[sideKey]) {
+        snapshot[sideKey] = {
+          tag: snapshot[sideKey].tag,
+          name: snapshot[sideKey].name,
+          clanLevel: snapshot[sideKey].clanLevel,
+          expEarned: snapshot[sideKey].expEarned,
+          stars: snapshot[sideKey].stars,
+          destructionPercentage: snapshot[sideKey].destructionPercentage,
+          attacks: snapshot[sideKey].attacks
+        };
+      }
+    }
+    return snapshot;
+  }).filter(Boolean);
   return { state: textOrNull2(response.state), season: textOrNull2(response.season), clans, rounds, wars };
 }
 __name(buildTrackedClanCwlGroupSnapshot, "buildTrackedClanCwlGroupSnapshot");
@@ -17002,34 +17021,126 @@ var DiscordGateway = class extends DurableObject {
           if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; cached.apiResponses.capitalraid = raidResult.value; await this.ctx.storage.put(raidKey, now); }
           else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
         }
+        const cwlGroupDataKey = "coc_extra_clan_cwl_group:" + tag;
         if (pollCwl) {
-          if (cwlResult?.status === 'fulfilled') {
+          if (cwlResult?.status === "fulfilled") {
             cached.cwlGroup = cwlResult.value;
             cached.apiResponses.cwlgroup = cwlResult.value;
-            await this.ctx.storage.put(cwlKey, now);
-            const rounds = Array.isArray(cached.cwlGroup?.rounds) ? cached.cwlGroup.rounds : [];
-            let latestKnownRound = null;
-            for (let roundIndex = rounds.length - 1; roundIndex >= 0; roundIndex--) {
-              const tags = (Array.isArray(rounds[roundIndex]?.warTags) ? rounds[roundIndex].warTags : []).filter((warTag) => typeof warTag === "string" && /^#[0289PYLQGRJCUV]{3,15}$/.test(warTag));
-              if (tags.length) { latestKnownRound = [...new Set(tags)].slice(0, 8); break; }
+            await this.ctx.storage.put({
+              [cwlKey]: now,
+              [cwlGroupDataKey]: cwlResult.value
+            });
+          } else {
+            const storedGroup = await this.ctx.storage.get(cwlGroupDataKey);
+            if (storedGroup && typeof storedGroup === "object") {
+              cached.cwlGroup = storedGroup;
+              cached.apiResponses.cwlgroup = storedGroup;
             }
-            if (latestKnownRound?.length) {
-              const loadCwlWar = (warTag) => {
-                if (cwlWarApiCache.has(warTag)) return cwlWarApiCache.get(warTag);
-                const promise = (async () => {
-                  const warPollKey = "coc_extra_cwl_war_poll:" + warTag;
-                  const lastWarPoll = Number(await this.ctx.storage.get(warPollKey)) || 0;
-                  if (Date.now() - lastWarPoll < 10 * 60 * 1000) return null;
-                  try { const war = await this.cocTrackingRequest("/clanwarleagues/wars/" + tagPath(warTag)); await this.ctx.storage.put(warPollKey, Date.now()); return { warTag, war }; }
-                  catch (error) { if (error?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(warPollKey, Date.now()); throw error; }
-                })();
-                cwlWarApiCache.set(warTag, promise);
-                return promise;
+            if (cwlResult?.reason?.code !== "COC_RATE_LIMITED") {
+              await this.ctx.storage.put(cwlKey, now);
+            }
+          }
+        } else {
+          const storedGroup = await this.ctx.storage.get(cwlGroupDataKey);
+          if (storedGroup && typeof storedGroup === "object") {
+            cached.cwlGroup = storedGroup;
+            cached.apiResponses.cwlgroup = storedGroup;
+          }
+        }
+
+        if (cached.cwlGroup && Array.isArray(cached.cwlGroup.rounds)) {
+          const warTagRounds = new Map();
+          for (let roundIndex = 0; roundIndex < cached.cwlGroup.rounds.length; roundIndex++) {
+            const round = cached.cwlGroup.rounds[roundIndex];
+            const tags = Array.isArray(round?.warTags) ? round.warTags : [];
+            for (const rawWarTag of tags) {
+              const warTag = typeof rawWarTag === "string" ? rawWarTag.trim().toUpperCase() : "";
+              if (!/^#[0289PYLQGRJCUV]{3,15}$/.test(warTag)) continue;
+              const roundIndexes = warTagRounds.get(warTag) || [];
+              if (!roundIndexes.includes(roundIndex)) roundIndexes.push(roundIndex);
+              warTagRounds.set(warTag, roundIndexes);
+            }
+          }
+          if (warTagRounds.size > 256) throw new RangeError("CWL group exposes more than 256 distinct War Tags; refusing to discard any War Tag.");
+          const nowForCwl = Date.now();
+          const allWarRecords = [];
+          const dueWarRecords = [];
+          for (const [warTag, roundIndexes] of warTagRounds) {
+            const key = "coc_extra_cwl_war:" + tag + ":" + warTag.replace(/^#/, "");
+            const record = await this.ctx.storage.get(key);
+            if (record && Array.isArray(record.roundIndexes)) {
+              const mergedRounds = [...new Set([...record.roundIndexes, ...roundIndexes])].sort((x, y) => x - y);
+              if (mergedRounds.length !== record.roundIndexes.length) {
+                record.roundIndexes = mergedRounds;
+                await this.ctx.storage.put(key, record);
+              }
+            }
+            const status = String(record?.status || "");
+            const isFinal = record?.war?.state === "warEnded" || record?.war?.state === "ended";
+            const retryAt = Number(record?.retryAt || 0);
+            const lastAttemptAt = Number(record?.lastAttemptAt || 0);
+            if (!isFinal && (!record || retryAt <= nowForCwl && nowForCwl - lastAttemptAt >= 10 * 60 * 1000)) {
+              dueWarRecords.push({ warTag, roundIndexes, key, previous: record || null });
+            }
+            if (record?.war) allWarRecords.push({ warTag, roundIndexes, war: record.war, status });
+          }
+
+          // Spread all rounds over successive scheduler ticks. Never restrict loading to the latest round.
+          const warBudget = 2;
+          const selectedWarRecords = dueWarRecords.slice(0, warBudget);
+          const warResults = await Promise.allSettled(selectedWarRecords.map(async (entry) => {
+            const result = await this.cocTrackingRequest("/clanwarleagues/wars/" + tagPath(entry.warTag));
+            return { ...entry, war: result };
+          }));
+          for (let index = 0; index < warResults.length; index++) {
+            const result = warResults[index];
+            const entry = selectedWarRecords[index];
+            const existing = entry.previous || {};
+            if (result.status === "fulfilled") {
+              const record = {
+                warTag: entry.warTag,
+                roundIndexes: entry.roundIndexes,
+                war: result.value.war,
+                status: "available",
+                attempts: 0,
+                lastAttemptAt: nowForCwl,
+                lastSuccessAt: nowForCwl,
+                retryAt: 0
               };
-              const cwlWarResults = await Promise.allSettled(latestKnownRound.map(loadCwlWar));
-              cached.cwlWars = cwlWarResults.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
+              await this.ctx.storage.put(entry.key, record);
+              const existingIndex = allWarRecords.findIndex((item) => item.warTag === entry.warTag);
+              if (existingIndex >= 0) allWarRecords[existingIndex] = record;
+              else allWarRecords.push(record);
+            } else {
+              const errorCode = String(result.reason?.code || result.reason?.status || "UNKNOWN");
+              const rateLimited = errorCode === "COC_RATE_LIMITED" || errorCode === "429";
+              const notFound = errorCode === "404" || Number(result.reason?.status) === 404;
+              const attemptCount = Math.min(20, Number(existing.attempts || 0) + 1);
+              const retryDelay = rateLimited ? 60 * 1000 : notFound ? 60 * 60 * 1000 : Math.min(60 * 60 * 1000, 2 * 60 * 1000 * Math.pow(2, Math.min(4, attemptCount - 1)));
+              const record = {
+                warTag: entry.warTag,
+                roundIndexes: entry.roundIndexes,
+                war: existing.war || null,
+                status: notFound ? "unavailable" : "retry",
+                attempts: attemptCount,
+                lastAttemptAt: nowForCwl,
+                lastSuccessAt: Number(existing.lastSuccessAt || 0),
+                retryAt: nowForCwl + retryDelay,
+                lastErrorCode: errorCode
+              };
+              await this.ctx.storage.put(entry.key, record);
+              if (record.war) {
+                const existingIndex = allWarRecords.findIndex((item) => item.warTag === entry.warTag);
+                if (existingIndex >= 0) allWarRecords[existingIndex] = record;
+                else allWarRecords.push(record);
+              }
             }
-          } else if (cwlResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(cwlKey, now);
+          }
+          cached.cwlWars = allWarRecords.sort((left, right) => {
+            const leftRound = Math.min(...(left.roundIndexes || [Number.MAX_SAFE_INTEGER]));
+            const rightRound = Math.min(...(right.roundIndexes || [Number.MAX_SAFE_INTEGER]));
+            return leftRound - rightRound || left.warTag.localeCompare(right.warTag);
+          });
         }
         clanApiCache.set(tag, cached);
       }
