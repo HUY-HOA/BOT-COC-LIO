@@ -283,3 +283,8 @@ test("Worker verifies Discord Ed25519 signatures through the dedicated module", 
   assert.doesNotMatch(workerSource, /async function verifyDiscordInteractionRequest\s*\(/);
 });
 
+test("Worker imports the Discord interaction signature verifier", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/security\/discord_interaction\.js["']/);
+  assert.match(workerSource, /verifyDiscordInteractionRequest/);
+});
+
