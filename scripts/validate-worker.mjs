@@ -81,6 +81,19 @@ function loadFunctions(names, extra = {}) {
   assert.equal(isCompleteTrackedClanApiResponse({tag:"#XYZ123",name:"Clan",clanLevel:20,members:45}), false);
 
   const handled = new Set(["name", "league.name"]);
+  const knownContainers = new Set([
+    "troops", "spells", "heroes", "playerHouse", "playerHouse.elements",
+    "memberList", "labels", "clanCapital", "clanCapital.districts"
+  ]);
+  const emptyKnownContainers = buildUnknownApiFieldInventory({
+    troops: [], spells: [], heroes: [], playerHouse: { elements: [] },
+    memberList: [], labels: [], clanCapital: { districts: [] }
+  }, knownContainers);
+  assert.equal(Object.keys(emptyKnownContainers).length, 0, "Known empty collections must not be reported as newly added API fields.");
+  const populatedKnownContainer = buildUnknownApiFieldInventory({
+    troops: [{ id: 1, name: "Barbarian", futureBalanceField: 7 }]
+  }, knownContainers);
+  assert.ok(Object.keys(populatedKnownContainer).some((key) => key.includes("futureBalanceField")), "Unknown fields inside known collections must remain discoverable.");
   const first = buildUnknownApiFieldInventory({
     name: "Player", league: { name: "Gold" },
     newMetric: 12,
@@ -88,16 +101,21 @@ function loadFunctions(names, extra = {}) {
       futureFlag: true, credential: "must-not-leak",
       apiToken: "secret-token", clientSecret: "secret-client",
       api_key: "secret-key", authorization: "secret-auth",
-      privateKey: "secret-private", email: "private@example.invalid"
+      privateKey: "secret-private", email: "private@example.invalid",
+      emailAddress: "private@example.invalid", phoneNumber: "+10000000000",
+      ipAddress: "192.0.2.1", apiTokenValue: "secret",
+      friendshipLevel: 99, shipCount: 4
     },
     troops: [{ id: 1, name: "Barbarian", nextField: "new" }]
   }, handled);
   assert.ok(Object.keys(first).some((key) => key === "newMetric"));
   assert.ok(Object.keys(first).some((key) => key.includes("futureFlag")));
   assert.ok(Object.keys(first).some((key) => key.includes("nextField")));
-  for (const sensitive of ["credential","apiToken","clientSecret","api_key","authorization","privateKey","email"]) {
+  for (const sensitive of ["credential","apiToken","clientSecret","api_key","authorization","privateKey","email","emailAddress","phoneNumber","ipAddress","apiTokenValue"]) {
     assert.ok(!Object.keys(first).some((key) => key.toLowerCase().includes(sensitive.toLowerCase())), `Sensitive field leaked into inventory: ${sensitive}`);
   }
+  assert.ok(Object.keys(first).some((key) => key.includes("friendshipLevel")), "The sensitive-key filter must not hide ordinary fields containing 'ship'.");
+  assert.ok(Object.keys(first).some((key) => key.includes("shipCount")), "The sensitive-key filter must not hide unrelated field names.");
   assert.ok(!Object.keys(first).some((key) => key === "name" || key === "league.name"));
 
   const changes = [];
@@ -176,6 +194,42 @@ const notificationTestDependencies = {
   countCocTextCharacters: componentTextCount
 };
 
+
+{
+  const { buildTrackingDeliveryTargets, localeValue } = loadFunctions([
+    "buildTrackingDeliveryTargets", "localeValue"
+  ], {
+    normalizePeople: (people) => (Array.isArray(people) ? people : []).map((person) => ({
+      userId: String(person.userId || ""),
+      content: String(person.content || ""),
+      locale: String(person.locale || "").toLowerCase().startsWith("en") ? "en" : "vi"
+    })),
+    safeTrackingIconUrl: (value) => String(value || ""),
+    clipped: (value, maximum) => String(value || "").slice(0, maximum)
+  });
+  const targets = buildTrackingDeliveryTargets({
+    subscribers: [
+      { userId: "111111111111111111", locale: "en", content: "DM English" },
+      { userId: "222222222222222222", locale: "vi", content: "DM tiếng Việt" }
+    ],
+    ownerChannelId: "333333333333333333",
+    content: "DM-default body",
+    ownerContent: "Owner-specific English body",
+    ownerLocale: "en",
+    guildId: "444444444444444444",
+    kind: "player",
+    tag: "#ABC123"
+  });
+  assert.equal(targets.length, 3);
+  assert.equal(targets[0].locale, "en");
+  assert.ok(targets[0].content.includes("DM English"));
+  assert.equal(targets[1].locale, "vi");
+  assert.ok(targets[1].content.includes("DM tiếng Việt"));
+  const owner = targets.find((target) => target.kind === "owner_channel");
+  assert.equal(owner.locale, "en");
+  assert.equal(owner.content, "Owner-specific English body");
+}
+
 // Notification acceptance: full locale separation, readable line breaks, image below text, and lossless pagination.
 {
   const { buildTrackingChangeComponents, paginateCocComponents } = loadFunctions([
@@ -240,6 +294,23 @@ const notificationTestDependencies = {
   await markExtraPollSuccess(fakeStorage, "warlog", now + 300_000);
   assert.equal(await fakeStorage.get("warlog"), now + 300_000);
   assert.equal(await fakeStorage.get("warlog:retry"), undefined);
+
+  await markExtraPollFailure(fakeStorage, "server", { code: "COC_UPSTREAM_ERROR", status: 503 }, now);
+  const firstServerRetry = await fakeStorage.get("server:retry");
+  assert.equal(firstServerRetry.attempts, 1);
+  assert.equal(firstServerRetry.nextAttemptAt - now, 15_000);
+  await markExtraPollFailure(fakeStorage, "server", { code: "COC_UPSTREAM_ERROR", status: 503 }, now + 5_000);
+  const secondServerRetry = await fakeStorage.get("server:retry");
+  assert.equal(secondServerRetry.attempts, 2);
+  assert.equal(secondServerRetry.nextAttemptAt - (now + 5_000), 30_000, "Backoff must increase after repeated 5xx failures.");
+
+  await markExtraPollFailure(fakeStorage, "timeout", { code: "COC_TIMEOUT" }, now);
+  const timeoutRetry = await fakeStorage.get("timeout:retry");
+  assert.ok(timeoutRetry.nextAttemptAt > now, "Timeouts must be retried.");
+
+  await markExtraPollFailure(fakeStorage, "capped", { retryAfterMs: 3 * 60 * 60 * 1000 }, now);
+  const cappedRetry = await fakeStorage.get("capped:retry");
+  assert.equal(cappedRetry.nextAttemptAt - now, 30 * 60 * 1000, "Retry delay must be capped at 30 minutes.");
 }
 
 for (const marker of [
@@ -251,5 +322,8 @@ for (const marker of [
 ]) assert.ok(source.includes(marker), `Missing required implementation marker: ${marker}`);
 assert.ok(source.includes("clipped(ownerTarget.content || item.ownerContent || item.content ||"), "Owner outbox refresh must preserve owner-specific language.");
 assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||"), "Owner-specific body must be persisted in the outbox.");
+assert.ok(source.includes('lastError.code = "COC_RATE_LIMITED";'), "COC HTTP 429 must propagate rate-limit metadata to retry handling.");
+assert.ok(source.includes('lastError.retryAfterMs = retryAfterMs;'), "COC Retry-After must be preserved for the retry schedule.");
+assert.ok(source.includes('"clanCapital.districts"') && source.includes('"memberList"') && source.includes('"labels"'), "Known clan containers must be excluded from unknown-field inventory.");
 
 console.log("BOT-COC-LIO feature validation: PASS");

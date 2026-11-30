@@ -5272,7 +5272,10 @@ var COLLECTIONS = [
 
 function buildUnknownApiFieldInventory(source, handledPaths, maxFields = 160) {
   const inventory = {};
-  const blockedKey = /token|secret|password|credential|authorization|private.?key|api.?key|webhook|cookie|session|auth|email|phone|ip/i;
+  const isSensitiveKey = (key) => {
+    const normalized = String(key).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+    return /(^|_)(token|secret|password|credential|authorization|private_key|api_key|webhook|cookie|session|auth|email|phone|ip)(_|$)/.test(normalized);
+  };
   const safeString = (value, maximum = 480) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, maximum);
   const add = (schemaPath, actualPath, type, value) => {
     if (handledPaths.has(schemaPath) || Object.keys(inventory).length >= maxFields) return;
@@ -5296,7 +5299,7 @@ function buildUnknownApiFieldInventory(source, handledPaths, maxFields = 160) {
       return;
     }
     if (value && typeof value === "object") {
-      const entries = Object.entries(value).filter(([key]) => !blockedKey.test(key)).sort(([a],[b]) => a.localeCompare(b));
+      const entries = Object.entries(value).filter(([key]) => !isSensitiveKey(key)).sort(([a],[b]) => a.localeCompare(b));
       if (!entries.length) { if (!handledPaths.has(schemaPath)) add(schemaPath, actualPath, "object", "{}"); return; }
       for (const [key,child] of entries) {
         visit(child, schemaPath ? schemaPath + "." + key : key, actualPath ? actualPath + "." + key : key, depth + 1);
@@ -5399,6 +5402,8 @@ var PLAYER_API_HANDLED_PATHS = new Set([
   "legendStatistics.previousBuilderBaseSeason.id","legendStatistics.previousBuilderBaseSeason.rank","legendStatistics.previousBuilderBaseSeason.trophies",
   "legendStatistics.bestBuilderBaseSeason.id","legendStatistics.bestBuilderBaseSeason.rank","legendStatistics.bestBuilderBaseSeason.trophies",
   "legendStatistics.legendTrophies","playerHouse.elements[].id","playerHouse.elements[].type",
+  ...["clan","league","leagueTier","builderBaseLeague","legendStatistics","playerHouse","playerHouse.elements"].map((path)=>path),
+  ...COLLECTIONS.map((collection)=>collection.key),
   ...COLLECTIONS.flatMap((collection)=>["id","name","village","level","maxLevel","value","target","stars","superTroopIsActive"].map((field)=>collection.key+"[]."+field))
 ]);
 
@@ -6277,9 +6282,9 @@ __name(mergeTrackedClanMemberLists, "mergeTrackedClanMemberLists");
 
 var CLAN_API_HANDLED_PATHS = new Set([
   ...FIELD_SPECS.map((field)=>field.key),
-  "name","badgeUrls.large","badgeUrls.medium","badgeUrls.small","clanCapital.capitalHallLevel",
-  "clanCapital.districts[].id","clanCapital.districts[].name","clanCapital.districts[].districtHallLevel",
-  "warLeague.name","capitalLeague.name","location.name","location.id","chatLanguage.name","labels[].name",
+  "name","badgeUrls","badgeUrls.large","badgeUrls.medium","badgeUrls.small",
+  "clanCapital","clanCapital.capitalHallLevel","clanCapital.districts","clanCapital.districts[].id","clanCapital.districts[].name","clanCapital.districts[].districtHallLevel",
+  "warLeague","warLeague.name","capitalLeague","capitalLeague.name","location","location.name","location.id","chatLanguage","chatLanguage.name","labels","labels[].name","memberList",
   ...["tag","name","role","townHallLevel","expLevel","trophies","builderBaseTrophies","versusTrophies","donations","donationsReceived","clanRank","rank","previousClanRank","previousRank","leagueName","league.name","leagueTier.name","leagueTier.id","builderBaseLeagueName","builderBaseLeague.name","playerHouse.elements[].type","playerHouse.elements[].id"].map((field)=>"memberList[]."+field)
 ]);
 
@@ -12881,6 +12886,14 @@ async function cocApi(env, path, options = {}) {
       return data;
     }
     lastError = cocApiError(response.status, data, raw);
+    if (response.status === 429) {
+      lastError.code = "COC_RATE_LIMITED";
+      lastError.retryAfterMs = retryAfterMs;
+      lastError.status = 429;
+    } else if (response.status >= 500) {
+      lastError.code = "COC_UPSTREAM_ERROR";
+      lastError.status = response.status;
+    }
     if (response.status !== 429 && response.status < 500) throw lastError;
     if (attempt < maxAttempts - 1) {
       const retryHeader = Number(response.headers.get("Retry-After") || 0);

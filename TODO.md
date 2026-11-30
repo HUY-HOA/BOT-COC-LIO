@@ -6,10 +6,11 @@
 - [x] Phát hiện trường API mới, thay đổi kiểu/giá trị và trường không còn được API cung cấp; đưa vào luồng lịch sử/thông báo hiện có.
 - [x] Tách ngôn ngữ kênh chủ bot khỏi ngôn ngữ người đăng ký; dựng nội dung riêng theo owner_notification_locale và giữ riêng locale/content ở từng outbox target.
 - [x] Giữ nội dung owner riêng qua retry/outbox; không ghi đè bằng nội dung DM của người đăng ký.
-- [ ] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, null/partial response, field đổi kiểu và giới hạn số field.
+- [x] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, payload thiếu dữ liệu, field đổi kiểu, trường nhạy cảm và giới hạn số field.
 - [x] Thêm retry backoff tăng dần cho Battle Log, League History, War Log, Capital Raid, backfill và CWL War Detail; chỉ cập nhật mốc poll sau request thành công.
-- [ ] Kiểm thử tự động backoff: 429, 5xx, timeout, Retry-After và thành công sau nhiều lần retry.
-- [ ] Kiểm thử DM tiếng Việt/tiếng Anh đồng thời với kênh chủ bot dùng ngôn ngữ riêng; xác minh chữ ở trên ảnh và phân trang trên Discord thật.
+- [x] Kiểm thử tự động backoff: 429, 5xx, timeout, Retry-After và thành công sau nhiều lần retry.
+- [x] Kiểm thử tự động: DM tiếng Việt/tiếng Anh và kênh chủ bot có nội dung/ngôn ngữ riêng; ảnh ở container cuối và phân trang không mất nội dung.
+- [ ] Kiểm thử gửi thật trên Discord: DM tiếng Việt/tiếng Anh đồng thời với kênh chủ bot dùng ngôn ngữ riêng.
 - [ ] Kiểm thử Discord end-to-end: DM, kênh chủ bot, retry, rate limit, worker restart và chống gửi trùng.
 - [ ] Kiểm thử API thật; xác nhận endpoint không khả dụng/partial payload không tạo biến động giả.
 - [ ] Đo CPU, DO row reads/writes, request count và độ trễ trên cửa sổ dữ liệu tương đương.
