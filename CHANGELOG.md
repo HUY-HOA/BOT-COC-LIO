@@ -1,145 +1,153 @@
-# TODO — BOT-COC-LIO
+# Changelog
 
-## Nhánh thử nghiệm feature/full-api-change-tracking — cập nhật 2026-12-01
+## 2026-12-01 — API inventory safety, strict credential filtering and retry validation
 
-- [x] Thêm inventory trường API chưa được ánh xạ cho snapshot Player và Clan, gồm đường dẫn lồng trong object/collection, kiểu dữ liệu và giá trị giới hạn an toàn.
-- [x] Phát hiện trường API mới, thay đổi kiểu/giá trị và trường không còn được API cung cấp; đưa vào luồng lịch sử/thông báo hiện có.
-- [x] Tách ngôn ngữ kênh chủ bot khỏi ngôn ngữ người đăng ký; dựng nội dung riêng theo owner_notification_locale và giữ riêng locale/content ở từng outbox target.
-- [x] Giữ nội dung owner riêng qua retry/outbox; không ghi đè bằng nội dung DM của người đăng ký.
-- [x] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, payload thiếu dữ liệu, field đổi kiểu, trường nhạy cảm và giới hạn số field.
-- [x] Thêm retry backoff tăng dần cho Battle Log, League History, War Log, Capital Raid, backfill và CWL War Detail; chỉ cập nhật mốc poll sau request thành công.
-- [x] Kiểm thử tự động backoff: 429, 5xx, timeout, Retry-After và thành công sau nhiều lần retry.
-- [x] Kiểm thử tự động: DM tiếng Việt/tiếng Anh và kênh chủ bot có nội dung/ngôn ngữ riêng; ảnh ở container cuối và phân trang không mất nội dung.
-- [ ] Kiểm thử gửi thật trên Discord: DM tiếng Việt/tiếng Anh đồng thời với kênh chủ bot dùng ngôn ngữ riêng.
-- [ ] Kiểm thử Discord end-to-end: DM, kênh chủ bot, retry, rate limit, worker restart và chống gửi trùng.
-- [ ] Kiểm thử API thật; xác nhận endpoint không khả dụng/partial payload không tạo biến động giả.
-- [ ] Đo CPU, DO row reads/writes, request count và độ trễ trên cửa sổ dữ liệu tương đương.
-- [ ] Chỉ triển khai production sau khi kiểm thử, đối chiếu bindings/namespace và xác minh an toàn dữ liệu hiện có.
+- Loại các container API đã biết khỏi inventory khi collection rỗng; vẫn quét các trường lạ bên trong phần tử có dữ liệu.
+- Chuẩn hóa tên khóa camelCase/snake_case trước khi lọc trường nhạy cảm, tránh cả rò rỉ credential lẫn false-positive như `friendshipLevel`.
+- Gắn `COC_RATE_LIMITED`, HTTP status và `retryAfterMs` vào lỗi 429 để endpoint retry tôn trọng Retry-After.
+- Mở rộng regression tests cho partial response, container rỗng, trường nhạy cảm, lỗi 503/timeout, retry tăng dần, giới hạn 30 phút và tách locale owner/DM.
+- Chạy trên nhánh thử nghiệm; không deploy production.
+
+## 2026-12-01 — Feature branch: API field inventory, owner locale isolation and retry backoff
+
+- Thêm inventory cho trường API Player/Clan chưa có trong schema theo dõi hiện hành; so sánh theo đường dẫn ổn định trong collection, phát hiện thêm/sửa/xóa và lưu trong snapshot Durable Object.
+- Chỉ kiểm kê trường chưa được bộ theo dõi chuẩn hóa xử lý; giới hạn độ sâu, số trường và độ dài giá trị; bỏ qua khóa có tên nhạy cảm như token/secret/password.
+- Kênh thông báo chủ bot có nội dung và locale riêng theo `owner_notification_locale`; giữ nguyên nội dung này trong outbox khi retry, không lấy ngôn ngữ người đăng ký đầu tiên.
+- Thêm backoff tăng dần cho endpoint phụ Player/Clan và CWL War Detail; không tiến mốc poll khi request thất bại.
+- Đây là commit trên nhánh thử nghiệm `feature/full-api-change-tracking`; **không deploy production**. Vẫn cần kiểm thử tự động, Discord end-to-end và kiểm tra hiệu năng trước khi triển khai.
 
 
-## Tối ưu polling và Durable Object Storage — đã triển khai v298 (2026-11-30)
+## 2026-11-30 — Tối ưu polling và Durable Object Storage (Worker v298 đã deploy)
 
-- [x] Player: chỉ đọc hồ sơ của tối đa 12 record được chọn; không đọc toàn bộ record Player trước khi chọn batch.
-- [x] Player: gom đọc dấu thời gian Battle Log/League History, làm mới subscriber theo lô và gom cập nhật snapshot theo lô.
-- [x] Clan: gom đọc dấu thời gian War Log/Raid/CWL; chỉ làm mới bản đồ theo dõi sau khi API trả dữ liệu; gom cập nhật snapshot vào một lần ghi.
-- [x] Cron diagnostics: gom 11 trạng thái tác vụ thành một lần đọc/ghi `scheduled_tasks` cho mỗi lượt Cron.
-- [x] Tái sử dụng kết quả đọc kênh thông báo chủ bot trong cùng lượt gửi.
-- [x] Giữ nguyên nhịp Alarm mục tiêu 15 giây, batch Player 12, Clan 6, giới hạn đồng thời/giãn API request, quy tắc DM riêng và thông báo kênh chủ bot.
-- [x] Kiểm tra cú pháp phần Worker bundle sau khi tách import/export module để phân tích.
-- [x] Mô phỏng Player trùng Tag ở 2 Guild: chỉ một API profile request, cả 2 Guild vẫn được xử lý.
-- [x] Mô phỏng Clan trùng Tag ở 2 Guild: một lượt fetch profile/current-war, cả 2 Guild vẫn được cập nhật.
-- [x] Mô phỏng đăng ký mới phát sinh trong lúc polling: batch commit giữ nguyên subscriber mới ở Player và Clan.
-- [ ] Build bằng Wrangler trong cấu hình triển khai thực tế; repo chỉ lưu bundle `worker/index.js`, không có manifest/build config của dự án nguồn. Cloudflare API đã xác thực bundle và tạo version v298, nhưng chưa chạy Wrangler build.
-- [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, kênh chủ bot, hủy theo dõi, chuyển Guild, retry và rate limit.
-- [ ] Đo và so sánh Cloudflare DO row reads/writes, CPU và độ trễ thông báo trước/sau khi có đủ dữ liệu.
-- [x] Triển khai Worker v298 nhận 100% traffic; deployment hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58` dùng chế độ cập nhật DO `immediate`; giữ nguyên 16 bindings, 7 secrets, Durable Object `DiscordGateway` SQLite, namespace và migration tag `v1`.
-- [x] Xác minh telemetry sau khi DO chuyển sang v298: có RPC và alarm outcome `ok`, không thấy runtime error trong khoảng kiểm tra 3 phút; Cron `*/1 * * * *` vẫn được cấu hình.
-- [x] Giữ version v296 làm bản hoàn nguyên; version v298 đầu tiên triển khai deferred đã được thay bằng deployment `immediate` cùng version.
+- Player poller chỉ tải các record đã được chọn trong batch, thay vì đọc hồ sơ của toàn bộ Player được theo dõi trước khi chọn 12 mục.
+- Đọc dấu thời gian Battle Log/League History và War Log/Raid/CWL theo lô; không thay đổi chu kỳ gọi các endpoint phụ.
+- Gom đọc subscriber hiện hành và cập nhật snapshot Player theo lô; khi commit vẫn đọc trạng thái mới nhất trong storage dưới lock để bảo toàn thao tác thêm/hủy đăng ký đồng thời.
+- Clan poller làm mới bản đồ `tracked_clans` một lần sau khi lấy API; cập nhật snapshot của cả batch rồi chỉ ghi bản đồ một lần, vẫn merge trên trạng thái mới nhất dưới lock.
+- Gom trạng thái 11 tác vụ Cron vào một lần đọc/ghi `scheduled_tasks`, thay vì ghi riêng sau từng tác vụ.
+- Tái sử dụng kết quả đọc cấu hình kênh chủ bot trong cùng lượt gửi outbox.
+- Giữ nguyên Alarm mục tiêu 15 giây, Player batch 12, Clan batch 6, concurrency/rate-limit guard, cơ chế gửi DM riêng và thông báo đầy đủ độc lập tại kênh chủ bot. Không đổi schema/key, namespace hoặc bindings.
+- Kiểm thử mô phỏng: cùng Tag tại 2 Guild chỉ tạo một lần lấy API cho mỗi game object nhưng xử lý đủ hai Guild; kiểm tra subscriber mới phát sinh đồng thời vẫn được giữ.
+- Đã kiểm tra cú pháp JavaScript bundle; Cloudflare API xác thực bundle và tạo version 298. Chưa chạy Wrangler build vì repository không có cấu hình/build manifest Wrangler.
+- Đã triển khai version `66ea1ab6-a473-4b06-868d-e796c1670e19` thành deployment `7869a683-617e-41e6-a314-1eb359793e23`, nhận 100% traffic; sau khi thấy DO đang hoạt động liên tục với mã v296, redeploy cùng version ở chế độ `immediate` thành deployment hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58` để nạp mã mới ngay.
+- Đã xác minh đủ 16 bindings và 7 secret bindings; `DiscordGateway` tiếp tục dùng SQLite, namespace hiện tại và migration tag `v1`. Không đổi key/schema hoặc chạy migration/reset dữ liệu.
+- Lượt deploy đầu dùng chế độ deferred tối đa 300 giây; sau đó redeploy cùng version ở chế độ `immediate`. Không đổi class, SQLite namespace, storage schema hoặc migration tag.
+- Telemetry sau cập nhật ghi nhận RPC và alarm của version 298 với outcome `ok`; không thấy runtime error trong cửa sổ kiểm tra 3 phút. Cron `*/1 * * * *` vẫn được giữ.
+- Giữ version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`) làm mốc hoàn nguyên. Chưa hoàn tất kiểm thử end-to-end trên Discord thật hoặc đo lường tiết kiệm tài nguyên trước/sau.
 
-## Sửa mã nguồn — batch tracking Player/Clan (2026-11-30)
+## 2026-11-30 — Sửa batch selection Player/Clan trong mã nguồn (chưa deploy)
 
-- [x] Sửa batch Player: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
-- [x] Sửa batch Clan: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
-- [x] Sửa cursor để tiến đúng số record đã chọn, kể cả khi cursor đi vòng về đầu danh sách.
-- [x] Sửa nhãn nút quay về trong danh sách Player, lịch sử Player và danh sách Clan thành “Bảng chính”; không khôi phục chức năng tra cứu.
-- [x] Giữ nguyên Durable Object, namespace, schema, dữ liệu, giới hạn theo dõi, cài đặt DM và thông báo kênh chủ bot.
-- [x] Kiểm tra cú pháp JavaScript bundle và Cloudflare version upload validation; chưa chạy Wrangler build do repo không có cấu hình Wrangler.
-- [ ] Kiểm thử integration với nhiều Guild cùng theo dõi một Player/Clan.
-- [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, thông báo kênh chung, hủy theo dõi và chuyển Guild.
-- [x] Triển khai mã nguồn batch Player/Clan đã tối ưu ở Worker v298; giữ nguyên namespace Durable Object hiện tại.
+- Sửa hai poller Player và Clan: chọn đúng số bản ghi theo từng cặp `Guild ID + Tag`, thay vì gom theo Tag rồi vô tình lấy thêm bản ghi cùng Tag ở Guild khác.
+- Giữ cache/API fetch được khử trùng theo Tag, nên một game object giống nhau trong nhiều Guild không tạo request API trùng trong cùng batch.
+- Cursor tiến đúng số bản ghi đã chọn; các lượt quét tiếp theo tiếp tục tuần tự và có xử lý vòng về đầu danh sách.
+- Sửa ba nhãn điều hướng cũ ở danh sách Player, lịch sử Player và danh sách Clan: đổi về “Bảng chính” thay vì nhãn Tra cứu/mục Hội không còn đúng với bot tracking-only.
+- Không thay đổi schema, key lưu trữ, Durable Object namespace, giới hạn theo dõi, nội dung DM, bộ lọc DM hoặc kênh thông báo chủ bot.
+- Đã chạy kiểm tra hành vi cho Tag trùng giữa Guild, batch tiếp theo và trường hợp cursor vòng về đầu.
+- **Chưa triển khai lên Cloudflare và chưa kiểm thử Worker/Discord thật.** Worker live vẫn là v296 cho đến khi bản sửa được build, kiểm thử và triển khai riêng.
 
-## Discord bot — quyền truy cập Guild và phản hồi quản trị v296
+## 2026-11-30 — Discord bot v296: sửa defer nút quản trị
 
-- [x] v294: Chủ bot chỉ cần chọn kênh thông báo chung; Worker tự lấy Guild ID từ kênh làm máy chủ được phép.
-- [x] v295: Ưu tiên `interaction.application_id` từ Discord khi cập nhật phản hồi quản trị đã defer.
-- [x] v296: Dùng callback type 6 cho component quản trị trên tin nhắn ephemeral và tái sử dụng luồng `completeDeferredInteraction`.
-- [x] Bỏ nút chọn Guild riêng; bộ chọn kênh xuất hiện khi chủ bot mở Quản trị bot trong một Guild.
-- [x] Khi chọn kênh thuộc Guild khác, quyền truy cập tự chuyển sang Guild đó và kênh thông báo chung cũ được thay thế.
-- [x] Người dùng thường chỉ được dùng /coc và các nút/menu/form trong Guild của kênh đã chọn; Worker kiểm tra quyền phía máy chủ.
-- [x] Chủ bot được sử dụng bot tại mọi Guild và DM.
-- [x] Chỉ gửi DM từ đăng ký thuộc Guild được chọn; hủy DM đang chờ từ Guild khác.
-- [ ] Kiểm thử trên Discord thật sau khi chọn kênh: thành viên được phép trong Guild của kênh và bị chặn ở Guild khác/DM.
-- [ ] Kiểm thử chuyển sang kênh thuộc Guild khác và xác nhận DM/kênh thông báo cũ không còn gửi sai máy chủ.
+- Log trên v295 vẫn ghi nhận `404 Unknown Webhook` ở luồng owner panel; lỗi xuất hiện trên tương tác component sau khi đã ACK.
+- Chuyển component quản trị từ cập nhật ngay `type 7` sang deferred message update `type 6` khi tin nhắn gốc là ephemeral.
+- Dùng chung `completeDeferredInteraction` với các component khác để xử lý kết quả và PATCH phản hồi gốc theo cùng một luồng; giữ nhánh deferred ephemeral `type 5` cho tin nhắn gốc không ephemeral.
+- Giữ việc ưu tiên `interaction.application_id` từ v295, quyền chủ bot, giới hạn Guild theo kênh thông báo v294 và toàn bộ chức năng khác.
+- Deployment: version `8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`; deployment `0885a3f0-ada4-4cf4-bbde-43ef8690c6bc`; traffic 100%.
+- Xác minh đủ 16 bindings, 7 Secret; SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` giữ nguyên.
+- Cần kiểm thử lại bằng thao tác Discord thật; chưa thể khẳng định lỗi đã hết cho đến khi chủ bot mở lại Quản trị bot thành công.
 
-## Bot Discord gốc — phải bảo toàn
+## 2026-11-30 — Discord bot v295: sửa phản hồi bảng quản trị bị Unknown Webhook
 
-- [ ] Xác nhận danh sách slash command thật trên Discord sau đồng bộ; mã nguồn hiện đăng ký `/coc` là slash command chính.
-- [ ] Kiểm thử trên Discord điện thoại: mở `/coc` v294; thử theo dõi Player/Clan, danh sách theo dõi, Thông báo DM và Quản trị bot. Không có tra cứu Player/Clan trong bot.
-- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xử lý trong giao diện v283.
-- [ ] Kết nối web dashboard mới vào Discord Activity/URL Mapping khi có cấu hình ứng dụng và quyền tương ứng; hiện web app vẫn mở bằng URL riêng.
-- [ ] Không thay Worker `bot-coc-lio`, slash command `/coc`, Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu bot gốc khi chỉ sửa dashboard.
+- Sửa `completeDeferredOwnerManagement`: ưu tiên `interaction.application_id` do Discord gửi, chỉ dùng `DISCORD_APPLICATION_ID` trong Worker làm dự phòng.
+- Log v294 ghi nhận Discord API trả `404 Unknown Webhook (10015)` khi Worker PATCH `/webhooks/{application_id}/{interaction_token}/messages/@original`; nguyên nhân là luồng quản trị dùng application ID chỉ từ binding thay vì ID trong interaction.
+- Giữ nguyên cơ chế defer component, quyền chủ bot, giới hạn Guild theo kênh thông báo của v294 và luồng chọn một kênh để tự xác định máy chủ.
+- Deployment: version `9a6ee15c-9d3e-4794-8849-7f0677c91ca5`; deployment `abef9cd6-e139-46b2-98d1-6536cc7dda88`; traffic 100%.
+- Xác minh đủ 16 bindings, 7 Secret; SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` giữ nguyên.
+- Cần thử lại nút Quản trị bot trên Discord thật để xác nhận bản vá loại bỏ 404.
 
-## Discord bot — giao diện /coc v283 (2026-11-30)
+## 2026-11-30 — Discord bot v294: chọn kênh để xác định máy chủ được phép
 
-- [x] Bỏ các thẻ mô tả dài và phần chân trang trong bảng điều khiển chính; giữ một tiêu đề và dòng mô tả ngắn.
-- [x] Dashboard gọn: Theo dõi người chơi/bang hội, Danh sách người chơi/bang hội và Làm mới; cài đặt DM nằm trong từng danh sách, không có nút DM trùng trên dashboard.
-- [x] Tra cứu Player/Clan ở web app; bot Discord không cung cấp chức năng tra cứu.
-- [x] Danh sách người chơi/bang hội mở trực tiếp từ bảng điều khiển.
-- [x] Giữ nút quản trị chỉ cho chủ bot và nút mở Activity nếu cấu hình Activity được bật.
-- [x] Deploy Cloudflare Worker version 298, version ID `66ea1ab6-a473-4b06-868d-e796c1670e19`, deployment ID hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58`, 100% traffic; v296 được giữ làm bản hoàn nguyên.
-- [x] Giữ nguyên cả 16 bindings và Durable Object namespace SQLite `BOT_GATEWAY` (namespace ID `0dfe7b03a3824d6eb0bcee830927b57d`).
-- [ ] Kiểm thử thao tác thật trên Discord mobile: theo dõi, danh sách, thông báo DM và quyền chủ bot.
-- [x] v281: kênh chủ bot nhận một thông báo đầy đủ cho mỗi sự kiện, độc lập với bộ lọc DM của từng người đăng ký.
-- [x] v281: bỏ gửi bản sao theo từng DM; tránh trùng lặp và không làm mất nhóm thay đổi khi người đăng ký tắt DM category.
-- [x] v282: sửa mô tả dashboard và nhãn kênh chủ bot cho đúng vai trò tracking-only.
-- [x] v283: giữ cờ Components V2 khi cập nhật tin nhắn gốc V2; chuyển embed/nội dung legacy thành Components V2 và giữ các nút thao tác.
-- [x] Đồng bộ bundle Worker live v298 vào `worker/index.js` trên GitHub; không đưa secret hoặc dữ liệu Durable Object vào repo.
-- [ ] Kiểm thử thật trên Discord: một thay đổi có nhiều người theo dõi chỉ tạo một tin ở kênh chủ bot; các DM vẫn tuân theo từng bộ lọc riêng.
-- [ ] Kiểm thử thật trên Discord: người dùng thêm/xóa theo dõi Player/Clan, xem danh sách, xem lịch sử, bật/tắt từng nhóm DM.
-- [ ] Kiểm thử quyền Guild trên Discord thật: thành viên gọi /coc được trong Guild đã chọn nhưng bị chặn ở Guild khác/DM; chủ bot vẫn dùng được ở mọi nơi.
-- [ ] Kiểm thử chuyển Guild: kênh thông báo chung cũ bị xóa, chọn lại kênh ở Guild mới; các DM đang chờ từ Guild cũ không được gửi.
-- [ ] Kiểm thử quyền chủ bot: đổi/xóa kênh thông báo chung, mở trang người dùng, xem chẩn đoán; tài khoản thường không truy cập được chức năng quản trị.
-- [ ] Kiểm thử gửi lỗi: DM bị chặn, bot thiếu quyền ở kênh, Discord 429/5xx; xác nhận retry, trạng thái thất bại và không gửi trùng.
-- [ ] Kiểm thử poll với API Clash of Clans: tag sai/không tồn tại, rate limit 429, API 5xx, timeout và phục hồi sau khi API hoạt động lại.
+- Bỏ nút chọn Guild riêng trong Quản trị bot. Chủ bot chỉ cần chọn kênh thông báo chung.
+- Worker xác minh kênh Discord, tự lấy `guild_id` của kênh làm Guild duy nhất được phép cho người dùng thường, rồi lưu kênh đó làm đích thông báo chung.
+- Bộ chọn kênh xuất hiện khi chủ bot mở bảng quản trị trong một Guild; chủ bot có thể chuyển sang Guild khác bằng cách mở bảng quản trị tại Guild đó và chọn kênh mới.
+- Khi Guild thay đổi, cấu hình kênh chung cũ được xóa trước khi lưu kênh mới. Quy tắc giới hạn người dùng và miễn giới hạn cho chủ bot ở mọi Guild/DM được giữ nguyên.
+- Giữ lọc DM theo Guild được phép và hủy các DM đang chờ từ Guild khác.
+- Deployment: version `3db3be49-d299-449f-b866-f085638645ff`; deployment `466b807a-4938-4c37-9b76-eab55f489741`; traffic 100%.
+- Xác minh đủ 16 bindings, gồm 7 Secret; SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` được giữ nguyên.
+- Chưa kiểm thử end-to-end bằng tài khoản Discord thật; cần chọn kênh và thử thành viên ở Guild được chọn, Guild khác và DM.
 
-## Web dashboard riêng — trạng thái 2026-11-30
+## 2026-11-30 — Discord bot v284: owner-selected Guild access
 
-- [x] Trên điện thoại, chừa 150 px phía trên để tránh nút hệ thống che header; header và thanh điều hướng sticky nằm bên dưới vùng này.
+- Thêm cấu hình Guild được chủ bot chọn. Trong máy chủ mục tiêu, chủ bot mở /coc → Quản trị bot → **Chọn máy chủ này cho người dùng**.
+- Người dùng thường chỉ được sử dụng /coc và các component/modal bên trong Guild đã chọn; mọi lệnh, nút, menu và biểu mẫu đều được kiểm tra tại Worker. DM hoặc Guild khác bị từ chối.
+- Chủ bot được miễn giới hạn Guild và vẫn sử dụng bot ở mọi Guild/DM.
+- Kênh thông báo chung chỉ chọn được trong Guild đã chọn. Khi chuyển sang Guild khác, kênh cũ được xóa để chủ bot chọn lại trong Guild mới.
+- DM cá nhân chỉ được tạo cho đăng ký trong Guild đã chọn; DM còn chờ từ Guild khác bị hủy trước khi gửi.
+- Deployment: version `28e2957e-97ef-4338-8c64-c6a9acc4fd79`; deployment `5b5c4473-afc0-4b22-ad1a-15d87857246e`; traffic 100%.
+- Xác minh giữ nguyên 16 bindings, 7 secret bindings và SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Chưa kiểm thử end-to-end bằng thao tác người dùng trên Discord thật; cần chủ bot chọn Guild rồi thử tài khoản thường ở Guild được chọn và Guild khác.
 
-### Đã triển khai trên Worker `bot-coc-lio-dashboard`
+## 2026-11-30 — Discord bot v283: sửa lỗi cập nhật Components V2
 
-- [x] Responsive cơ bản cho điện thoại và máy tính; header sticky, thanh điều hướng mobile cuộn ngang, nội dung không dùng toast cố định che chân trang.
-- [x] Các trang Tổng quan, Người chơi, Bang hội, War & Raid, Xếp hạng, League & Nhãn, Theo dõi, JSON & Nâng cấp và Cài đặt.
-- [x] Tra cứu Player/Clan, tìm bang hội theo tên, thành viên, War hiện tại, War Log, Raid, xếp hạng và một số dữ liệu League/Gold Pass/nhãn.
-- [x] Thêm Battle Log và lịch sử League cho Player.
-- [x] Nhập JSON bằng dán nội dung hoặc chọn file, giới hạn file 512 KB; JSON thô được phân tích ở trình duyệt, không tải JSON nguyên bản lên D1.
-- [x] Đọc Home/Builder Base, timestamp giây/mili-giây, `data`, `lvl`, `timer`, `gear_up`; tạo bộ đếm theo từng dòng dữ liệu, không gộp hai dòng cùng ID/cấp chỉ vì trùng khóa cơ bản.
-- [x] Lưu timer vào D1; xem, tạm dừng, tiếp tục và xóa. Nhập JSON mới sẽ thay thế các timer cũ không còn xuất hiện trong snapshot.
-- [x] Cron mỗi phút xử lý timer đến hạn; thông báo ghi rõ đó là thời điểm dự kiến từ JSON, không phải xác nhận hoàn thành trong game.
-- [x] Cấu hình Discord webhook riêng cho mỗi mã truy cập; URL webhook được mã hóa AES-GCM trước khi lưu. Có nút gửi thử.
-- [x] Cấu hình COC API token riêng cho mỗi mã truy cập; token được mã hóa AES-GCM trước khi lưu. Có nút kiểm tra API.
-- [x] Theo dõi Player/Clan trên máy chủ: lưu snapshot ban đầu, kiểm tra định kỳ, so sánh thay đổi, lưu lịch sử sự kiện và gửi Discord webhook qua hàng đợi có retry.
-- [x] Lịch sử sự kiện theo dõi lưu tối đa 90 ngày; mỗi mã truy cập có giới hạn tối đa 50 Player và 50 Clan.
-- [x] D1 riêng `bot-coc-lio-dashboard`; không dùng chung Durable Object của bot Discord gốc.
+- Khắc phục lỗi Discord API 400 `MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2` khi một nút trên tin nhắn Components V2 tạo phản hồi dạng embed/nội dung cũ.
+- Khi cập nhật tin nhắn gốc đã có cờ Components V2, bot chuyển nội dung/embed cũ thành Text Display/Components V2, giữ các nút thao tác và giới hạn thành phần/ký tự trước khi gửi PATCH.
+- Với tin nhắn không phải Components V2, giữ nguyên luồng phản hồi cũ; không ép mọi phản hồi sang giao diện V2.
+- Xác minh phiên bản v283 có đủ 16 bindings; giữ nguyên 7 secret bindings trên Cloudflare, SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1` và Cron `*/1 * * * *`.
+- Cloudflare Worker v283: `fbf81352-e42c-4a76-b36b-0fdd3811aaab`; deployment `c3288ab3-e71b-445f-b06b-886a7c84ca55`; traffic 100%.
+- Đồng bộ bundle live v283 vào `worker/index.js` trên GitHub; không đưa Secret values hoặc dữ liệu Durable Object vào repository.
+- Chưa kiểm thử end-to-end bằng Discord client thật sau triển khai; cần thử /coc, các nút danh sách/theo dõi và luồng quản trị trên Discord.
 
-### Còn cần người dùng cấu hình và kiểm thử
+## 2026-11-30 — Discord bot v282: owner alerts independent from DM preferences
 
-- [ ] Mở web app → Cài đặt → nhập khóa COC API đang được cấp quyền → Lưu khóa → Kiểm tra API.
-- [ ] Mở Cài đặt → nhập Discord webhook của kênh muốn nhận tin → Lưu → Gửi thử.
-- [ ] Thử tra cứu Player Tag, Clan Tag, War, Raid, ranking và League từ trình duyệt; ghi lại endpoint nào upstream từ chối hoặc không có dữ liệu.
-- [ ] Thêm một Player/Clan vào Theo dõi, xác nhận snapshot ban đầu, sau đó kiểm tra lịch sử/thông báo sau lần thay đổi thực tế. Poll Player khoảng 15 phút/lần, Clan khoảng 5 phút/lần; Cron xử lý theo lô tối đa 18 mục mỗi lần chạy.
-- [ ] Nhập JSON thật, tải lại trang, thử pause/resume/delete và nhận thông báo khi timer đến hạn.
-- [ ] Thử lại trên trình duyệt điện thoại; đường dẫn web app hiện chưa được kiểm chứng bằng phiên trình duyệt thực tế trong môi trường triển khai này.
-- [ ] Hoàn thiện bảng tên công trình/quân đội theo ID: hiện một số ID mới có tên cụ thể, ID chưa ánh xạ hiển thị dạng “Mục dữ liệu [ID]”.
-- [ ] Kiểm thử JSON thực tế có nhiều bản sao cùng loại/cùng cấp, gear-up, timer đã hết, timestamp mili-giây và Builder Base.
-- [ ] Bổ sung lịch sử các lần nhập JSON và báo cáo so sánh snapshot; hiện chưa có màn hình lịch sử import đầy đủ.
-- [ ] Bổ sung phân trang và bộ lọc cho bảng xếp hạng, danh sách thành viên và War Log.
-- [ ] Thêm Discord OAuth/session và phân quyền theo Guild nếu muốn thay mã truy cập độc lập bằng danh tính Discord.
-- [ ] Chỉ thêm artwork Clash of Clans khi lấy được URL từ nguồn chính thức Supercell/Clash of Clans và đã rà soát Fan Content Policy; bản hiện tại không nhúng ảnh game từ bên thứ ba.
+- v281 tách kênh thông báo của chủ bot thành một đích gửi độc lập: mỗi thay đổi chỉ tạo một thông báo đầy đủ cho kênh này; bộ lọc từng loại thông báo của người đăng ký chỉ tác động đến DM riêng của người đó.
+- Loại bỏ cách gửi bản sao kênh theo từng DM, tránh thông báo trùng và tránh bỏ sót thay đổi do người đăng ký tắt một nhóm DM.
+- v282 chỉnh nội dung bảng `/coc` cho đúng vai trò tracking-only và đổi nhãn kênh chủ bot thành kênh thông báo thay đổi.
+- Worker version 282: `66f5dae8-500c-44bc-8db2-17e4bf211346`; deployment `4e9bfb0f-daef-471f-bea5-e0c8f9dd2a02`; traffic 100%.
+- Xác minh đủ 16 bindings; giữ nguyên Durable Object SQLite class `DiscordGateway` và namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Đồng bộ bundle live v282 vào `worker/index.js` (GitHub commit `d159cfcc04f38390028f914d02013b477b1a8a5b`).
+- Chưa xác nhận end-to-end bằng tài khoản Discord thật: gửi DM/kênh chủ, áp dụng bộ lọc và các tương tác thêm/xóa/theo dõi/lịch sử vẫn cần kiểm thử thực tế.
 
-## Phân biệt hai hệ thống — không được nhầm
+## 2026-11-30 — Discord /coc v278: tracking-only controls
 
-- Worker bot gốc: `bot-coc-lio`. Dữ liệu theo dõi hiện tại của Discord bot ở Durable Object `BOT_GATEWAY`.
-- Web app mới: Worker `bot-coc-lio-dashboard`, D1 riêng `bot-coc-lio-dashboard`, Cron `*/1 * * * *`.
-- Theo dõi trong web app là hệ thống riêng, chưa đồng bộ đăng ký, lịch sử, DM preferences hoặc owner dashboard trong Durable Object của bot gốc.
-- Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
-- Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
-- Worker Discord bot mới nhất nhận 100% traffic: version 298 (`66ea1ab6-a473-4b06-868d-e796c1670e19`), deployment hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58`; version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`) được giữ làm bản hoàn nguyên. Web dashboard Worker version 5 (`26d26ce7-4099-4ee5-af6e-3031430defd3`), deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`.
-- [x] Đồng bộ `worker/index.js` theo snapshot Worker v298; chỉ lưu mã nguồn, không chứa dữ liệu Durable Object hoặc giá trị Secret. Worker live v298 tiếp tục dùng namespace dữ liệu cũ.
+- Rút gọn bảng điều khiển Discord: chỉ giữ tiêu đề ngắn và các thao tác cần thiết.
+- Bỏ toàn bộ nút và form tra cứu khỏi bot Discord. Tra cứu Player/Clan thực hiện trong web app.
+- Bot Discord chỉ giữ theo dõi Player/Clan, danh sách đang theo dõi, cài đặt DM và thông báo thay đổi.
+- Deploy Worker version 278: `0f5d77d8-fe6d-49ee-af6f-a13b302f79b4`; deployment `895ee46d-697e-4c87-b721-03d6a063de9d`; traffic 100%.
+- Giữ nguyên 16 bindings và SQLite Durable Object namespace `BOT_GATEWAY`: `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Web dashboard Worker version 5: `26d26ce7-4099-4ee5-af6e-3031430defd3`; deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`; traffic 100%.
+- Trên điện thoại, web app chừa 150 px phía trên để tránh vùng nút hệ thống che header; header và navigation sticky được đẩy xuống tương ứng.
+- Chưa kiểm thử trực quan trên điện thoại và chưa kiểm thử end-to-end các thao tác Discord.
 
-## Bảo mật
+## 2026-11-30 — Web dashboard v2: API credential, tracking and history
 
-- Không commit Secret values, bot token, COC API token, webhook URL, khóa mã hóa hoặc mã truy cập người dùng.
-- Không lưu JSON thô, Player Tag trích từ JSON hoặc lịch sử JSON lên máy chủ; D1 chỉ nhận trường timer đã trích xuất để hẹn giờ.
-- Không đọc lại, sao chép hoặc thay thế Secret của Worker bot gốc. COC API token của web app phải được chủ dự án nhập riêng và lưu mã hóa.
-- Không reset Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu theo dõi bot gốc.
+- Mở rộng web app riêng tại https://bot-coc-lio-dashboard.coc-lio-bot.workers.dev/.
+- Bổ sung cấu hình COC API token cho từng mã truy cập; token được mã hóa AES-GCM trong D1 và có nút kiểm tra API. Không sao chép hoặc đọc Secret `COC_API_TOKEN` của Worker bot gốc.
+- Thêm API tra cứu Player, Battle Log, League history, Clan, thành viên, War, War Log, Raid, ranking các loại, League, mùa giải và Gold Pass.
+- Thay danh sách tag lưu cục bộ bằng hệ thống Theo dõi Player/Clan trên D1 riêng: snapshot ban đầu, poll định kỳ, so sánh thay đổi, lịch sử sự kiện 90 ngày và thông báo Discord webhook.
+- Bổ sung hàng đợi thông báo theo dõi có retry; trạng thái gửi được lưu trong D1.
+- Sửa việc phân biệt nhiều dòng nâng cấp cùng ID/cấp bằng chỉ số dòng trong JSON; timer cũ vắng mặt trong JSON mới được đánh dấu superseded.
+- Giữ nguyên D1, binding `DB`, Secret `ENCRYPTION_KEY` và Cron `*/1 * * * *`.
+- Worker version `54d67c5b-b285-442d-b361-badbc99fb17f`, Deployment `9a6a263d-95aa-4bb1-aca3-0b0ddde82a48`, 100% traffic tại thời điểm xác minh.
+- Chưa hoàn tất kiểm thử end-to-end: chủ dự án còn phải nhập COC API token và Discord webhook, kiểm tra API, gửi webhook thử, nhập JSON thật và xác nhận một sự kiện theo dõi gửi được. Web app chưa tích hợp Discord OAuth/Guild permissions và chưa thay URL Mapping của Activity cũ.
+- Worker bot gốc `bot-coc-lio`, slash command `/coc` và Durable Object `BOT_GATEWAY` không bị thay đổi.
+
+## 2026-11-30 — Web dashboard v1
+
+- Tạo giao diện responsive, nhập JSON cục bộ, timer nâng cấp D1 và thông báo Discord qua webhook.
+- Tạo Worker và D1 riêng; không dùng chung Durable Object của bot gốc.
+
+## 2026-11-29 — Cloudflare Worker v256
+
+- Sao lưu mã bundle đang chạy trên Cloudflare vào `worker/index.js`.
+- Đổi màu Embed thông báo khung làng và bang hội sang Lime `#00FF00`.
+- Deployment `663a9d45-d7a3-41ab-91f0-1d92c56ff7fb` đang nhận 100% traffic tại thời điểm sao lưu.
+
+## 2026-11-29 — Cloudflare Worker v255
+
+- Gỡ 4 nhóm helper hồ sơ Chester không được sử dụng.
+- Gỡ 3 phương thức lưu/xóa xác minh Wizard không có call-site.
+- Bổ sung cleanup một lần, chỉ nhắm các key cũ có prefix `wizard:verified:` và `wizard:user:`.
+- Nâng marker đồng bộ slash command để đăng ký lại danh sách lệnh chỉ còn `/coc`.
+- Giữ lại các luồng hồ sơ người chơi, clan, tra cứu, theo dõi và thông báo gốc của `/coc`.
+
+## Ghi chú
+
+- Chỉ ghi nhận chức năng đã được triển khai trong mã và trạng thái deployment đã xác minh. Không coi nút bấm hoặc deployment thành công là kiểm thử end-to-end.
