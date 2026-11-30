@@ -8301,6 +8301,38 @@ function statusBucket(statusCode) {
   return "other";
 }
 __name(statusBucket, "statusBucket");
+function normalizeCocMetricEndpoint(rawPath) {
+  const path = String(rawPath || "").split("?", 1)[0].trim();
+  if (!path.startsWith("/") || path.startsWith("//")) return "";
+  const rules = [
+    [/^\/players\/[^/]+\/battlelog$/, "/players/{playerTag}/battlelog"],
+    [/^\/players\/[^/]+\/leaguehistory$/, "/players/{playerTag}/leaguehistory"],
+    [/^\/players\/[^/]+\/verifytoken$/, "/players/{playerTag}/verifytoken"],
+    [/^\/players\/[^/]+$/, "/players/{playerTag}"],
+    [/^\/clans\/[^/]+\/currentwar\/leaguegroup$/, "/clans/{clanTag}/currentwar/leaguegroup"],
+    [/^\/clans\/[^/]+\/currentwar$/, "/clans/{clanTag}/currentwar"],
+    [/^\/clans\/[^/]+\/members$/, "/clans/{clanTag}/members"],
+    [/^\/clans\/[^/]+\/warlog$/, "/clans/{clanTag}/warlog"],
+    [/^\/clans\/[^/]+\/capitalraidseasons$/, "/clans/{clanTag}/capitalraidseasons"],
+    [/^\/clans\/[^/]+$/, "/clans/{clanTag}"],
+    [/^\/clanwarleagues\/wars\/[^/]+$/, "/clanwarleagues/wars/{warTag}"],
+    [/^\/leaguegroup\/[^/]+\/[^/]+$/, "/leaguegroup/{leagueGroupTag}/{leagueSeasonId}"],
+    [/^\/leagues\/[^/]+\/seasons\/[^/]+$/, "/leagues/{leagueId}/seasons/{seasonId}"],
+    [/^\/leagues\/[^/]+\/seasons$/, "/leagues/{leagueId}/seasons"],
+    [/^\/leagues\/[^/]+$/, "/leagues/{leagueId}"],
+    [/^\/leaguetiers\/[^/]+$/, "/leaguetiers/{leagueTierId}"],
+    [/^\/warleagues\/[^/]+$/, "/warleagues/{leagueId}"],
+    [/^\/builderbaseleagues\/[^/]+$/, "/builderbaseleagues/{leagueId}"],
+    [/^\/capitalleagues\/[^/]+$/, "/capitalleagues/{leagueId}"],
+    [/^\/locations\/[^/]+\/rankings\/[^/]+$/, "/locations/{locationId}/rankings/{rankingType}"],
+    [/^\/locations\/[^/]+$/, "/locations/{locationId}"]
+  ];
+  for (const [pattern, template] of rules) {
+    if (pattern.test(path)) return template;
+  }
+  return path.slice(0, 100);
+}
+__name(normalizeCocMetricEndpoint, "normalizeCocMetricEndpoint");
 function normalizeInput(input) {
   const service = String(input?.service || "").trim().toLowerCase();
   const kind = String(input?.kind || "request").trim().toLowerCase();
@@ -8308,6 +8340,7 @@ function normalizeInput(input) {
   return {
     service,
     kind,
+    endpoint: service === "coc" ? normalizeCocMetricEndpoint(input?.endpoint) : "",
     statusCode: Number.isInteger(Number(input?.statusCode)) && Number(input.statusCode) >= 100 && Number(input.statusCode) <= 599 ? Number(input.statusCode) : null,
     errorType: ["timeout", "network"].includes(String(input?.errorType || "")) ? String(input.errorType) : "",
     latencyMs: Math.min(6e5, safeValue(input?.latencyMs)),
@@ -8333,6 +8366,10 @@ function updateDailyApiMetrics(previous, input, now = Date.now()) {
     coc: normalizeService(source.services?.coc)
   };
   const current = services[normalized.service];
+  const sourceCocMetrics = isRecord17(source.services?.coc) ? source.services.coc : {};
+  const endpointMetrics = isRecord17(sourceCocMetrics.endpointMetrics)
+    ? { ...sourceCocMetrics.endpointMetrics }
+    : {};
   if (normalized.kind === "cache_hit") {
     current.cacheHits = increment2(current.cacheHits);
   } else {
@@ -8369,6 +8406,42 @@ function updateDailyApiMetrics(previous, input, now = Date.now()) {
     if (normalized.rateLimitLimit !== null) current.rateLimitLimitLast = normalized.rateLimitLimit;
     if (normalized.rateLimitRemaining !== null) current.rateLimitRemainingLast = normalized.rateLimitRemaining;
     current.lastRequestAt = timestamp;
+  }
+  if (normalized.service === "coc" && normalized.endpoint) {
+    const endpointKey = Object.prototype.hasOwnProperty.call(endpointMetrics, normalized.endpoint)
+      ? normalized.endpoint
+      : Object.keys(endpointMetrics).length < 64
+        ? normalized.endpoint
+        : "__other__";
+    const endpointCounter = isRecord17(endpointMetrics[endpointKey])
+      ? { ...endpointMetrics[endpointKey] }
+      : {
+          requests: 0, successes: 0, clientErrors: 0, serverErrors: 0,
+          rateLimited: 0, transportErrors: 0, timeouts: 0, invalidPayloads: 0,
+          retries: 0, cacheHits: 0, latencyTotalMs: 0, latencyMaxMs: 0, lastRequestAt: 0
+        };
+    if (normalized.kind === "cache_hit") {
+      endpointCounter.cacheHits = increment2(endpointCounter.cacheHits);
+    } else {
+      endpointCounter.requests = increment2(endpointCounter.requests);
+      endpointCounter.latencyTotalMs = safeValue(Number(endpointCounter.latencyTotalMs || 0) + normalized.latencyMs);
+      endpointCounter.latencyMaxMs = Math.max(Number(endpointCounter.latencyMaxMs || 0), normalized.latencyMs);
+      if (normalized.statusCode !== null) {
+        if (normalized.statusCode >= 200 && normalized.statusCode < 300) endpointCounter.successes = increment2(endpointCounter.successes);
+        else if (normalized.statusCode >= 400 && normalized.statusCode < 500) endpointCounter.clientErrors = increment2(endpointCounter.clientErrors);
+        else if (normalized.statusCode >= 500 && normalized.statusCode < 600) endpointCounter.serverErrors = increment2(endpointCounter.serverErrors);
+        if (normalized.statusCode === 429) endpointCounter.rateLimited = increment2(endpointCounter.rateLimited);
+      }
+      if (normalized.errorType) {
+        endpointCounter.transportErrors = increment2(endpointCounter.transportErrors);
+        if (normalized.errorType === "timeout") endpointCounter.timeouts = increment2(endpointCounter.timeouts);
+      }
+      if (normalized.invalidPayload) endpointCounter.invalidPayloads = increment2(endpointCounter.invalidPayloads);
+      if (normalized.attempt > 1) endpointCounter.retries = increment2(endpointCounter.retries);
+      endpointCounter.lastRequestAt = timestamp;
+    }
+    endpointMetrics[endpointKey] = endpointCounter;
+    current.endpointMetrics = endpointMetrics;
   }
   return { day, services, updatedAt: timestamp };
 }
@@ -8426,10 +8499,24 @@ function formatDaily(day, value) {
     discord: formatService(value?.services?.discord),
     coc: formatService(value?.services?.coc)
   };
+  const endpointMetrics = Object.fromEntries(
+    Object.entries(isRecord17(value?.services?.coc?.endpointMetrics) ? value.services.coc.endpointMetrics : {})
+      .filter(([endpoint, metric]) => typeof endpoint === "string" && endpoint.length <= 100 && isRecord17(metric))
+      .map(([endpoint, metric]) => [endpoint, {
+        ...metric,
+        failedRequests: safeValue(Number(metric.clientErrors || 0) + Number(metric.serverErrors || 0) +
+          Number(metric.transportErrors || 0) + Number(metric.invalidPayloads || 0)),
+        errorRatePercent: Number(metric.requests) > 0
+          ? Number((safeValue(Number(metric.clientErrors || 0) + Number(metric.serverErrors || 0) +
+              Number(metric.transportErrors || 0) + Number(metric.invalidPayloads || 0)) / Number(metric.requests) * 100).toFixed(2))
+          : 0
+      }])
+  );
   return {
     day,
     services,
     totals: formatService(addService(services.discord, services.coc)),
+    endpointMetrics,
     errorDetailsExpired: Boolean(value?.apiErrorDetailsExpiredAt)
   };
 }
@@ -12633,7 +12720,7 @@ async function cocApi(env, path, options = {}) {
   const now = Date.now();
   const cached = !options.noCache ? COC_CACHE.get(cacheKey) : null;
   if (cached && cached.expiresAt > now) {
-    await persistApiMetric(env, { service: "coc", kind: "cache_hit" }, options.metricTarget || null);
+    await persistApiMetric(env, { service: "coc", endpoint: path, kind: "cache_hit" }, options.metricTarget || null);
     return cached.data;
   }
   if (cached) COC_CACHE.delete(cacheKey);
@@ -12667,7 +12754,7 @@ async function cocApi(env, path, options = {}) {
     } catch (error) {
       if (error?.code === "UPSTREAM_RESPONSE_TOO_LARGE") {
         await persistApiMetric(env, {
-          service: "coc",
+          service: "coc", endpoint: path,
           statusCode: Number.isInteger(response?.status) ? response.status : null,
           invalidPayload: true,
           latencyMs: Math.max(0, Date.now() - startedAt),
@@ -12679,7 +12766,7 @@ async function cocApi(env, path, options = {}) {
       }
       const timedOut = error?.name === "AbortError" || controller.signal.aborted;
       await persistApiMetric(env, {
-        service: "coc",
+        service: "coc", endpoint: path,
         errorType: timedOut ? "timeout" : "network",
         latencyMs: Math.max(0, Date.now() - startedAt),
         attempt: attempt + 1
@@ -12709,7 +12796,7 @@ async function cocApi(env, path, options = {}) {
       catch (cooldownError) { console.error('BOT-COC-LIO cooldown persistence failed:', String(cooldownError?.message || cooldownError).slice(0, 120)); }
     }
     await persistApiMetric(env, {
-      service: "coc",
+      service: "coc", endpoint: path,
       statusCode: response.status,
       latencyMs: Math.max(0, Date.now() - startedAt),
       responseBodyBytes: new TextEncoder().encode(raw).byteLength,
