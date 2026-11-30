@@ -13195,7 +13195,7 @@ __name(renderTrackingNotificationPreferences, "renderTrackingNotificationPrefere
 async function renderMyTrackingNotificationSettings(interaction, env, requestedPage = 0, notice = "") {
   const guildId = String(interaction?.guild_id || "");
   const userId = interactionUserId(interaction);
-  if (!/^\\d{16,22}$/.test(guildId) || !/^\\d{16,22}$/.test(userId)) {
+  if (!/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(userId)) {
     return responseMessage(tr(interaction, "Cài đặt thông báo cá nhân chỉ dùng trong máy chủ Discord.", "Personal notification settings are available inside a Discord server."), void 0, interaction);
   }
   const gateway = env.BOT_GATEWAY.getByName("primary");
@@ -13258,7 +13258,7 @@ async function renderMyTrackingNotificationSettings(interaction, env, requestedP
   return responseEmbeds(interaction, [makeEmbed(
     interaction,
     tr(interaction, "CÀI ĐẶT THÔNG BÁO DM CỦA TÔI", "MY DM NOTIFICATION SETTINGS"),
-    (notice ? notice + "\\n\\n" : "") + description + "\\n" + (vi ? "Trang " : "Page ") + (page + 1) + "/" + pageCount,
+    (notice ? notice + "\n\n" : "") + description + "\n" + (vi ? "Trang " : "Page ") + (page + 1) + "/" + pageCount,
     { thumbnail: COC_APP_ICON2, color: 3447003, fields }
   )], components);
 }
