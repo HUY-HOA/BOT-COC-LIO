@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Discord Guild access policy
+
+- Chủ bot có thể chọn máy chủ dùng chung bằng nút **Chọn máy chủ này cho người dùng** trong Quản trị bot khi mở /coc tại Guild mục tiêu.
+- Người dùng thường chỉ được gọi /coc và dùng các nút, menu chọn, biểu mẫu theo dõi/cài đặt DM trong Guild được chọn. Kiểm tra được áp dụng ở Worker cho slash command, component interaction và modal; người dùng không được phép ở DM hoặc Guild khác.
+- Chủ bot được miễn giới hạn Guild và vẫn dùng /coc ở bất kỳ Guild hoặc DM nào.
+- Kênh thông báo chung được ràng buộc với Guild được chọn; thay đổi Guild sẽ xóa cấu hình kênh cũ và yêu cầu chọn kênh mới trong Guild mới.
+- DM cá nhân chỉ được tạo cho đăng ký từ Guild được chọn; hàng đợi DM chưa gửi từ Guild khác bị hủy khi xử lý.
+- Không thay thế Durable Object namespace, SQLite storage hoặc bindings; cần kiểm thử thật trên Discord sau khi triển khai.
+
 ## 2026-11-30 — Discord bot v283: sửa lỗi cập nhật Components V2
 
 - Khắc phục lỗi Discord API 400 `MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2` khi một nút trên tin nhắn Components V2 tạo phản hồi dạng embed/nội dung cũ.
