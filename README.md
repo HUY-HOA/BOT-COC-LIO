@@ -11,11 +11,12 @@ Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare: **256**
-- Version ID: `81b336be-f6ef-4531-b8a1-8f2dde189ac0`
-- Deployment ID: `663a9d45-d7a3-41ab-91f0-1d92c56ff7fb`
-- Tỷ lệ traffic của deployment tại thời điểm sao lưu: **100%**
-- Ngày sao lưu: 2026-11-29
+- Phiên bản Cloudflare đang chạy: **277**
+- Live Version ID: `ef9aeff2-ad10-4a83-bb28-930b190e2785`
+- Live Deployment ID: `bfa5362e-7afe-4435-91c6-06b98fe47123`
+- Tỷ lệ traffic đã xác minh: **100%**
+- Ngày cập nhật: 2026-11-30
+- Lưu ý: file `worker/index.js` bên dưới vẫn là snapshot v256; không dùng snapshot này để deploy đè Worker đang chạy.
 - File: [worker/index.js](worker/index.js)
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
@@ -30,6 +31,7 @@ Không đưa giá trị bí mật vào GitHub. Các Cloudflare Secret bindings �
 - `DISCORD_APPLICATION_ID`
 - `DISCORD_BOT_TOKEN`
 - `DISCORD_PUBLIC_KEY`
+- `DISCORD_CLIENT_SECRET`
 
 Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron Trigger cũng được quản lý trên Cloudflare; file mã nguồn này không chứa bản sao dữ liệu Durable Object. Khi khôi phục Worker cần cấu hình lại bindings, secrets và Cron phù hợp. Không reset hoặc tạo Durable Object mới thay cho namespace đang có nếu muốn giữ dữ liệu vận hành.
 
