@@ -55,7 +55,7 @@ async function signedInteractionRequest(interaction) {
   });
 }
 
-function makeInteraction(userId, customId = "coc_owner_users_open") {
+function makeInteraction(userId, customId = "coc_owner_users_open", values = []) {
   return {
     type: 3,
     application_id: APPLICATION_ID,
@@ -74,8 +74,9 @@ function makeInteraction(userId, customId = "coc_owner_users_open") {
       components: []
     },
     data: {
-      component_type: 2,
-      custom_id: customId
+      component_type: values.length ? 3 : 2,
+      custom_id: customId,
+      ...(values.length ? { values } : {})
     }
   };
 }
@@ -88,8 +89,8 @@ function makeRuntimeEnv() {
   });
 }
 
-async function callInteraction(userId, customId = "coc_owner_users_open") {
-  const request = await signedInteractionRequest(makeInteraction(userId, customId));
+async function callInteraction(userId, customId = "coc_owner_users_open", values = []) {
+  const request = await signedInteractionRequest(makeInteraction(userId, customId, values));
   const pending = [];
   const executionContext = {
     waitUntil(promise) {
@@ -203,4 +204,92 @@ describe("BOT-COC-LIO owner controls through the Worker Interaction handler", ()
     expect(response.status).toBe(401);
     expect(await response.text()).toBe("Invalid signature");
   });
+
+  it("prevents a regular user from clearing the global alert channel", async () => {
+    const gateway = env.BOT_GATEWAY.getByName("primary");
+    await gateway.setOwnerNotificationChannel("523456789012345678");
+    const patches = [];
+
+    network.use(
+      http.get("https://discord.com/api/v10/oauth2/applications/@me", () =>
+        HttpResponse.json({ owner: { id: OWNER_ID } })
+      ),
+      http.patch(
+        "https://discord.com/api/v10/webhooks/:applicationId/:token/messages/@original",
+        async ({ request }) => {
+          patches.push(await request.json());
+          return HttpResponse.json({ id: "923456789012345678" });
+        }
+      )
+    );
+
+    await callInteraction(REGULAR_USER_ID, "coc_owner_alert_channel_clear");
+
+    expect(await gateway.getOwnerNotificationChannel()).toBe("523456789012345678");
+    expect(patches).toHaveLength(1);
+    expect(messageText(patches[0])).toContain("Only the bot owner can change the global alert channel.");
+  });
+
+  it("prevents a regular user from replacing the global alert channel", async () => {
+    const gateway = env.BOT_GATEWAY.getByName("primary");
+    await gateway.setOwnerNotificationChannel("523456789012345678");
+    const patches = [];
+    let selectedChannelLookups = 0;
+
+    network.use(
+      http.get("https://discord.com/api/v10/oauth2/applications/@me", () =>
+        HttpResponse.json({ owner: { id: OWNER_ID } })
+      ),
+      http.get("https://discord.com/api/v10/channels/:channelId", () => {
+        selectedChannelLookups++;
+        return HttpResponse.json({
+          id: "723456789012345678",
+          guild_id: "523456789012345678",
+          type: 0
+        });
+      }),
+      http.patch(
+        "https://discord.com/api/v10/webhooks/:applicationId/:token/messages/@original",
+        async ({ request }) => {
+          patches.push(await request.json());
+          return HttpResponse.json({ id: "923456789012345678" });
+        }
+      )
+    );
+
+    await callInteraction(
+      REGULAR_USER_ID,
+      "coc_owner_alert_channel_select",
+      ["723456789012345678"]
+    );
+
+    expect(selectedChannelLookups).toBe(0);
+    expect(await gateway.getOwnerNotificationChannel()).toBe("523456789012345678");
+    expect(patches).toHaveLength(1);
+    expect(messageText(patches[0])).toContain("Only the bot owner can change the global alert channel.");
+  });
+
+  it("prevents a regular user from opening the all-system tracking view", async () => {
+    const patches = [];
+
+    network.use(
+      http.get("https://discord.com/api/v10/oauth2/applications/@me", () =>
+        HttpResponse.json({ owner: { id: OWNER_ID } })
+      ),
+      http.patch(
+        "https://discord.com/api/v10/webhooks/:applicationId/:token/messages/@original",
+        async ({ request }) => {
+          patches.push(await request.json());
+          return HttpResponse.json({ id: "923456789012345678" });
+        }
+      )
+    );
+
+    await callInteraction(REGULAR_USER_ID, "coc_owner_tracking_open:players");
+
+    expect(patches).toHaveLength(1);
+    expect(messageText(patches[0])).toContain("This tracking view is available to the bot owner only.");
+    expect(messageText(patches[0])).not.toContain("Villages currently tracked by the bot");
+  });
+
 });
