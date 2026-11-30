@@ -60,6 +60,7 @@ Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec
 - `src/tracking/subscribers.js`: subscriber và 10 nhóm DM.
 - `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
 - `src/security/control_security.js`: kiểm tra shared secret.
+- `src/security/discord_interaction.js`: xác minh chữ ký Ed25519 và timestamp interaction Discord.
 - `src/notifications/delivery_targets.js`: tách DM cá nhân và kênh chủ bot thành các đích gửi độc lập.
 - `src/notifications/delivery_policy.js`: ID sự kiện ổn định, nonce, retry backoff và trạng thái cuối của hàng đợi thông báo.
 
