@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { describe, it } from "node:test";
 
 const source = fs.readFileSync("worker/index.js", "utf8");
 
