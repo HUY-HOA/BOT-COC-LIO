@@ -277,3 +277,9 @@ test("Worker delegates event identity hashing to the shared delivery policy modu
   assert.doesNotMatch(workerSource, /async changeNotificationEventId\(input\)\s*\{\s*const payload\s*=/);
 });
 
+test("Worker verifies Discord Ed25519 signatures through the dedicated module", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/security\/discord_interaction\.js["']/);
+  assert.match(workerSource, /verifyDiscordInteractionRequest\(req,\s*body,\s*env\.DISCORD_PUBLIC_KEY\s*\|\|\s*""\)/);
+  assert.doesNotMatch(workerSource, /async function verifyDiscordInteractionRequest\s*\(/);
+});
+
