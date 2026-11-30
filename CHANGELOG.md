@@ -1,15 +1,22 @@
 # Changelog
 
+## 2026-11-30 — Web dashboard v2: API credential, tracking and history
+
+- Mở rộng web app riêng tại https://bot-coc-lio-dashboard.coc-lio-bot.workers.dev/.
+- Bổ sung cấu hình COC API token cho từng mã truy cập; token được mã hóa AES-GCM trong D1 và có nút kiểm tra API. Không sao chép hoặc đọc Secret `COC_API_TOKEN` của Worker bot gốc.
+- Thêm API tra cứu Player, Battle Log, League history, Clan, thành viên, War, War Log, Raid, ranking các loại, League, mùa giải và Gold Pass.
+- Thay danh sách tag lưu cục bộ bằng hệ thống Theo dõi Player/Clan trên D1 riêng: snapshot ban đầu, poll định kỳ, so sánh thay đổi, lịch sử sự kiện 90 ngày và thông báo Discord webhook.
+- Bổ sung hàng đợi thông báo theo dõi có retry; trạng thái gửi được lưu trong D1.
+- Sửa việc phân biệt nhiều dòng nâng cấp cùng ID/cấp bằng chỉ số dòng trong JSON; timer cũ vắng mặt trong JSON mới được đánh dấu superseded.
+- Giữ nguyên D1, binding `DB`, Secret `ENCRYPTION_KEY` và Cron `*/1 * * * *`.
+- Worker version `54d67c5b-b285-442d-b361-badbc99fb17f`, Deployment `9a6a263d-95aa-4bb1-aca3-0b0ddde82a48`, 100% traffic tại thời điểm xác minh.
+- Chưa hoàn tất kiểm thử end-to-end: chủ dự án còn phải nhập COC API token và Discord webhook, kiểm tra API, gửi webhook thử, nhập JSON thật và xác nhận một sự kiện theo dõi gửi được. Web app chưa tích hợp Discord OAuth/Guild permissions và chưa thay URL Mapping của Activity cũ.
+- Worker bot gốc `bot-coc-lio`, slash command `/coc` và Durable Object `BOT_GATEWAY` không bị thay đổi.
+
 ## 2026-11-30 — Web dashboard v1
 
-- Thêm mã nguồn giao diện `webapp/index.html` và Worker API `webapp/worker.js`.
-- Triển khai Worker riêng `bot-coc-lio-dashboard`; URL: https://bot-coc-lio-dashboard.coc-lio-bot.workers.dev/
-- Tạo D1 riêng `bot-coc-lio-dashboard` và bảng lưu webhook đã mã hóa/bộ đếm nâng cấp; không dùng chung Durable Object của bot chính.
-- Bổ sung Cron `*/1 * * * *`, xử lý timer đến hạn và gửi Discord webhook sau khi người dùng cấu hình kênh nhận.
-- Giao diện responsive: tra cứu người chơi, bang hội, War/Raid, xếp hạng, danh sách tag theo dõi, nhập JSON và quản lý timer.
-- JSON thô được phân tích ở trình duyệt; chỉ các trường cần thiết của timer được gửi lên D1.
-- Worker version `3148e9c9-13fc-4a7c-9b70-098cbcde7de1` được cấu hình nhận 100% traffic tại thời điểm ghi nhận.
-- Chưa xác minh end-to-end bằng trình duyệt/Discord do chưa có webhook nhận thử; Discord Activity URL Mapping cũng chưa được cập nhật. Xem `webapp/README.md` và `TODO.md` để biết các bước còn lại.
+- Tạo giao diện responsive, nhập JSON cục bộ, timer nâng cấp D1 và thông báo Discord qua webhook.
+- Tạo Worker và D1 riêng; không dùng chung Durable Object của bot gốc.
 
 ## 2026-11-29 — Cloudflare Worker v256
 
@@ -27,4 +34,4 @@
 
 ## Ghi chú
 
-- Lịch sử ghi nhận các thay đổi đã được xác nhận; không suy diễn rằng trạng thái Discord hoặc thao tác gửi webhook đã được xác minh độc lập nếu chưa có kết quả kiểm thử riêng.
+- Chỉ ghi nhận chức năng đã được triển khai trong mã và trạng thái deployment đã xác minh. Không coi nút bấm hoặc deployment thành công là kiểm thử end-to-end.
