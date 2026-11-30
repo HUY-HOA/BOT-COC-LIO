@@ -15417,15 +15417,14 @@ var DiscordGateway = class extends DurableObject {
     const serializedEventBytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
     if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
 
-    // Store each event under its own key. The old v298 history array remains readable and is not reset.
+    // Stage event/history-index writes in memory. Commit them with the outbox below.
+    // A single multi-key put is one atomic storage write for the SQLite-backed Durable Object.
+    const historyWrites = {};
     if (useLegacyHistory) {
-      const legacyNext = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
-      await this.ctx.storage.put(historyKey, legacyNext);
+      historyWrites[historyKey] = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
     } else {
-      await this.ctx.storage.put({
-        [historyEventKey]: event,
-        [historyIndexKey]: historyEventKey
-      });
+      historyWrites[historyEventKey] = event;
+      historyWrites[historyIndexKey] = historyEventKey;
     }
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
@@ -15478,12 +15477,18 @@ var DiscordGateway = class extends DurableObject {
       if (estimatedOutboxBytes > 220000) throw new Error("Tracking outbox exceeds the safe Durable Object value budget; refusing partial storage.");
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
-        await this.ctx.storage.put(outboxKey, outboxPayload);
+        historyWrites[outboxKey] = outboxPayload;
       } else {
         event.deliveryStatus = "cancelled";
-        await this.ctx.storage.put(historyEventKey, event);
+        if (useLegacyHistory) {
+          historyWrites[historyKey] = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
+        } else {
+          historyWrites[historyEventKey] = event;
+        }
       }
     }
+    // Event body, event index, and new outbox record now commit together or not at all.
+    await this.ctx.storage.put(historyWrites);
     return { queued: !pending && hasDeliveryTargets, eventId };
   }
   async flushChangeNotificationOutbox() {
