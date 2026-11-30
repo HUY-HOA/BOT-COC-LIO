@@ -501,28 +501,29 @@ Production vẫn v283; Components V2 module chưa được upload/deploy từ nh
 
 Đã bổ sung kiểm thử Workers runtime sử dụng `@cloudflare/vitest-plugin`, Vitest và MSW Cloudflare network mocks. Test chạy trên Durable Object local do harness cấp; không kết nối production namespace hoặc gửi request ra Discord thật.
 
-### Kiểm thử Durable Object outbox — 5/5 PASS
+### Kiểm thử Durable Object outbox — 6/6 PASS
 - Queue cùng một snapshot transition hai lần chỉ tạo một event/outbox record.
 - Owner channel nhận full event; DM target giữ nội dung đã lọc theo từng subscriber.
 - Owner channel bị tắt không làm mất DM hợp lệ.
 - Không có subscriber DM và owner destination thì history ghi `cancelled`, không tạo outbox.
 - Outbox/history tồn tại sau khi Durable Object bị evict và khởi tạo lại.
 
-### Kiểm thử Discord REST delivery giả lập — 6/6 PASS
+### Kiểm thử Discord REST delivery giả lập — 7/7 PASS
 - Success path: tạo DM channel cho từng user, gửi 2 DM cá nhân và 1 owner-channel full event; outbox kết thúc và history `delivered`.
 - Discord 503: target DM bị lỗi giữ trạng thái pending với backoff 60 giây; các target khác vẫn được gửi.
 - Discord 429: phản hồi retry_after 5 giây vượt ngưỡng retry nội bộ 2.5 giây nên target được lưu pending với backoff.
 - Discord 403/missing permissions: DM đó thành failed vĩnh viễn; target còn lại và owner channel gửi thành công; history kết thúc `partial`.
 - Retry sau 503: ép cả `item.nextAttemptAt` và `target.nextAttemptAt` đến hạn, gửi lại target và xác nhận cùng nonce SHA-256 24 ký tự được dùng lại với `enforce_nonce: true`; history cuối `delivered`.
+- Mô phỏng Discord nhận message nhưng response bị mất: retry dùng lại cùng nonce + `enforce_nonce: true`, mock Discord trả lại message cũ và chỉ có một message được tạo.
 - Sau khi queue, tắt cả 10 nhóm DM của một subscriber: DM người đó bị hủy, nhưng owner vẫn nhận full event và subscriber còn bật vẫn nhận DM.
 
 ### CI hoàn chỉnh
-GitHub Actions run **`46403160915`**, commit **`daa3a2b50169d5c306a7fade79cdbc31fd83deef`**, job **`141794554758`** hoàn tất `success`:
+GitHub Actions run **`46403593411`**, commit **`7f9d99400446f4babbebba3280ab3fbf9a6f6480`**, job **`141796057650`** hoàn tất `success`:
 - Node syntax check cho Worker entrypoint và 7 source modules: PASS.
 - `node --test tests/*.test.mjs`: **75 tests, 75 pass, 0 fail**.
-- Workers Vitest: **2 test files, 11 tests, 11 pass** (5 outbox + 6 delivery).
+- Workers Vitest: **2 test files, 13 tests, 13 pass** (6 outbox + 7 delivery).
 - Wrangler `4.169.1` dry-run: PASS, `1097.34 KiB` tổng upload / `235.74 KiB` gzip; dry-run thoát trước bước deploy.
-- Tổng số test tự động trong lượt CI này: **86/86 PASS**.
+- Tổng số test tự động trong lượt CI này: **88/88 PASS**.
 - Các response 503/429/403 trong log là lỗi giả lập có chủ đích của test, không phải lỗi test hay lỗi production.
 
 ### Ranh giới kiểm chứng
