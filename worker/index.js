@@ -16771,8 +16771,33 @@ var DiscordGateway = class extends DurableObject {
           console.warn("BOT-COC-LIO tracked clan War poll unavailable [" + tag + "]:", String(cachedClan.warError?.message || cachedClan.warError).slice(0, 160));
         }
         const previous = record.snapshot && typeof record.snapshot === "object" && !Array.isArray(record.snapshot) ? record.snapshot : {};
+        const schemaEventsByEndpoint = new Map();
+        const captureClanEndpoint = async (endpoint, payload, complete = true) => {
+          try {
+            const events = await this.captureApiResponseSnapshot("clan", guildId, tag, endpoint, payload, complete);
+            schemaEventsByEndpoint.set(endpoint, events);
+            return events;
+          } catch (error) {
+            console.error("BOT-COC-LIO API snapshot capture failed [" + tag + "/" + endpoint + "]:", String(error?.message || error).slice(0, 160));
+            return [];
+          }
+        };
+        const discoveredSchemaChanges = [];
+        discoveredSchemaChanges.push(...await captureClanEndpoint("profile", clan, true));
+        if (cachedClan.memberList) discoveredSchemaChanges.push(...await captureClanEndpoint("members", { items: cachedClan.memberList }, cachedClan.memberListComplete === true));
+        if (cachedClan.war) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.war, true));
+        if (cachedClan.warLog) discoveredSchemaChanges.push(...await captureClanEndpoint("warlog", cachedClan.warLog, false));
+        if (cachedClan.capitalRaidSeason) discoveredSchemaChanges.push(...await captureClanEndpoint("capitalraid", cachedClan.capitalRaidSeason, false));
+        if (cachedClan.cwlGroup) discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.cwlGroup, false));
+        for (const cwlWar of Array.isArray(cachedClan.cwlWars) ? cachedClan.cwlWars : []) {
+          if (cwlWar?.war) {
+            const endpoint = "cwlwar_" + String(cwlWar.warTag || "").replace(/^#/, "").toLowerCase();
+            discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
+          }
+        }
         const snapshot = mergeTrackedClanSnapshot(previous, fresh);
         const changes = diffTrackedClanSnapshots(previous, snapshot);
+        changes.push(...discoveredSchemaChanges);
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
         const subscribers = normalizeTrackingSubscribers(currentRecord);
@@ -16820,6 +16845,10 @@ var DiscordGateway = class extends DurableObject {
             });
             notified++;
           }
+        }
+        for (const [endpoint, events] of schemaEventsByEndpoint) {
+          const eventKeys = events.map((event) => event.apiSchemaEventKey).filter(Boolean);
+          if (eventKeys.length) await this.acknowledgeApiSchemaChanges("clan", guildId, tag, endpoint, eventKeys);
         }
         pendingClanUpdates.push({
           guildId,
