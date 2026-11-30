@@ -10054,7 +10054,7 @@ function isPrivateOnlyComponentInteraction(interaction) {
     "coc_history_refresh",
     "coc_history_lookup_back"
   ]);
-  return customId === "coc_system_check" || customId === "coc_owner_access_guild_set" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_npref_") || customId.startsWith("coc_quick:") || customId.startsWith("coc_group_history:") || privateHistoryIds.has(customId) || customId === "coc_menu:lookup" && action === "search_history";
+  return customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_npref_") || customId.startsWith("coc_quick:") || customId.startsWith("coc_group_history:") || privateHistoryIds.has(customId) || customId === "coc_menu:lookup" && action === "search_history";
 }
 __name(isPrivateOnlyComponentInteraction, "isPrivateOnlyComponentInteraction");
 function isDeferredOwnerManagementInteraction(interaction) {
@@ -10063,7 +10063,7 @@ function isDeferredOwnerManagementInteraction(interaction) {
   if (customId === "coc_action_menu" || customId === "coc_menu:clans") {
     return String(interaction.data?.values?.[0] || "") === "owner_users";
   }
-  return customId.startsWith("coc_owner_dashboard_") || customId === "coc_owner_access_guild_set" || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  return customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
 }
 __name(isDeferredOwnerManagementInteraction, "isDeferredOwnerManagementInteraction");
 function isDeferredComponentInteraction(interaction) {
@@ -10314,7 +10314,6 @@ async function renderOwnerDashboard(interaction, env) {
     hasCurrentGuild ? safeLoad(() => stub.getTrackedClans(currentGuildId), []) : Promise.resolve([])
   ]);
   const ownerAccessGuildId = await stub.getOwnerAccessGuildId();
-  const isCurrentAccessGuild = hasCurrentGuild && currentGuildId === ownerAccessGuildId;
   const ownerNotificationChannel = await stub.getOwnerNotificationChannel();
   const ownerChannelLabel = ownerNotificationChannel ? (await resolveDiscordChannelLabels(env, [ownerNotificationChannel], vi ? "Tên kênh không khả dụng" : "Channel name unavailable")).get(ownerNotificationChannel) : "";
   const resourceAlertStatus = buildResourceAlertConfiguration({
@@ -10394,14 +10393,6 @@ async function renderOwnerDashboard(interaction, env) {
       label: tr(interaction, "Ng\u01B0\u1EDDi d\xF9ng", "Users"),
       emoji: { name: "\u{1F465}" }
     },
-    ...hasCurrentGuild ? [{
-      type: 2,
-      style: isCurrentAccessGuild ? 3 : 1,
-      custom_id: "coc_owner_access_guild_set",
-      label: isCurrentAccessGuild ? tr(interaction, "M\xE1y ch\u1EE7 n\xE0y \u0111ang \u0111\u01B0\u1EE3c ch\u1ECDn", "This server is selected") : tr(interaction, "Ch\u1ECDn m\xE1y ch\u1EE7 n\xE0y cho ng\u01B0\u1EDDi d\xF9ng", "Allow members in this server"),
-      disabled: isCurrentAccessGuild,
-      emoji: { name: "\u{1F3E0}" }
-    }] : [],
     ...hasCurrentGuild ? [
       {
         type: 2,
@@ -10430,7 +10421,7 @@ async function renderOwnerDashboard(interaction, env) {
   for (let index = 0; index < buttons.length; index += 5) {
     buttonRows.push({ type: 1, components: buttons.slice(index, index + 5) });
   }
-  if (hasCurrentGuild && isCurrentAccessGuild) {
+  if (hasCurrentGuild) {
     buttonRows.push({ type: 1, components: [{
       type: 8,
       custom_id: "coc_owner_alert_channel_select",
@@ -10706,7 +10697,7 @@ async function handleComponentInteraction(interaction, env, ctx) {
   const accessDenied = await selectedGuildAccessDenied(interaction, env);
   if (accessDenied) return accessDenied;
   const customId = String(interaction.data?.custom_id || "");
-  const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId === "coc_owner_access_guild_set" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
     return responseMessage(tr(
       interaction,
@@ -10787,27 +10778,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
     }
     return COC_API_VIEWS.renderLabels(env, interaction, kind, { direction, cursor }, page);
   }
-  if (customId === "coc_owner_access_guild_set") {
-    if (!await isBotOwner(interaction, env)) {
-      return responseMessage(tr(interaction, "Chỉ chủ bot mới được chọn máy chủ sử dụng.", "Only the bot owner can select the member-access server."), void 0, interaction);
-    }
-    const guildId = String(interaction.guild_id || "");
-    if (!/^\d{16,22}$/.test(guildId)) {
-      return responseMessage(tr(interaction, "Hãy mở /coc trong máy chủ Discord muốn cho phép người dùng.", "Open /coc in the Discord server you want to allow for members."), void 0, interaction);
-    }
-    await env.BOT_GATEWAY.getByName("primary").setOwnerAccessGuildId(guildId);
-    return renderOwnerDashboard(interaction, env);
-  }
   if (customId === "coc_owner_alert_channel_select") {
     if (!await isBotOwner(interaction, env)) {
       return responseMessage(tr(interaction, "Ch\u1EC9 ch\u1EE7 bot m\u1EDBi \u0111\u01B0\u1EE3c thay \u0111\u1ED5i k\xEAnh th\xF4ng b\xE1o chung.", "Only the bot owner can change the global alert channel."), void 0, interaction);
     }
     const guildId = String(interaction.guild_id || "");
     const channelId = String(interaction.data?.values?.[0] || "");
-    const selectedGuildId = await env.BOT_GATEWAY.getByName("primary").getOwnerAccessGuildId();
-    if (!selectedGuildId || guildId !== selectedGuildId) {
-      return responseMessage(tr(interaction, "Hãy chọn máy chủ hiện tại làm máy chủ được phép trước khi cài kênh thông báo.", "Select this server as the allowed member server before configuring its notification channel."), void 0, interaction);
-    }
     if (!/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(channelId)) {
       return responseMessage(tr(interaction, "H\xE3y ch\u1ECDn m\u1ED9t k\xEAnh v\u0103n b\u1EA3n trong m\xE1y ch\u1EE7 Discord.", "Select a text channel from a Discord server."), void 0, interaction);
     }
@@ -10816,6 +10792,7 @@ async function handleComponentInteraction(interaction, env, ctx) {
       if (String(channel?.guild_id || "") !== guildId || ![0, 5].includes(Number(channel?.type))) {
         return responseMessage(tr(interaction, "K\xEAnh \u0111\xE3 ch\u1ECDn kh\xF4ng thu\u1ED9c m\xE1y ch\u1EE7 hi\u1EC7n t\u1EA1i ho\u1EB7c kh\xF4ng ph\u1EA3i k\xEAnh v\u0103n b\u1EA3n.", "The selected channel is not a text or announcement channel in the current server."), void 0, interaction);
       }
+      await env.BOT_GATEWAY.getByName("primary").setOwnerAccessGuildId(String(channel.guild_id));
       await env.BOT_GATEWAY.getByName("primary").setOwnerNotificationChannel(channelId);
       return renderOwnerDashboard(interaction, env);
     } catch (error) {

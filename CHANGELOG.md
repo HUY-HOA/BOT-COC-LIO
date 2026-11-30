@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30 — Discord bot v294: chọn kênh để xác định máy chủ được phép
+
+- Bỏ nút chọn Guild riêng trong Quản trị bot. Chủ bot chỉ cần chọn kênh thông báo chung.
+- Worker xác minh kênh Discord, tự lấy `guild_id` của kênh làm Guild duy nhất được phép cho người dùng thường, rồi lưu kênh đó làm đích thông báo chung.
+- Bộ chọn kênh xuất hiện khi chủ bot mở bảng quản trị trong một Guild; chủ bot có thể chuyển sang Guild khác bằng cách mở bảng quản trị tại Guild đó và chọn kênh mới.
+- Khi Guild thay đổi, cấu hình kênh chung cũ được xóa trước khi lưu kênh mới. Quy tắc giới hạn người dùng và miễn giới hạn cho chủ bot ở mọi Guild/DM được giữ nguyên.
+- Giữ lọc DM theo Guild được phép và hủy các DM đang chờ từ Guild khác.
+- Deployment: version `3db3be49-d299-449f-b866-f085638645ff`; deployment `466b807a-4938-4c37-9b76-eab55f489741`; traffic 100%.
+- Xác minh đủ 16 bindings, gồm 7 Secret; SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` được giữ nguyên.
+- Chưa kiểm thử end-to-end bằng tài khoản Discord thật; cần chọn kênh và thử thành viên ở Guild được chọn, Guild khác và DM.
+
 ## 2026-11-30 — Discord bot v284: owner-selected Guild access
 
 - Thêm cấu hình Guild được chủ bot chọn. Trong máy chủ mục tiêu, chủ bot mở /coc → Quản trị bot → **Chọn máy chủ này cho người dùng**.
