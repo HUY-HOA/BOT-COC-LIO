@@ -17,7 +17,7 @@ Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đ
 - Tỷ lệ traffic đã xác minh: **100%**
 - Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
 - Ngày cập nhật: 2026-11-30
-- Lưu ý: file `worker/index.js` bên dưới vẫn là snapshot v256; không dùng snapshot này để deploy đè Worker đang chạy.
+- `worker/index.js` đã được đồng bộ theo snapshot live v278. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
 - File: [worker/index.js](worker/index.js)
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
