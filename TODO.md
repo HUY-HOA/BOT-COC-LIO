@@ -10,6 +10,7 @@
 - [ ] P2: Triển khai collectors theo phạm vi API đã xác minh, gồm current War/CWL, roster, logs, Capital Raid, global catalogues và ranking cấu hình.
 - [ ] P3: Tạo AI service/repository/deployment độc lập, một adapter duy nhất ở bot lõi và cờ tắt AI không ảnh hưởng tracking/notification.
 - [ ] P4: E2E Discord mobile/desktop, đo hiệu suất, migration/rollback; chỉ deploy sau khi đầy đủ gate.
+- [ ] Bổ sung lựa chọn ngôn ngữ riêng cho kênh chủ bot; hiện locale của kênh này vẫn theo ngôn ngữ nền của event.
 
 **Production safety:** Giữ nguyên Worker v298 và Durable Object namespace/data hiện tại cho tới khi mọi kiểm thử tương thích và E2E đạt. GitHub commit không tự triển khai Cloudflare Worker.
 
