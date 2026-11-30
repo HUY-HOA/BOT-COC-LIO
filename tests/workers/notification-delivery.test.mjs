@@ -296,4 +296,54 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
     expect(sent.map(item => item.channelId)).toContain(DM_TWO);
     expect(sent.map(item => item.channelId)).toContain(OWNER_CHANNEL);
   });
+
+  it("reuses the same Discord nonce when retrying a previously failed target", async () => {
+    const stub = await createStub("delivery-retry-stable-nonce");
+    await seedAndQueue(stub);
+    const attempts = [];
+
+    network.use(
+      installDmChannelHandler(),
+      http.post("https://discord.com/api/v10/channels/:channelId/messages", async ({ params, request }) => {
+        const channelId = String(params.channelId);
+        const body = await request.json();
+
+        if (channelId === DM_ONE) {
+          attempts.push({
+            nonce: body.nonce,
+            enforceNonce: body.enforce_nonce
+          });
+          if (attempts.length === 1) {
+            return HttpResponse.json({ message: "temporary Discord failure" }, { status: 503 });
+          }
+        }
+
+        return HttpResponse.json({ id: "923456789012345678" });
+      })
+    );
+
+    await stub.flushChangeNotificationOutbox();
+    let state = await readDeliveryState(stub);
+    expect(state.outbox).toHaveLength(1);
+
+    await runInDurableObject(stub, async (_instance, durableState) => {
+      const entries = await durableState.storage.list({ prefix: "change_alert_outbox:" });
+      const [key, item] = [...entries.entries()][0];
+      const target = item.targets.find(entry => entry.id === "dm:" + USER_ONE);
+      target.nextAttemptAt = 0;
+      await durableState.storage.put(key, item);
+    });
+
+    const result = await stub.flushChangeNotificationOutbox();
+    state = await readDeliveryState(stub);
+
+    expect(result.delivered).toBe(1);
+    expect(state.outbox).toHaveLength(0);
+    expect(state.history[0].deliveryStatus).toBe("delivered");
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0].nonce).toMatch(/^[a-f0-9]{24}$/);
+    expect(attempts[1].nonce).toBe(attempts[0].nonce);
+    expect(attempts.every(attempt => attempt.enforceNonce === true)).toBe(true);
+  });
+
 });
