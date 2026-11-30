@@ -4835,25 +4835,9 @@ async function verifyDiscordInteractionRequest(request, body, publicKeyHex, now 
 __name(verifyDiscordInteractionRequest, "verifyDiscordInteractionRequest");
 
 // src/control_security.js
-async function verifySharedSecret(providedValue, expectedValue) {
-  const expected = String(expectedValue || "");
-  const provided = String(providedValue || "");
-  if (!expected || expected.length > 4096 || provided.length > 4096) return false;
-  const encoder = new TextEncoder();
-  const [providedHash, expectedHash] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
-    crypto.subtle.digest("SHA-256", encoder.encode(expected))
-  ]);
-  const left = new Uint8Array(providedHash);
-  const right = new Uint8Array(expectedHash);
-  if (typeof crypto.subtle.timingSafeEqual === "function") {
-    return crypto.subtle.timingSafeEqual(left, right);
-  }
-  let difference = 0;
-  for (let index = 0; index < 32; index++) difference |= left[index] ^ right[index];
-  return difference === 0;
-}
-__name(verifySharedSecret, "verifySharedSecret");
+import { verifySharedSecret } from "../src/security/control_security.js";
+
+
 
 // src/lookup_helpers.js
 var COC_TAG_PATTERN = /^#[0289PYLQGRJCUV]{3,15}$/;
