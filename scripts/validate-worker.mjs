@@ -89,6 +89,77 @@ function loadFunctions(names, extra = {}) {
   assert.ok(Object.keys(bounded).length <= 21);
 }
 
+
+function componentTreeCount(component) {
+  return 1 + (Array.isArray(component.components) ? component.components.reduce((sum, child) => sum + componentTreeCount(child), 0) : 0);
+}
+function componentTextCount(component) {
+  return (typeof component.content === "string" ? component.content.length : 0) +
+    (Array.isArray(component.components) ? component.components.reduce((sum, child) => sum + componentTextCount(child), 0) : 0);
+}
+const notificationTestDependencies = {
+  COC_COMPONENT_TYPES: { MEDIA_GALLERY: 12 },
+  MAX_THUMBNAIL_DESCRIPTION: 100,
+  TRACKING_CHANGE_CATEGORIES: {
+    village: { vi: "LÀNG", en: "VILLAGE", emoji: "🏠", color: 123 }
+  },
+  safeTrackingIconUrl: (url) => String(url || ""),
+  buildCocContainer: (components) => ({ type: 17, components }),
+  buildCocTextDisplay: (content) => ({ type: 10, content: String(content) }),
+  classifyTrackingChange: () => "village",
+  boundedInteger: (value, fallback, min, max) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.max(min, Math.min(max, Math.floor(parsed))) : fallback;
+  },
+  COC_MAX_COMPONENTS: 40,
+  COC_MAX_TEXT_CHARACTERS: 4000,
+  isComponent: (value) => Boolean(value && typeof value === "object" && Number.isInteger(value.type)),
+  countCocComponents: componentTreeCount,
+  countCocTextCharacters: componentTextCount
+};
+
+// Notification acceptance: full locale separation, readable line breaks, image below text, and lossless pagination.
+{
+  const { buildTrackingChangeComponents, paginateCocComponents } = loadFunctions([
+    "buildTrackingChangeComponents", "paginateCocComponents"
+  ], notificationTestDependencies);
+  const vi = buildTrackingChangeComponents({
+    kind: "player",
+    tag: "#ABC123",
+    locale: "vi",
+    iconUrl: "https://icons.example.test/player.svg",
+    content: "🔔 **Dữ liệu người chơi thay đổi: LIO (#ABC123)**\\n• Nhà chính: 16 → 17 | Chênh lệch: +1\\n• Cúp: 5000 → 5100 | Chênh lệch: +100"
+  });
+  const en = buildTrackingChangeComponents({
+    kind: "player",
+    tag: "#ABC123",
+    locale: "en",
+    iconUrl: "https://icons.example.test/player.svg",
+    content: "🔔 **Player data changed: LIO (#ABC123)**\\n• Town Hall: 16 → 17 | Delta: +1\\n• Trophies: 5000 → 5100 | Delta: +100"
+  });
+  const textOf = (components) => components.flatMap((component) => component.components || [])
+    .filter((component) => component.type === 10).map((component) => component.content).join("\\n");
+  const viText = textOf(vi), enText = textOf(en);
+  assert.ok(viText.includes("Trước:") && viText.includes("Sau:") && viText.includes("Chênh lệch:"));
+  assert.ok(!/\\b(Before|After|Delta):/.test(viText), "Vietnamese notification must not contain English field labels.");
+  assert.ok(enText.includes("Before:") && enText.includes("After:") && enText.includes("Delta:"));
+  assert.ok(!/\\b(Trước|Sau|Chênh lệch):/.test(enText), "English notification must not contain Vietnamese field labels.");
+  for (const components of [vi, en]) {
+    const imageIndex = components.findIndex((component) =>
+      (component.components || []).some((child) => child.type === 12)
+    );
+    assert.equal(imageIndex, components.length - 1, "Image must be in a separate container after all text.");
+    assert.ok(imageIndex > 0);
+  }
+  const paginated = paginateCocComponents(vi, { maxComponents: 4, maxTextCharacters: 4000 });
+  assert.equal(paginated.overflow.length, 0, "Pagination must not drop valid notification components.");
+  assert.ok(paginated.pages.length > 1, "Test notification should span multiple pages.");
+  assert.equal(paginated.pages.flat().length, vi.length, "Every notification component must be present across pages.");
+  assert.ok((paginated.pages.at(-1) || []).some((component) =>
+    (component.components || []).some((child) => child.type === 12)
+  ), "Image should remain after the text, on the final page.");
+}
+
 // Retry helpers: failure schedules a bounded retry; success clears retry state.
 {
   const { extraPollIsDue, markExtraPollSuccess, markExtraPollFailure } = loadFunctions([
