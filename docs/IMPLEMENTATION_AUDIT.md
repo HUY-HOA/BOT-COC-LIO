@@ -483,6 +483,15 @@ Production vẫn v283; Components V2 module chưa được upload/deploy từ nh
 
 ### Kiểm thử Components V2
 - Static scan Worker sau tách module: **9/9 PASS**.
-- Đã thêm `tests/components-v2.test.mjs` với 12 trường hợp, nhưng **NOT RUN** do GitHub Actions runner hiện không khởi chạy và chưa có môi trường Node cục bộ/preview runtime để thực thi file test.
+- Đã kiểm thử trực tiếp file module có Git blob SHA `fe8e39fb7de4bdbb1da7ea88e5f86c417728d912` bằng Node.js v22.16.0: **13/13 tình huống PASS**; kiểm tra cú pháp `node --check` cũng PASS.
+- Đã thêm `tests/components-v2.test.mjs` với 12 test definitions. Chưa chạy file test đó qua `node --test`; thay vào đó đã chạy 13 tình huống kiểm thử trực tiếp trên đúng source module SHA nêu trên bằng Node.js v22.16.0, tất cả PASS. Toàn bộ test file/repository vẫn **NOT RUN** qua CI do runner không khởi chạy.
 - Cloudflare upload thành công chứng minh module graph/metadata được chấp nhận, không chứng minh hành vi Components V2 trên Discord client.
 - Chưa triển khai v288.
+
+### Bằng chứng kiểm thử trực tiếp Components V2
+
+- Source file được tải từ GitHub nhánh `work/complete-bot-spec`, lưu tạm và Git blob SHA đối chiếu trùng `fe8e39fb7de4bdbb1da7ea88e5f86c417728d912`.
+- `node --check /tmp/components_v2.mjs`: PASS.
+- Node.js `v22.16.0`: 13/13 tình huống PASS.
+- Các tình huống gồm: constants, deferred flags, Text Display, đếm component lồng nhau/accessory, lọc child types trong Container, injected image sanitizer, fallback text, embed fields/footer, chunking, pagination, overflow, flags/allowed_mentions và từ chối payload sai/oversized.
+- Đây là kiểm thử module thật bằng harness trực tiếp; không phải xác nhận toàn bộ `npm test`, Worker runtime hay Discord end-to-end.
