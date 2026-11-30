@@ -556,3 +556,53 @@ GitHub Actions run **`46404608323`**, commit **`8f22740c802a6d9455c43c5edb92c0db
 - `package.json` đã bổ sung `node --check src/security/bot_owner.js`; contract test bảo vệ import và delegation.
 
 Chỉ thay đổi trên nhánh `work/complete-bot-spec`; chưa upload version hoặc deploy.
+
+
+## 24. Xác thực quyền chủ bot, CI cuối và staged Worker v290 (2026-11-30)
+
+### Module quyền chủ bot
+
+Đã tách `isBotOwner` sang `src/security/bot_owner.js`.
+- Giữ thứ tự endpoint Discord `/oauth2/applications/@me` → `/applications/@me`.
+- Chấp nhận application owner hoặc team owner khi ID là snowflake Discord 16–22 chữ số.
+- Cache dương 10 phút, cache âm 30 giây.
+- Thiếu token, user ID sai hoặc Discord API lỗi thì fail-closed.
+- Worker dùng `ownerAuthorization.isOwner` cho handler quyền và `isCachedOwner` cho quyết định hiển thị lỗi kỹ thuật.
+- `tests/bot-owner.test.mjs` kiểm thử thiếu requester, user/token sai, owner cá nhân, team owner, fallback khi payload thiếu owner, fallback khi endpoint đầu lỗi, cache dương/âm, ID sai và API failure.
+
+### CI hoàn chỉnh mới nhất
+
+GitHub Actions run **`46407054248`**, commit **`5afaf5ba7a39a2edddcc1f751c86ce868b16df55`**, job **`141808015167`** hoàn tất `success`.
+- Node syntax check: Worker entrypoint + 8 source modules: PASS.
+- `node --test tests/*.test.mjs`: **85 tests, 85 pass, 0 fail**.
+- Workers Vitest: **2 test files, 16 tests, 16 pass** (9 outbox/polling/alarm + 7 delivery).
+- Wrangler `4.169.1` dry-run: PASS, **1098.58 KiB** upload / **236.13 KiB** gzip; dry-run thoát trước bước deploy.
+- Tổng: **101/101 test tự động PASS**.
+- Test quyền chủ bot được chạy bằng mock Discord requester; không dùng bot token production.
+
+### Module graph và staged upload
+
+Đã kiểm tra toàn bộ module graph từ nhánh `work/complete-bot-spec`:
+- Worker entrypoint + **8 source modules**.
+- **10 import** được phân giải; không có module nội bộ bị thiếu.
+- Worker source blob SHA: `a7433f5b5b7ad495ffeef17ca24bacdb73b4340a`.
+- Cloudflare Upload Version đã chấp nhận version **290**, ID `d0a29b73-9381-4f79-9a82-b90f9f0b29ff`, source commit `5afaf5ba7a39a2edddcc1f751c86ce868b16df55`, startup time 21 ms, errors rỗng.
+- Version 290 giữ compatibility date `2026-11-24`, usage model `standard`, export `DiscordGateway` với storage `sqlite`, migration tag `v1`.
+- 16 bindings được giữ; `BOT_GATEWAY` vẫn trỏ class `DiscordGateway` và namespace ID cũ. Secret values không được đọc hoặc ghi vào repository.
+- `has_preview: false`: version 290 chưa có preview runtime, nên chưa có smoke test qua request vào preview.
+
+### Xác minh traffic sau upload
+
+- Deployment đang phục vụ vẫn là version **v283** (`fbf81352-e42c-4a76-b36b-0fdd3811aaab`) ở **100% traffic**, deployment ID `c3288ab3-e71b-445f-b06b-886a7c84ca55`.
+- Version v290 chỉ được upload, không tạo deployment; không đổi traffic.
+- Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d` và storage SQLite không bị thay đổi.
+- GitHub `main` vẫn baseline v283; nhánh phát triển chưa merge.
+- Không thay binding, secret, migration hoặc dữ liệu production.
+
+### Còn lại trước nghiệm thu
+
+- **NOT TESTED:** thao tác bot trên Discord thật bằng điện thoại/máy tính.
+- **NOT TESTED:** kiểm tra quyền chủ bot/team owner bằng tài khoản Discord thật và tài khoản thường.
+- **NOT TESTED:** DM thật, quyền gửi kênh thật, rate limit/timeout thật, cron/alarm dài hạn và khôi phục sau lỗi API thật.
+- MSW tests xác nhận logic trong Workers runtime test harness; không chứng minh Discord client thật hay account permission thực tế.
+- Không deploy v290 cho đến khi kiểm thử Discord thật và có yêu cầu triển khai rõ ràng.
