@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { env } from "cloudflare:workers";
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 
 const CHANNEL_ID = "523456789012345678";
 const GUILD_ID = "123456789012345678";
@@ -173,6 +173,24 @@ describe("BOT-COC-LIO Durable Object notification outbox", () => {
     expect(results.filter(result => result.queued).length).toBe(1);
     expect(state.outbox).toHaveLength(1);
     expect(state.history).toHaveLength(1);
+  });
+
+
+  it("runs an empty tracking alarm, stores status and schedules the next alarm", async () => {
+    const stub = await createGateway("outbox-alarm-cycle");
+    await runDurableObjectAlarm(stub);
+
+    const state = await runInDurableObject(stub, async (_instance, durableState) => ({
+      status: await durableState.storage.get("tracking_alarm_status"),
+      nextAlarmAt: await durableState.storage.getAlarm()
+    }));
+
+    expect(state.status).toBeDefined();
+    expect(state.status.players.state).toBe("ok");
+    expect(state.status.clans.state).toBe("ok");
+    expect(state.status.delivery.state).toBe("ok");
+    expect(state.status.delivery.result.checked).toBe(0);
+    expect(state.nextAlarmAt).toBeGreaterThan(Date.now());
   });
 
 });
