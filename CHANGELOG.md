@@ -1,15 +1,15 @@
 # Changelog
 
-## 2026-11-30 — Discord /coc v277: compact controls
+## 2026-11-30 — Discord /coc v278: tracking-only controls
 
-- Rút gọn bảng điều khiển Discord: bỏ hai thẻ mô tả dài và chân trang trang trí; chỉ giữ tiêu đề cùng mô tả một dòng.
-- Thay thao tác đi qua menu/dropdown bằng các nút trực tiếp: Tra cứu người chơi, Tra cứu bang hội, Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
-- Hai nút tra cứu mở form nhập Player Tag hoặc Clan Tag/tên bang hội trực tiếp, không cần chọn loại tra cứu trong menu trung gian.
-- Giữ nguyên các chức năng bot còn lại và quyền chủ bot.
-- Deploy Worker version 277: `ef9aeff2-ad10-4a83-bb28-930b190e2785`; deployment `bfa5362e-7afe-4435-91c6-06b98fe47123`; traffic 100%.
+- Rút gọn bảng điều khiển Discord: chỉ giữ tiêu đề ngắn và các thao tác cần thiết.
+- Bỏ toàn bộ nút và form tra cứu khỏi bot Discord. Tra cứu Player/Clan thực hiện trong web app.
+- Bot Discord chỉ giữ theo dõi Player/Clan, danh sách đang theo dõi, cài đặt DM và thông báo thay đổi.
+- Deploy Worker version 278: `0f5d77d8-fe6d-49ee-af6f-a13b302f79b4`; deployment `895ee46d-697e-4c87-b721-03d6a063de9d`; traffic 100%.
 - Giữ nguyên 16 bindings và SQLite Durable Object namespace `BOT_GATEWAY`: `0dfe7b03a3824d6eb0bcee830927b57d`.
-- Chưa kiểm thử tương tác thực tế trên ứng dụng Discord của người dùng; cần bấm thử các nút trên điện thoại.
-
+- Web dashboard Worker version 5: `26d26ce7-4099-4ee5-af6e-3031430defd3`; deployment `a5f4162b-df2e-481a-878c-4705dcb5e835`; traffic 100%.
+- Trên điện thoại, web app chừa 150 px phía trên để tránh vùng nút hệ thống che header; header và navigation sticky được đẩy xuống tương ứng.
+- Chưa kiểm thử trực quan trên điện thoại và chưa kiểm thử end-to-end các thao tác Discord.
 
 ## 2026-11-30 — Web dashboard v2: API credential, tracking and history
 
