@@ -15109,10 +15109,12 @@ var DiscordGateway = class extends DurableObject {
       return result;
     });
   }
-  async untrackPlayer(guildId, rawTag, userId = "") {
+  async untrackPlayer(guildId, rawTag, userId = "", options = {}) {
     const guild = String(guildId || "");
     const tag = normalizePlayerTag(rawTag);
-    if (!/^\d{16,22}$/.test(guild) || !tag) return false;
+    const actorId = String(userId || "");
+    const allowAll = options?.allowAll === true;
+    if (!/^\d{16,22}$/.test(guild) || !tag || !/^\d{16,22}$/.test(actorId) && !allowAll) return false;
     const removed = await this.withUserStorageLock(async () => {
       const indexKey = "tracked_player_tags:" + guild;
       const tags = await this.ctx.storage.get(indexKey) || [];
@@ -15120,7 +15122,9 @@ var DiscordGateway = class extends DurableObject {
       const recordKey = "tracked_player:" + guild + ":" + tag;
       const record = await this.ctx.storage.get(recordKey);
       if (!record) return false;
-      const result = removeTrackingSubscriber(record, userId);
+      const result = allowAll
+        ? { subscribers: [], removed: normalizeTrackingSubscribers(record).length > 0 }
+        : removeTrackingSubscriber(record, actorId);
       if (!result.removed) return false;
       if (result.subscribers.length) {
         record.subscribers = result.subscribers;
@@ -15427,7 +15431,10 @@ var DiscordGateway = class extends DurableObject {
     if (result.added) await this.recordCocMetric({ event: "clan_tracking_added", tag: result.tag });
     return result;
   }
-  async untrackClan(guildId, encodedTag, userId = "") {
+  async untrackClan(guildId, encodedTag, userId = "", options = {}) {
+    const actorId = String(userId || "");
+    const allowAll = options?.allowAll === true;
+    if (!/^\d{16,22}$/.test(actorId) && !allowAll) return false;
     const result = await this.withUserStorageLock(async () => {
       const guild = String(guildId || "");
       const tag = decodeURIComponent(String(encodedTag || ""));
@@ -15438,7 +15445,9 @@ var DiscordGateway = class extends DurableObject {
       const server = tracked[guild] || {};
       const record = server[tag];
       if (!record) return { removed: false, tag };
-      const removal = removeTrackingSubscriber(record, userId);
+      const removal = allowAll
+        ? { subscribers: [], removed: normalizeTrackingSubscribers(record).length > 0 }
+        : removeTrackingSubscriber(record, actorId);
       if (!removal.removed) return { removed: false, tag };
       if (removal.subscribers.length) {
         record.subscribers = removal.subscribers;
@@ -16458,7 +16467,7 @@ var index_default = {
       if (req.method === "DELETE" && u.pathname === "/api/v1/players/tracked") {
         const tag = normalizePlayerTag(u.searchParams.get("player_tag"));
         if (!/^\d{16,22}$/.test(guildId) || !tag) return json({ error: "Valid guild_id and player_tag are required." }, 400);
-        const removed = await stub.untrackPlayer(guildId, tag);
+        const removed = await stub.untrackPlayer(guildId, tag, "", { allowAll: true });
         return json({ guild_id: guildId, player_tag: tag, removed, history_retained: true });
       }
       if (req.method === "POST" && u.pathname === "/api/v1/players/tracked") {

@@ -183,4 +183,35 @@ describe("BOT-COC-LIO Durable Object per-user tracking ownership", () => {
     expect(items).toHaveLength(1);
     expect(items[0].subscriber.userId).toBe(USER_ONE);
   });
+
+  it("fails closed when Player untrack has no valid Discord user ID", async () => {
+    const stub = await createGateway("tracking-player-missing-actor");
+    await stub.trackPlayer(GUILD_ID, CHANNEL_ONE, playerProfile(), "vi", actor(USER_ONE, "one", "One"));
+    await stub.trackPlayer(GUILD_ID, CHANNEL_TWO, playerProfile(), "en", actor(USER_TWO, "two", "Two"));
+
+    expect(await stub.untrackPlayer(GUILD_ID, PLAYER_TAG)).toBe(false);
+    const remaining = await stub.getTrackedPlayers(GUILD_ID);
+    expect(remaining).toHaveLength(2);
+    expect(new Set(remaining.map(item => item.subscriber.userId))).toEqual(new Set([USER_ONE, USER_TWO]));
+  });
+
+  it("fails closed when Clan untrack has no valid Discord user ID", async () => {
+    const stub = await createGateway("tracking-clan-missing-actor");
+    await stub.trackClan(GUILD_ID, CHANNEL_ONE, clanProfile(), "vi", actor(USER_ONE, "one", "One"));
+    await stub.trackClan(GUILD_ID, CHANNEL_TWO, clanProfile(), "en", actor(USER_TWO, "two", "Two"));
+
+    expect(await stub.untrackClan(GUILD_ID, encodeURIComponent(CLAN_TAG))).toBe(false);
+    const remaining = await stub.getTrackedClans(GUILD_ID);
+    expect(remaining).toHaveLength(2);
+    expect(new Set(remaining.map(item => item.subscriber.userId))).toEqual(new Set([USER_ONE, USER_TWO]));
+  });
+
+  it("keeps explicit shared-secret control-plane removal available", async () => {
+    const stub = await createGateway("tracking-explicit-control-removal");
+    await stub.trackPlayer(GUILD_ID, CHANNEL_ONE, playerProfile(), "vi", actor(USER_ONE, "one", "One"));
+    await stub.trackPlayer(GUILD_ID, CHANNEL_TWO, playerProfile(), "en", actor(USER_TWO, "two", "Two"));
+
+    expect(await stub.untrackPlayer(GUILD_ID, PLAYER_TAG, "", { allowAll: true })).toBe(true);
+    expect(await stub.getTrackedPlayers(GUILD_ID)).toHaveLength(0);
+  });
 });

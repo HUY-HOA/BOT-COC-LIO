@@ -82,7 +82,7 @@ export function upsertTrackingSubscriber(record, input, now = Date.now()) {
 export function removeTrackingSubscriber(record, userId = "") {
   const id = USER_ID_PATTERN.test(String(userId || "")) ? String(userId) : "";
   const subscribers = normalizeTrackingSubscribers(record);
-  if (!id) return { subscribers: [], removed: subscribers.length > 0 };
+  if (!id) return { subscribers, removed: false };
   const next = subscribers.filter((item) => item.userId !== id);
   return { subscribers: next, removed: next.length !== subscribers.length };
 }

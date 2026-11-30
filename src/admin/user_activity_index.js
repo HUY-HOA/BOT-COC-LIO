@@ -23,12 +23,8 @@ function isValidMeta(value) {
 export async function ensureUserActivityIndex(storage) {
   const existing = await storage.get(META_KEY);
   if (isValidMeta(existing)) {
-    if (await storage.get(LEGACY_KEY) !== void 0) {
-      try {
-        await storage.delete(LEGACY_KEY);
-      } catch {
-      }
-    }
+    // A legacy key may be a deliberately restored rollback snapshot.
+    // Do not delete it during ordinary reads after rollback preparation.
     return existing;
   }
   const legacy = await storage.get(LEGACY_KEY);
