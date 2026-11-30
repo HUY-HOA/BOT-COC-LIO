@@ -10,7 +10,7 @@ Web app riêng cho BOT-COC-LIO. Đây là hệ thống phụ trợ độc lập,
 - D1: `bot-coc-lio-dashboard`
 - Cron: `*/1 * * * *`
 
-Web app mở bằng URL riêng. Chưa thay URL Mapping của Discord Activity cũ và chưa xử lý lỗi `GUILD_ACCESS_DENIED` ở Activity cũ.
+Web app mở bằng URL riêng. Tra cứu Player/Clan, War, xếp hạng và dữ liệu game thực hiện trong web app. Bot Discord bên ngoài chỉ dùng để theo dõi Player/Clan và gửi thông báo. Trên điện thoại, giao diện chừa 150 px phía trên để tránh nút hệ thống che header. Chưa thay URL Mapping của Discord Activity cũ và chưa xử lý lỗi `GUILD_ACCESS_DENIED` ở Activity cũ.
 
 ## Thiết lập bắt buộc trước khi tra cứu/theo dõi
 
@@ -81,8 +81,8 @@ Bindings:
 - Secret `ENCRYPTION_KEY`.
 
 Worker version mới nhất đã triển khai:
-- Version ID: `54d67c5b-b285-442d-b361-badbc99fb17f`
-- Deployment ID: `9a6a263d-95aa-4bb1-aca3-0b0ddde82a48`
+- Version ID: `26d26ce7-4099-4ee5-af6e-3031430defd3` (version 5)
+- Deployment ID: `a5f4162b-df2e-481a-878c-4705dcb5e835`
 - Traffic: 100% tại thời điểm xác minh 2026-11-30.
 
 Không commit webhook URL, mã truy cập người dùng, khóa mã hóa, bot token hoặc API token vào GitHub.
