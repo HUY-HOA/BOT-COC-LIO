@@ -158,7 +158,7 @@ test('War Log and Capital Raid collectors persist and advance separate paginatio
   for (const token of [
     'coc_extra_clan_warlog_paging:',
     'coc_extra_clan_raid_paging:',
-    'paging.cursors?.after',
+    'response?.paging?.cursors?.after',
     'encodeURIComponent(warLogAfter)',
     'encodeURIComponent(raidAfter)',
     'coc_extra_clan_warlog_page:',
