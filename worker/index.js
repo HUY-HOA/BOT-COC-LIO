@@ -6082,6 +6082,30 @@ function normalizePeople(source) {
   return people;
 }
 __name(normalizePeople, "normalizePeople");
+
+function buildOwnerChannelTrackingContent({ item = {}, subscription = {}, tag = "", changes = [], locale = "vi" } = {}) {
+  const selectedLocale = localeValue(locale || item.ownerLocale || item.locale || "vi");
+  const savedOwnerContent = String(item.ownerContent || "").trim();
+  if (savedOwnerContent) return clipped(savedOwnerContent, 200000);
+  if (item.kind === "player" && Array.isArray(changes) && changes.length) {
+    return clipped(buildTrackedPlayerNotificationContent({
+      playerName: subscription?.name || tag,
+      playerTag: tag,
+      changes,
+      locale: selectedLocale
+    }), 200000);
+  }
+  if (item.kind === "clan" && Array.isArray(changes) && changes.length) {
+    return clipped(buildTrackedClanNotificationContent({
+      clanName: subscription?.name || tag,
+      clanTag: tag,
+      changes,
+      locale: selectedLocale
+    }), 200000);
+  }
+  return clipped(item.content || "", 200000);
+}
+
 function buildTrackingDeliveryTargets({
   subscribers = [],
   ownerChannelId = "",
@@ -15913,27 +15937,44 @@ var DiscordGateway = class extends DurableObject {
       const currentOwnerChannelId = targets.some((target) => ["dm", "channel_mirror", "owner_channel"].includes(String(target?.kind || "")))
         ? await this.getOwnerNotificationChannel()
         : "";
+      let ownerChannelContent = "";
+      let ownerChannelLocale = localeValue(item.ownerLocale || item.locale || "vi");
       if (/^\d{16,22}$/.test(String(currentOwnerChannelId || "")) && clipped(item.content || "", 200000)) {
+        const configuredOwnerLocale = await this.ctx.storage.get("owner_notification_locale");
+        ownerChannelLocale = localeValue(item.ownerLocale || configuredOwnerLocale || item.locale || "vi");
+        ownerChannelContent = buildOwnerChannelTrackingContent({
+          item,
+          subscription: activeSubscription,
+          tag,
+          changes: notificationChanges,
+          locale: ownerChannelLocale
+        });
+        if (item.ownerContent !== ownerChannelContent) { item.ownerContent = ownerChannelContent; itemChanged = true; }
+        if (item.ownerLocale !== ownerChannelLocale) { item.ownerLocale = ownerChannelLocale; itemChanged = true; }
         let ownerTarget = targets.find((target) => target.kind === "owner_channel");
         if (!ownerTarget) {
           ownerTarget = {
             id: "owner-channel",
             kind: "owner_channel",
             destinationId: currentOwnerChannelId,
-            content: clipped(item.ownerContent || item.content, 200000),
-            locale: localeValue(item.ownerLocale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi"),
+            content: ownerChannelContent,
+            locale: ownerChannelLocale,
             iconUrl: item.iconUrl || "",
             state: "pending",
             attempts: 0,
             nextAttemptAt: 0,
-            leaseUntil: 0
+            leaseUntil: 0,
+            partIndex: 0
           };
           targets.push(ownerTarget);
           itemChanged = true;
         } else {
           if (ownerTarget.destinationId !== currentOwnerChannelId) { ownerTarget.destinationId = currentOwnerChannelId; itemChanged = true; }
-          const fullContent = clipped(ownerTarget.content || item.ownerContent || item.content || "", 200000);
-          if (fullContent && ownerTarget.content !== fullContent) { ownerTarget.content = fullContent; itemChanged = true; }
+          // Do not rewrite a multi-page target after some pages have already been delivered.
+          if (Number(ownerTarget.partIndex || 0) === 0) {
+            if (ownerTarget.content !== ownerChannelContent) { ownerTarget.content = ownerChannelContent; itemChanged = true; }
+            if (ownerTarget.locale !== ownerChannelLocale) { ownerTarget.locale = ownerChannelLocale; itemChanged = true; }
+          }
           if (!ownerTarget.iconUrl && item.iconUrl) { ownerTarget.iconUrl = item.iconUrl; itemChanged = true; }
         }
       }
@@ -15997,8 +16038,8 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            target.content = clipped(target.content || item.ownerContent || item.content || "", 200000);
-            target.locale = localeValue(target.locale || item.ownerLocale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
+            target.content = clipped(target.content || ownerChannelContent || item.ownerContent || item.content || "", 200000);
+            target.locale = localeValue(target.locale || ownerChannelLocale || item.ownerLocale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {

@@ -250,6 +250,39 @@ const notificationTestDependencies = {
   assert.equal(owner.content, "Owner-specific English body");
 }
 
+
+{
+  const { buildOwnerChannelTrackingContent } = loadFunctions([
+    "buildOwnerChannelTrackingContent"
+  ], {
+    localeValue: (value) => String(value || "vi").toLowerCase().startsWith("en") ? "en" : "vi",
+    clipped: (value, maximum) => String(value || "").slice(0, maximum),
+    buildTrackedPlayerNotificationContent: ({playerName,playerTag,locale}) => "PLAYER|" + locale + "|" + playerName + "|" + playerTag,
+    buildTrackedClanNotificationContent: ({clanName,clanTag,locale}) => "CLAN|" + locale + "|" + clanName + "|" + clanTag
+  });
+  const playerLegacy = buildOwnerChannelTrackingContent({
+    item: {kind:"player",content:"old first-subscriber language"},
+    subscription: {name:"LIO"},
+    tag:"#ABC123",
+    changes:[{key:"townHallLevel",labelVi:"Nhà chính",labelEn:"Town Hall"}],
+    locale:"en"
+  });
+  assert.equal(playerLegacy,"PLAYER|en|LIO|#ABC123","Legacy Player outbox items must be rebuilt in owner locale.");
+  const clanLegacy = buildOwnerChannelTrackingContent({
+    item: {kind:"clan",content:"old first-subscriber language"},
+    subscription: {name:"LIO Clan"},
+    tag:"#XYZ123",
+    changes:[{key:"clanLevel",labelVi:"Cấp Hội",labelEn:"Clan level"}],
+    locale:"vi"
+  });
+  assert.equal(clanLegacy,"CLAN|vi|LIO Clan|#XYZ123","Legacy Clan outbox items must be rebuilt in owner locale.");
+  const persistedOwner = buildOwnerChannelTrackingContent({
+    item: {kind:"player",content:"subscriber copy",ownerContent:"persisted owner copy",ownerLocale:"en"},
+    tag:"#ABC123",changes:[],locale:"vi"
+  });
+  assert.equal(persistedOwner,"persisted owner copy","Persisted owner content must survive retry unchanged.");
+}
+
 // Notification acceptance: full locale separation, readable line breaks, image below text, and lossless pagination.
 {
   const { buildTrackingChangeComponents, paginateCocComponents } = loadFunctions([
@@ -342,6 +375,8 @@ for (const marker of [
 ]) assert.ok(source.includes(marker), `Missing required implementation marker: ${marker}`);
 assert.ok(source.includes("clipped(ownerTarget.content || item.ownerContent || item.content ||"), "Owner outbox refresh must preserve owner-specific language.");
 assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||"), "Owner-specific body must be persisted in the outbox.");
+assert.ok(source.includes("buildOwnerChannelTrackingContent({"), "Legacy owner outbox items must be re-rendered in owner locale.");
+assert.ok(source.includes("Number(ownerTarget.partIndex || 0) === 0"), "In-progress multi-page owner messages must not be re-rendered mid-delivery.");
 assert.ok(source.includes('lastError.code = "COC_RATE_LIMITED";'), "COC HTTP 429 must propagate rate-limit metadata to retry handling.");
 assert.ok(source.includes('lastError.retryAfterMs = retryAfterMs;'), "COC Retry-After must be preserved for the retry schedule.");
 assert.ok(source.includes('"clanCapital.districts"') && source.includes('"memberList"') && source.includes('"labels"'), "Known clan containers must be excluded from unknown-field inventory.");

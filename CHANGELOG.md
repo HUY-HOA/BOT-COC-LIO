@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-01 — Owner outbox migration, API inventory safety and retry validation
+
+- Chuẩn hóa các outbox cũ: dựng lại Player/Clan owner-channel content theo locale của chủ bot nếu chưa lưu bản dịch riêng; giữ nguyên DM riêng.
+- Không viết lại nội dung của target nhiều trang nếu đã gửi ít nhất một trang, tránh trộn bố cục giữa các phần.
+
 ## 2026-12-01 — API inventory safety, strict credential filtering and retry validation
 
 - Loại các container API đã biết khỏi inventory khi collection rỗng; vẫn quét các trường lạ bên trong phần tử có dữ liệu.

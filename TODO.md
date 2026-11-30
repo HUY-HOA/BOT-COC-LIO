@@ -6,6 +6,7 @@
 - [x] Phát hiện trường API mới, thay đổi kiểu/giá trị và trường không còn được API cung cấp; đưa vào luồng lịch sử/thông báo hiện có.
 - [x] Tách ngôn ngữ kênh chủ bot khỏi ngôn ngữ người đăng ký; dựng nội dung riêng theo owner_notification_locale và giữ riêng locale/content ở từng outbox target.
 - [x] Giữ nội dung owner riêng qua retry/outbox; không ghi đè bằng nội dung DM của người đăng ký.
+- [x] Chuẩn hóa lại outbox cũ chưa lưu owner locale; không đổi nội dung khi đã gửi một phần nhiều trang.
 - [x] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, payload thiếu dữ liệu, field đổi kiểu, trường nhạy cảm và giới hạn số field.
 - [x] Thêm retry backoff tăng dần cho Battle Log, League History, War Log, Capital Raid, backfill và CWL War Detail; chỉ cập nhật mốc poll sau request thành công.
 - [x] Kiểm thử tự động backoff: 429, 5xx, timeout, Retry-After và thành công sau nhiều lần retry.
