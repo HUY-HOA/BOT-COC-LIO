@@ -1,5 +1,16 @@
 # TODO — BOT-COC-LIO
 
+## Audit phạm vi field thực tế v298 — 2026-12-01
+
+- [x] Tạo `FIELD_COVERAGE_GAP.md` đối chiếu field schema chính thức với snapshot/normalizer đang chạy.
+- [x] Ghi lại các giới hạn thực tế: Player Battle Log tối đa 30; War Log request/snapshot 10; Capital Raid một season đầu tiên; CWL tối đa 8 War Tag ở round mới nhất có dữ liệu.
+- [x] Ghi nhận field thiếu trong Player, Clan, roster, War, Battle Log, CWL và Capital Raid; phân biệt field schema đảm bảo với field chỉ có thể xuất hiện trong live response.
+- [x] Khoanh vùng global catalogues/rankings hiện chủ yếu là lookup do người dùng gọi, chưa có global background collector trong Worker bot gốc.
+- [ ] Xác minh Battle Log response thực tế bằng API token được cấu hình; không đọc hoặc ghi log giá trị token.
+- [ ] Thực hiện P0 no-loss notification repair theo nhánh prototype; chưa tích hợp vào Worker production.
+- [ ] Mở rộng recursive snapshot/schema registry và collector theo P1/P2; giữ tương thích ngược với snapshot v298.
+- [ ] Chạy kiểm thử Durable Object/Discord thật, sau đó mới xem xét deploy.
+
 ## Audit production v298 — 2026-12-01
 
 - [x] Xác minh Worker bot-coc-lio hiện nhận 100% traffic bằng version v298 và deployment hiện tại.
