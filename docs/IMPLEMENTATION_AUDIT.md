@@ -541,3 +541,18 @@ GitHub Actions run **`46404608323`**, commit **`8f22740c802a6d9455c43c5edb92c0db
 - Cloudflare v288 đã được upload để kiểm tra module graph trước test MSW; chưa có version mới được upload cho test-only changes.
 - Deployment production vẫn v283 ở 100% traffic, cùng deployment ID `c3288ab3-e71b-445f-b06b-886a7c84ca55`; namespace SQLite giữ nguyên.
 - Không deploy, không tạo deployment, không thay binding/secret/migration, không chuyển traffic và không thay đổi dữ liệu production.
+
+
+## 23. Tách module xác thực quyền chủ bot (2026-11-30)
+
+Đã thêm `src/security/bot_owner.js` và chuyển `isBotOwner` ra khỏi Worker bundle.
+
+- Giữ nguyên thứ tự truy vấn: `/oauth2/applications/@me` trước, sau đó `/applications/@me` nếu payload chưa có `owner.id` hoặc `team.owner_user_id`.
+- Chỉ chấp nhận Discord snowflake ID dài 16–22 chữ số.
+- Giữ cache dương 10 phút, cache âm 30 giây; token/user ID không hợp lệ không tạo request.
+- Worker chỉ dùng `ownerAuthorization.isOwner` để kiểm tra quyền; `isCachedOwner` thay việc đọc cache trực tiếp để quyết định có hiển thị thông tin lỗi kỹ thuật cho chủ bot hay không.
+- Cache giờ nằm trong closure của authorizer thay vì biến module-level ở Worker bundle; không thay đổi nguồn dữ liệu xác minh là Discord Application Resource.
+- Đã thêm `tests/bot-owner.test.mjs` cho owner/team owner, fallback endpoint, cache dương/âm, ID sai, thiếu token và fail-closed. Kết quả CI đang chờ chạy; chưa đánh dấu test mới PASS.
+- `package.json` đã bổ sung `node --check src/security/bot_owner.js`; contract test bảo vệ import và delegation.
+
+Chỉ thay đổi trên nhánh `work/complete-bot-spec`; chưa upload version hoặc deploy.
