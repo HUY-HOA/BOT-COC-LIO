@@ -288,3 +288,11 @@ test("Worker imports the Discord interaction signature verifier", () => {
   assert.match(workerSource, /verifyDiscordInteractionRequest/);
 });
 
+test("Worker imports the Components V2 layout module and preserves sanitizer dependencies", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/ui\/components_v2\.js["']/);
+  assert.match(workerSource, /buildCocV2EmbedComponents\(embed,\s*squareImageUrl\)/);
+  assert.match(workerSource, /buildCocIconSection\(\{[\s\S]{0,180}squareImageUrl\)/);
+  assert.doesNotMatch(workerSource, /function paginateCocComponents\s*\(/);
+  assert.doesNotMatch(workerSource, /function buildCocV2MessagePayload\s*\(/);
+});
+
