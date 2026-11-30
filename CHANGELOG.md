@@ -196,3 +196,13 @@
 ## Ghi chú
 
 - Chỉ ghi nhận chức năng đã được triển khai trong mã và trạng thái deployment đã xác minh. Không coi nút bấm hoặc deployment thành công là kiểm thử end-to-end.
+
+## 2026-12-01 — API tracking prototype completion pass
+
+- Added a durable daily owner-channel digest using Asia/Ho_Chi_Minh day boundaries.
+- Included Player/Clan event totals, schema/ranking changes and aggregate Clash API requests, successes, errors, 429 responses, timeouts and retries.
+- Persisted daily report parts before dispatch; retries reuse the same part nonce and restart resumes from the stored cursor.
+- Marked CWL group snapshots complete only when the response includes the expected rounds and clan arrays.
+- Removed duplicate schema capture of War Log and Capital Raid page responses.
+- Added daily report aggregation/retry integration tests; CI verified 61/61 tests, Worker syntax, local Wrangler dry-run and repository secret scan.
+- **Not a production release:** API/Discord live E2E and v298 SQLite compatibility gates remain open; production Worker remains v298.
