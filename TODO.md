@@ -1,5 +1,18 @@
 # TODO — BOT-COC-LIO
 
+## Recursive schema discovery prototype — feature branch (2026-12-01)
+
+- [x] Add `reference/schema-diff.mjs`: canonical JSON, nested field discovery, JSON type registry, first/last observation timestamps, endpoint-specific schema events and recursive snapshot comparison.
+- [x] Preserve missing vs explicit null, false, zero and empty string.
+- [x] Compare stable-key arrays by identity rather than array index; incomplete collections do not emit member-removal events.
+- [x] Unknown arrays without a stable identity are compared as a whole rather than guessed item-by-item.
+- [x] Event budget fails closed instead of returning a partial diff.
+- [x] Add schema discovery, type-change, field-discovery/removal and recursive diff regression tests.
+- [x] Run all current branch tests locally: 27 passed, 0 failed.
+- [ ] Define production path-to-stable-key mapping for Player, Clan roster, troops/heroes/spells/equipment, achievements, War attacks, CWL War Tags and Capital Raid members/logs.
+- [ ] Persist schema registry, snapshot versions and event batches in a backward-compatible DO storage plan; test actual SQLite size/write costs.
+- [ ] Integrate only after original source modules and the existing Worker/DO test harness are restored.
+
 ## Notification no-loss repair — prototype on feature branch (2026-12-01)
 
 - [x] Thêm `reference/notification-chunking.mjs`: chia message ở ranh giới dòng, đánh số (n/N), từ chối cắt dòng hoặc bỏ phần vượt giới hạn.
