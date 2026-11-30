@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — Audit field coverage v298
+
+- Added FIELD_COVERAGE_GAP.md with direct comparison between published Player/Clan/War/CWL/Capital Raid schemas and the live v298 normalizers/snapshots.
+- Documented actual polling limits: Player Battle Log/League History intervals and caps, War Log limit 10, Capital Raid limit 1 season, CWL latest valid round and maximum 8 fetched War Tags.
+- Documented omissions in nested item/achievement/label, clan roster, current War, Battle Log availableLoot, CWL and Capital Raid snapshots.
+- Identified global catalogues/rankings as user-invoked lookup paths rather than background collectors in the original Discord bot Worker.
+- Documentation only; no production bundle or Durable Object data changed.
+
 ## 2026-12-01 — Audit live v298 against API-wide specification
 
 - Added V298_AUDIT.md after reading the live Cloudflare Worker bundle and confirming current v298 deployment receives 100% traffic.
