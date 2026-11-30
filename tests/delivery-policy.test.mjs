@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildTrackingDeliveryNonce,
+  getDeliveryFailurePolicy,
+  summarizeDeliveryTargets
+} from "../src/notifications/delivery_policy.js";
+
+test("delivery nonce is stable for the same event and target", async () => {
+  const first = await buildTrackingDeliveryNonce("0123456789abcdef01234567", "dm:123456789012345678");
+  const second = await buildTrackingDeliveryNonce("0123456789abcdef01234567", "dm:123456789012345678");
+
+  assert.equal(first, second);
+  assert.match(first, /^[a-f0-9]{24}$/);
+});
+
+test("delivery nonce differs for distinct target IDs", async () => {
+  const dm = await buildTrackingDeliveryNonce("0123456789abcdef01234567", "dm:123456789012345678");
+  const owner = await buildTrackingDeliveryNonce("0123456789abcdef01234567", "owner-channel");
+
+  assert.notEqual(dm, owner);
+});
+
+test("transient server errors use bounded exponential backoff", () => {
+  const now = 1_000_000;
+  const first = getDeliveryFailurePolicy(new Error("Discord API error (code 500)"), 1, now);
+  const second = getDeliveryFailurePolicy(new Error("Discord API error (code 503)"), 2, now);
+  const fifth = getDeliveryFailurePolicy(new Error("Discord API error (code 520)"), 5, now);
+
+  assert.equal(first.permanent, false);
+  assert.equal(first.statusCode, 500);
+  assert.equal(first.retryDelay, 60_000);
+  assert.equal(first.nextAttemptAt, now + 60_000);
+  assert.equal(second.retryDelay, 120_000);
+  assert.equal(fifth.retryDelay, 900_000);
+  assert.equal(fifth.nextAttemptAt, now + 900_000);
+});
+
+test("429 rate limits remain retryable", () => {
+  const result = getDeliveryFailurePolicy(new Error("Discord API error (code 429)"), 7, 5000);
+
+  assert.equal(result.permanent, false);
+  assert.equal(result.statusCode, 429);
+  assert.equal(result.nextAttemptAt, 905_000);
+});
+
+test("permanent client errors fail immediately except 429", () => {
+  for (const code of [400, 401, 403, 404, 422]) {
+    const result = getDeliveryFailurePolicy(new Error("Discord API error (code " + code + ")"), 1, 5000);
+    assert.equal(result.permanent, true, "status " + code);
+    assert.equal(result.nextAttemptAt, 0);
+  }
+});
+
+test("DM blocked and missing permissions fail permanently", () => {
+  for (const message of [
+    "Cannot send messages to this user (50007)",
+    "Discord API error: missing access",
+    "Discord API error: missing permissions"
+  ]) {
+    const result = getDeliveryFailurePolicy(new Error(message), 1, 5000);
+    assert.equal(result.permanent, true, message);
+    assert.equal(result.nextAttemptAt, 0);
+  }
+});
+
+test("a target becomes permanently failed after eight attempts", () => {
+  const result = getDeliveryFailurePolicy(new Error("Network timeout"), 8, 5000);
+
+  assert.equal(result.permanent, true);
+  assert.equal(result.nextAttemptAt, 0);
+});
+
+test("delivery result is delivered when every terminal target was delivered", () => {
+  assert.equal(summarizeDeliveryTargets([
+    { state: "delivered" },
+    { state: "delivered" }
+  ]), "delivered");
+});
+
+test("delivery result is partial when delivery succeeded and another target failed", () => {
+  assert.equal(summarizeDeliveryTargets([
+    { state: "delivered" },
+    { state: "failed" },
+    { state: "cancelled" }
+  ]), "partial");
+});
+
+test("delivery result is failed when every active destination failed", () => {
+  assert.equal(summarizeDeliveryTargets([
+    { state: "failed" },
+    { state: "cancelled" }
+  ]), "failed");
+});
+
+test("delivery result is cancelled when no destination was delivered or failed", () => {
+  assert.equal(summarizeDeliveryTargets([
+    { state: "cancelled" },
+    { state: "cancelled" }
+  ]), "cancelled");
+  assert.equal(summarizeDeliveryTargets([]), "cancelled");
+});
