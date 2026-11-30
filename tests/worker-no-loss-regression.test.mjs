@@ -197,7 +197,7 @@ test('recursive schema diff uses endpoint-aware stable identities for API arrays
   for (const token of [
     'const identityValue = (item, field) => {',
     'const value = field === "$value" ? item : getPath(item, field);',
-    'if (field === "warTags" && Array.isArray(value)) return [...value].sort();',
+    'if (field === "warTags" && Array.isArray(value) && value.every((entry) => typeof entry === "string")) return [...value].sort();',
     'arrayIdentityFields = (items, path = "")',
     'playerhouseelements',
     'wartags|war_tags',
