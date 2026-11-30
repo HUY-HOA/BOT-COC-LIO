@@ -8968,7 +8968,6 @@ var DISCORD_API_TIMEOUT_MS = 8e3;
 var DISCORD_RATE_LIMIT_RETRY_MAX_MS = 2500;
 var MAX_INTERACTION_BODY_BYTES = 1024 * 1024;
 var MAX_UPSTREAM_RESPONSE_BYTES = 8 * 1024 * 1024;
-var BOT_OWNER_IDS_CACHE = { ids: [], expiresAt: 0 };
 var COMMANDS = [
   {
     name: "coc",
@@ -9772,7 +9771,7 @@ async function completeDeferredInteraction(interaction, env, work) {
   } catch (error) {
     console.error("BOT-COC-LIO deferred interaction failed:", String(error?.message || error).slice(0, 180));
     const userId = interactionUserId(interaction);
-    const showTechnical = BOT_OWNER_IDS_CACHE.expiresAt > Date.now() && BOT_OWNER_IDS_CACHE.ids.includes(userId);
+    const showTechnical = isCachedBotOwner(userId);
     messageData = {
       embeds: [makeEmbed(
         interaction,
@@ -11795,43 +11794,14 @@ async function saveSearchHistory(env, interaction, kind, identifier, label) {
   }
 }
 __name(saveSearchHistory, "saveSearchHistory");
-async function isBotOwner(interaction, env) {
-  const userId = String(interaction?.user?.id || interaction?.member?.user?.id || "");
-  if (!userId || !env.DISCORD_BOT_TOKEN) return false;
-  const now = Date.now();
-  if (BOT_OWNER_IDS_CACHE.expiresAt > now) return BOT_OWNER_IDS_CACHE.ids.includes(userId);
-  try {
-    let application = null;
-    let lastError = null;
-    // Discord documents both the OAuth2 bot-application route and the current-application route.
-    // Try the OAuth2 route first, then fall back to the canonical Application Resource route.
-    for (const endpoint of ["/oauth2/applications/@me", "/applications/@me"]) {
-      try {
-        application = await discord(env, endpoint);
-        if (application?.owner?.id || application?.team?.owner_user_id) break;
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    const ids = [application?.owner?.id, application?.team?.owner_user_id]
-      .filter(Boolean)
-      .map(String)
-      .filter((id) => /^[0-9]{16,22}$/.test(id));
-    BOT_OWNER_IDS_CACHE = {
-      ids: [...new Set(ids)],
-      expiresAt: now + (ids.length ? 10 * 60 * 1e3 : 30 * 1e3)
-    };
-    if (!ids.length && lastError) {
-      console.error("BOT-COC-LIO owner verification could not read application owner:", String(lastError?.message || lastError).slice(0, 160));
-    }
-    return BOT_OWNER_IDS_CACHE.ids.includes(userId);
-  } catch (error) {
-    BOT_OWNER_IDS_CACHE = { ids: [], expiresAt: now + 30 * 1e3 };
-    console.error("BOT-COC-LIO owner verification failed:", String(error?.message || error).slice(0, 160));
-    return false;
-  }
-}
-__name(isBotOwner, "isBotOwner");
+import { createBotOwnerAuthorizer } from "../src/security/bot_owner.js";
+
+const ownerAuthorization = createBotOwnerAuthorizer({
+  discordRequest: (env, path) => discord(env, path)
+});
+const isBotOwner = ownerAuthorization.isOwner;
+const isCachedBotOwner = ownerAuthorization.isCachedOwner;
+
 async function registerCommands(env, metricTarget = null) {
   const commandPath = "/applications/" + env.DISCORD_APPLICATION_ID + "/commands";
   let entryPointCommands = [];
@@ -13404,7 +13374,7 @@ async function renderUnifiedIdLookupReport(env, interaction, tagInput, requested
     }] }];
     if (blockingErrors.length) {
       const userId = interactionUserId(interaction);
-      const showTechnical = BOT_OWNER_IDS_CACHE.expiresAt > Date.now() && BOT_OWNER_IDS_CACHE.ids.includes(userId);
+      const showTechnical = isCachedBotOwner(userId);
       return responseMessage(localizedError(interaction, blockingErrors[0], showTechnical), back, interaction);
     }
     if (classification.kind === "tag-or-name" && !lookupKind) {
