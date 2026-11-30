@@ -309,7 +309,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
-    await queuePlayerEvent(gateway, storage, makeChanges(200), 200);
+    await queuePlayerEvent(gateway, storage, makeChanges(120), 120);
 
     const outbox = await storage.list({ prefix: "change_alert_outbox:" });
     assert.equal(outbox.size, 1);
@@ -342,7 +342,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
 
     const allDmText = dmMessages.join("\n");
     const allOwnerText = ownerMessages.join("\n");
-    for (let index = 0; index < 90; index += 1) {
+    for (let index = 0; index < 120; index += 1) {
       assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
       assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
     }
@@ -685,7 +685,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
 
     let reconstructed = "";
     for (const message of ownerMessages) {
-      const body = message.split("\\n").slice(1).join("\\n");
+      const body = message.split("\n").slice(1).join("\n");
       if (body.startsWith("↳ ")) reconstructed += body.slice(2);
       else reconstructed = body;
     }
