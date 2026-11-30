@@ -9158,8 +9158,8 @@ async function renderCocGroupMenu(interaction, groupId, env, showDiagnostics = f
   }));
   const description = groupId === "lookup" ? tr(
     interaction,
-    "Th\xEAm Player Tag \u0111\u1EC3 t\u1EA1o m\u1ED1c d\u1EEF li\u1EC7u ban \u0111\u1EA7u. Bot ki\u1EC3m tra theo chu k\u1EF3 kho\u1EA3ng 15 gi\xE2y, t\u1ED1i \u0111a 12 L\xE0ng m\u1ED7i chu k\u1EF3; m\u1ED9t v\xF2ng qu\xE9t \u0111\u1EE7 danh s\xE1ch ph\u1EE5 thu\u1ED9c s\x1ED1 L\xE0ng \u0111ang theo d\xF5i v\u00E0 gi\u1EDBi h\u1EA1n API. T\u1ED1i \u0111a 50 L\xE0ng m\u1ED7i m\xE1y ch\u1EE7.",
-    "Add a Player Tag to save its initial baseline. The scheduler checks about every 15 seconds, up to 12 unique players per cycle; a full pass depends on tracked volume and API limits. Up to 50 players per server."
+    "Th\xEAm Player Tag \u0111\u1EC3 t\u1EA1o m\u1ED1c d\u1EEF li\u1EC7u ban \u0111\u1EA7u. Bot ki\u1EC3m tra theo chu k\u1EF3 kho\u1EA3ng 15 gi\xE2y, t\u1ED1i \u0111a 12 L\xE0ng m\u1ED7i chu k\u1EF3; m\u1ED9t v\xF2ng qu\xE9t \u0111\u1EE7 danh s\xE1ch ph\u1EE5 thu\u1ED9c s\x1ED1 L\xE0ng \u0111ang theo d\xF5i v\u00E0 gi\u1EDBi h\u1EA1n API. T\u1ED1i \u0111a 100 L\xE0ng m\u1ED7i m\xE1y ch\u1EE7.",
+    "Add a Player Tag to save its initial baseline. The scheduler checks about every 15 seconds, up to 12 unique players per cycle; a full pass depends on tracked volume and API limits. Up to 100 players per server."
   ) : tr(
     interaction,
     "Th\xEAm Clan Tag \u0111\u1EC3 theo d\xF5i h\u1ED3 s\u01A1 v\xE0 ti\u1EBFn tr\xECnh War hi\u1EC7n t\u1EA1i. Bot ki\u1EC3m tra theo chu k\u1EF3 kho\u1EA3ng 15 gi\xE2y, t\u1ED1i \u0111a 6 H\u1ED9i m\u1ED7i chu k\u1EF3; m\u1ED9t v\xF2ng qu\xE9t \u0111\u1EE7 danh s\xE1ch ph\u1EE5 thu\u1ED9c s\x1ED1 H\u1ED9i \u0111ang theo d\xF5i v\u00E0 gi\u1EDBi h\u1EA1n API. L\u01B0u t\u1ED1i \u0111a 50 s\u1EF1 ki\u1EC7n trong 90 ng\xE0y; t\u1ED1i \u0111a 50 H\u1ED9i m\u1ED7i m\xE1y ch\u1EE7.",

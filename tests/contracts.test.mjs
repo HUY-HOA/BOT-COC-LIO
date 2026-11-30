@@ -207,6 +207,12 @@ test("tracking outbox and owner-channel notification route remain present", () =
   assert.match(workerSource, /filterTrackingChangesForSubscriber/);
 });
 
+
+test("Player tracking UI states the implemented per-guild limit", () => {
+  assert.match(workerSource, /Up to 100 players per server/);
+  assert.match(workerSource, /tags\.length\s*>=\s*100/);
+});
+
 test("tracking poll batch ceilings remain bounded", () => {
   assert.match(workerSource, /Math\.min\(12,\s*entries\.length/);
   assert.match(workerSource, /Math\.min\(6,\s*entries\.length/);
