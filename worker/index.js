@@ -15386,12 +15386,13 @@ var DiscordGateway = class extends DurableObject {
     const storedHistory = await this.ctx.storage.get(historyKey);
     const legacyHistory = kind === "player" ? pruneTrackedPlayerHistory(storedHistory, now) : pruneTrackedClanHistory(storedHistory, now);
     const legacyEvent = legacyHistory.find((item) => item?.eventId === eventId) || null;
+    const useLegacyHistory = Boolean(legacyEvent && !(indexedEvent && indexedEvent.eventId === eventId));
     const previousEvent = indexedEvent && indexedEvent.eventId === eventId ? indexedEvent : legacyEvent;
     if (["delivered", "partial", "failed", "cancelled"].includes(String(previousEvent?.deliveryStatus || ""))) {
       return { queued: false, eventId };
     }
     const detectedAt = Number(previousEvent?.detectedAt || now);
-    const historyEventKey = String(previousEvent?.historyEventKey || indexedHistoryKey || (historyPrefix + String(detectedAt).padStart(13, "0") + ":" + eventId));
+    const historyEventKey = useLegacyHistory ? "" : String(previousEvent?.historyEventKey || indexedHistoryKey || (historyPrefix + String(detectedAt).padStart(13, "0") + ":" + eventId));
     const outboxKey = previousEvent?.outboxKey || outboxPrefix + String(detectedAt).padStart(13, "0") + ":" + eventId;
     const event = previousEvent || {
       eventId,
@@ -15417,10 +15418,15 @@ var DiscordGateway = class extends DurableObject {
     if (serializedEventBytes > 220000) throw new Error("Tracking event exceeds the safe Durable Object history budget; refusing truncated storage.");
 
     // Store each event under its own key. The old v298 history array remains readable and is not reset.
-    await this.ctx.storage.put({
-      [historyEventKey]: event,
-      [historyIndexKey]: historyEventKey
-    });
+    if (useLegacyHistory) {
+      const legacyNext = legacyHistory.map((entry) => entry?.eventId === eventId ? event : entry);
+      await this.ctx.storage.put(historyKey, legacyNext);
+    } else {
+      await this.ctx.storage.put({
+        [historyEventKey]: event,
+        [historyIndexKey]: historyEventKey
+      });
+    }
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
     if (!pending) {
@@ -15461,7 +15467,7 @@ var DiscordGateway = class extends DurableObject {
         targets,
         historyKey,
         historyEventKey,
-        historyEventIndexKey: historyIndexKey,
+        historyEventIndexKey: useLegacyHistory ? "" : historyIndexKey,
         createdAt: Number(event.detectedAt || now),
         attempts: 0,
         state: "pending",
@@ -16101,35 +16107,53 @@ var DiscordGateway = class extends DurableObject {
   }
   async cleanupTrackedPlayerHistoryBatch() {
     return this.withUserStorageLock(async () => {
-      const prefix = "tracked_player_history:";
-      const cursorKey = "tracked_player_history_cleanup_cursor";
-      const previousCursor = await this.ctx.storage.get(cursorKey);
-      const options = { prefix, limit: 50 };
-      if (typeof previousCursor === "string" && previousCursor.startsWith(prefix)) {
-        options.startAfter = previousCursor;
-      }
-      const entries = await this.ctx.storage.list(options);
-      let deleted = 0;
-      let trimmed = 0;
-      let scanned = 0;
-      let lastKey = "";
-      for (const [key, value] of entries) {
-        scanned++;
-        lastKey = key;
+      const now = Date.now();
+      const legacyPrefix = "tracked_player_history:";
+      const legacyCursorKey = "tracked_player_history_cleanup_cursor";
+      const previousLegacyCursor = await this.ctx.storage.get(legacyCursorKey);
+      const legacyOptions = { prefix: legacyPrefix, limit: 50 };
+      if (typeof previousLegacyCursor === "string" && previousLegacyCursor.startsWith(legacyPrefix)) legacyOptions.startAfter = previousLegacyCursor;
+      const legacyEntries = await this.ctx.storage.list(legacyOptions);
+      let legacyDeleted = 0;
+      let legacyTrimmed = 0;
+      let legacyLastKey = "";
+      for (const [key, value] of legacyEntries) {
+        legacyLastKey = key;
         const original = Array.isArray(value) ? value : [];
-        const retained = pruneTrackedPlayerHistory(original, Date.now());
+        const retained = pruneTrackedPlayerHistory(original, now);
         if (retained.length === original.length) continue;
-        if (retained.length) {
-          await this.ctx.storage.put(key, retained);
-          trimmed++;
-        } else {
-          await this.ctx.storage.delete(key);
-          deleted++;
-        }
+        if (retained.length) { await this.ctx.storage.put(key, retained); legacyTrimmed++; }
+        else { await this.ctx.storage.delete(key); legacyDeleted++; }
       }
-      if (scanned >= 50 && lastKey) await this.ctx.storage.put(cursorKey, lastKey);
-      else await this.ctx.storage.delete(cursorKey);
-      return { scanned, deleted, trimmed, complete: scanned < 50 };
+      if (legacyEntries.size >= 50 && legacyLastKey) await this.ctx.storage.put(legacyCursorKey, legacyLastKey);
+      else await this.ctx.storage.delete(legacyCursorKey);
+
+      const eventPrefix = "tracked_player_history_event:";
+      const eventCursorKey = "tracked_player_history_event_cleanup_cursor";
+      const previousEventCursor = await this.ctx.storage.get(eventCursorKey);
+      const eventOptions = { prefix: eventPrefix, limit: 100 };
+      if (typeof previousEventCursor === "string" && previousEventCursor.startsWith(eventPrefix)) eventOptions.startAfter = previousEventCursor;
+      const eventEntries = await this.ctx.storage.list(eventOptions);
+      let eventDeleted = 0;
+      let eventLastKey = "";
+      const cutoff = now - TRACKED_PLAYER_HISTORY_RETENTION_MS;
+      for (const [key, event] of eventEntries) {
+        eventLastKey = key;
+        const detectedAt = Number(event?.detectedAt || 0);
+        if (detectedAt > 0 && detectedAt > cutoff) continue;
+        const indexKey = String(event?.historyEventIndexKey || ("tracked_player_history_event_index:" + String(event?.guildId || "") + ":" + String(event?.tag || "") + ":" + String(event?.eventId || "")));
+        await this.ctx.storage.delete([key, indexKey]);
+        eventDeleted++;
+      }
+      if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
+      else await this.ctx.storage.delete(eventCursorKey);
+      return {
+        scanned: legacyEntries.size + eventEntries.size,
+        deleted: legacyDeleted + eventDeleted,
+        trimmed: legacyTrimmed,
+        eventDeleted,
+        complete: legacyEntries.size < 50 && eventEntries.size < 100
+      };
     });
   }
   async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
@@ -16966,33 +16990,53 @@ var DiscordGateway = class extends DurableObject {
   }
   async cleanupTrackedClanHistoryBatch() {
     return this.withUserStorageLock(async () => {
-      const prefix = "tracked_clan_history:";
-      const cursorKey = "tracked_clan_history_cleanup_cursor";
-      const previousCursor = await this.ctx.storage.get(cursorKey);
-      const options = { prefix, limit: 50 };
-      if (typeof previousCursor === "string" && previousCursor.startsWith(prefix)) options.startAfter = previousCursor;
-      const entries = await this.ctx.storage.list(options);
-      let deleted = 0;
-      let trimmed = 0;
-      let scanned = 0;
-      let lastKey = "";
-      for (const [key, value] of entries) {
-        scanned++;
-        lastKey = key;
+      const now = Date.now();
+      const legacyPrefix = "tracked_clan_history:";
+      const legacyCursorKey = "tracked_clan_history_cleanup_cursor";
+      const previousLegacyCursor = await this.ctx.storage.get(legacyCursorKey);
+      const legacyOptions = { prefix: legacyPrefix, limit: 50 };
+      if (typeof previousLegacyCursor === "string" && previousLegacyCursor.startsWith(legacyPrefix)) legacyOptions.startAfter = previousLegacyCursor;
+      const legacyEntries = await this.ctx.storage.list(legacyOptions);
+      let legacyDeleted = 0;
+      let legacyTrimmed = 0;
+      let legacyLastKey = "";
+      for (const [key, value] of legacyEntries) {
+        legacyLastKey = key;
         const original = Array.isArray(value) ? value : [];
-        const retained = pruneTrackedClanHistory(original, Date.now());
+        const retained = pruneTrackedClanHistory(original, now);
         if (retained.length === original.length) continue;
-        if (retained.length) {
-          await this.ctx.storage.put(key, retained);
-          trimmed++;
-        } else {
-          await this.ctx.storage.delete(key);
-          deleted++;
-        }
+        if (retained.length) { await this.ctx.storage.put(key, retained); legacyTrimmed++; }
+        else { await this.ctx.storage.delete(key); legacyDeleted++; }
       }
-      if (scanned >= 50 && lastKey) await this.ctx.storage.put(cursorKey, lastKey);
-      else await this.ctx.storage.delete(cursorKey);
-      return { scanned, deleted, trimmed, complete: scanned < 50 };
+      if (legacyEntries.size >= 50 && legacyLastKey) await this.ctx.storage.put(legacyCursorKey, legacyLastKey);
+      else await this.ctx.storage.delete(legacyCursorKey);
+
+      const eventPrefix = "tracked_clan_history_event:";
+      const eventCursorKey = "tracked_clan_history_event_cleanup_cursor";
+      const previousEventCursor = await this.ctx.storage.get(eventCursorKey);
+      const eventOptions = { prefix: eventPrefix, limit: 100 };
+      if (typeof previousEventCursor === "string" && previousEventCursor.startsWith(eventPrefix)) eventOptions.startAfter = previousEventCursor;
+      const eventEntries = await this.ctx.storage.list(eventOptions);
+      let eventDeleted = 0;
+      let eventLastKey = "";
+      const cutoff = now - TRACKED_CLAN_HISTORY_RETENTION_MS;
+      for (const [key, event] of eventEntries) {
+        eventLastKey = key;
+        const detectedAt = Number(event?.detectedAt || 0);
+        if (detectedAt > 0 && detectedAt > cutoff) continue;
+        const indexKey = String(event?.historyEventIndexKey || ("tracked_clan_history_event_index:" + String(event?.guildId || "") + ":" + String(event?.tag || "") + ":" + String(event?.eventId || "")));
+        await this.ctx.storage.delete([key, indexKey]);
+        eventDeleted++;
+      }
+      if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
+      else await this.ctx.storage.delete(eventCursorKey);
+      return {
+        scanned: legacyEntries.size + eventEntries.size,
+        deleted: legacyDeleted + eventDeleted,
+        trimmed: legacyTrimmed,
+        eventDeleted,
+        complete: legacyEntries.size < 50 && eventEntries.size < 100
+      };
     });
   }
   async pollTracked(batchSize = 6) {
