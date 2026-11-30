@@ -834,15 +834,16 @@ test("daily report summarizes Player and Clan history once and stores owner loca
             endpointMetrics: {
               "/players/{playerTag}": {
                 requests: 5,
-                successes: 4,
-                clientErrors: 1,
+                successes: 3,
+                clientErrors: 2,
                 serverErrors: 0,
                 rateLimited: 2,
                 transportErrors: 0,
                 timeouts: 0,
                 invalidPayloads: 0,
                 latencyTotalMs: 100,
-                latencyMaxMs: 50
+                latencyMaxMs: 50,
+                statusCodes: { "200": 3, "429": 2 }
               }
             }
           }
@@ -865,7 +866,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
     assert.match(sent.content, /Clash API requests: 10 \| Success: 8 \| Errors: 3 \| 429: 2 \| Timeouts: 1 \| Retries: 3/);
     assert.match(sent.content, /Top Clash API endpoints/);
-    assert.match(sent.content, /\/players\/\{playerTag\}: 5 \/ 1 \/ 2 \/ 20/);
+    assert.match(sent.content, /\/players\/\{playerTag\}: 5 \/ 2 \/ 2 \/ 20 \| HTTP 200=3,429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
     assert.match(sent.content, /New API field: missing → true/);
