@@ -5954,21 +5954,62 @@ function buildTrackingDeliveryTargets({
 __name(buildTrackingDeliveryTargets, "buildTrackingDeliveryTargets");
 function splitTrackingNotificationContent(content, maxChars = 1700, maxParts = 256) {
   if (typeof content !== "string" || !content) throw new TypeError("Notification content is empty.");
-  const normalized = content.replace(/\r\n?/g, "\n");
-  const splitAt = normalized.indexOf("\n");
+  if (!Number.isInteger(maxChars) || maxChars < 256 || maxChars > 1900) throw new RangeError("maxChars must be an integer from 256 to 1900.");
+  if (!Number.isInteger(maxParts) || maxParts < 1 || maxParts > 256) throw new RangeError("maxParts must be an integer from 1 to 256.");
+  const normalized = content.replace(/\\r\\n?/g, "\\n");
+  const splitAt = normalized.indexOf("\\n");
   const title = splitAt < 0 ? normalized : normalized.slice(0, splitAt);
   const body = splitAt < 0 ? "" : normalized.slice(splitAt + 1);
   const budget = maxChars - title.length - (" (" + maxParts + "/" + maxParts + ")").length - 1;
-  if (!title.trim() || budget < 1) throw new RangeError("Notification title is too long.");
-  const groups=[]; let group=[]; let used=0;
-  for (const line of (body ? body.split("\n") : [])) {
-    if (line.length > budget) throw new RangeError("A line exceeds the part budget; nothing was truncated.");
-    const next=used+(group.length?1:0)+line.length;
-    if(group.length && next>budget){groups.push(group);group=[line];used=line.length;}else{group.push(line);used=next;}
+  if (!title.trim() || budget < 1) throw new RangeError("Notification title leaves no room for body text.");
+  const sourceLines = body ? body.split("\\n") : [];
+  const lines = [];
+  const continuationPrefix = "↳ ";
+  for (const line of sourceLines) {
+    if (line.length <= budget) {
+      lines.push(line);
+      continue;
+    }
+    const codePoints = Array.from(line);
+    let offset = 0;
+    let firstSegment = true;
+    while (offset < codePoints.length) {
+      const prefix = firstSegment ? "" : continuationPrefix;
+      const segmentBudget = budget - prefix.length;
+      if (segmentBudget < 1) throw new RangeError("Notification continuation marker leaves no room for text.");
+      let segment = "";
+      while (offset < codePoints.length) {
+        const next = codePoints[offset];
+        if (segment.length + next.length > segmentBudget) break;
+        segment += next;
+        offset++;
+      }
+      if (!segment) throw new RangeError("Unable to split an oversized notification line safely.");
+      lines.push(prefix + segment);
+      firstSegment = false;
+    }
   }
-  if(group.length||!groups.length)groups.push(group);
-  if(groups.length>maxParts)throw new RangeError("Too many parts; nothing was truncated.");
-  return groups.map((lines,i)=>title+" ("+(i+1)+"/"+groups.length+")"+(lines.length?"\n"+lines.join("\n"):""));
+  const groups = [];
+  let group = [];
+  let used = 0;
+  for (const line of lines) {
+    const next = used + (group.length ? 1 : 0) + line.length;
+    if (group.length && next > budget) {
+      groups.push(group);
+      group = [line];
+      used = line.length;
+    } else {
+      group.push(line);
+      used = next;
+    }
+  }
+  if (group.length || !groups.length) groups.push(group);
+  if (groups.length > maxParts) throw new RangeError("Too many parts; nothing was truncated.");
+  return groups.map((bodyLines, index) => {
+    const part = title + " (" + (index + 1) + "/" + groups.length + ")" + (bodyLines.length ? "\\n" + bodyLines.join("\\n") : "");
+    if (part.length > maxChars) throw new Error("Internal notification chunk size invariant failed.");
+    return part;
+  });
 }
 
 async function buildTrackingDeliveryNonce(eventId, targetId, partNumber = null) {
