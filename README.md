@@ -56,32 +56,26 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 
 ## Phát triển và kiểm tra
 
-Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Bốn module đã tách:
+Mã nguồn đang được tái cấu trúc trên nhánh `work/complete-bot-spec`. Tám module đã tách khỏi Worker bundle:
 - `src/tracking/subscribers.js`: subscriber và 10 nhóm DM.
 - `src/notifications/tracking_filters.js`: phân loại thay đổi và lọc thông báo.
+- `src/notifications/delivery_targets.js`: tách DM từng người và kênh chủ bot.
+- `src/notifications/delivery_policy.js`: event ID, nonce, retry backoff và trạng thái cuối.
 - `src/security/control_security.js`: kiểm tra shared secret.
-- `src/security/discord_interaction.js`: xác minh chữ ký Ed25519 và timestamp interaction Discord.
-- `src/ui/components_v2.js`: tạo component, container, phân trang và payload Discord Components V2.
-- `src/notifications/delivery_targets.js`: tách DM cá nhân và kênh chủ bot thành các đích gửi độc lập.
-- `src/notifications/delivery_policy.js`: ID sự kiện ổn định, nonce, retry backoff và trạng thái cuối của hàng đợi thông báo.
+- `src/security/discord_interaction.js`: xác minh chữ ký Ed25519/timestamp.
+- `src/security/bot_owner.js`: xác minh chủ bot/team owner và cache quyền.
+- `src/ui/components_v2.js`: component, container, phân trang và payload Components V2.
 
 Các lệnh dự án:
 - `npm install`: cài phụ thuộc đã pin.
-- `npm run check`: kiểm tra cú pháp và chạy test.
-- `npm run build`: Wrangler dry-run build, không deploy.
-- `npm run verify`: chạy check và build.
-- `npm run deploy`: triển khai thủ công lên Cloudflare.
+- `npm run check`: kiểm tra cú pháp và chạy Node tests.
+- `npm run test:workers`: kiểm thử Durable Object trong Workers runtime.
+- `npm run build`: Wrangler dry-run, không deploy.
+- `npm run verify`: chạy tất cả kiểm tra trên.
+- `npm run deploy`: triển khai thủ công lên Cloudflare; đây là thao tác production.
 
-`wrangler.jsonc` được dựng theo metadata production đã đọc: tên Worker, entrypoint, compatibility date, binding `BOT_GATEWAY`, lớp `DiscordGateway`, migration tag hiện tại `v1`, Cron và observability. `keep_vars: true` giúp giữ biến dashboard; không ghi giá trị secret vào repo.
+CI gần nhất đã PASS: **85 Node tests + 16 Workers integration tests = 101/101**, cùng Wrangler dry-run (`1098.58 KiB`, gzip `236.13 KiB`).
 
-**Cảnh báo:** `npm run deploy` là thao tác production. Chỉ chạy sau khi `npm run verify` đạt, đã xác minh binding/namespace và có yêu cầu triển khai. CI hiện đã chạy thành công với 75 Node tests + 16 Workers integration tests và Wrangler dry-run. Chưa triển khai phiên bản mới từ nhánh phát triển.
+Cloudflare đã nhận module graph hiện tại thành staged version **v290** (upload-only). Version 290 chưa có preview runtime và chưa được đưa vào deployment. Production vẫn là Worker **v283 ở 100% traffic**; Durable Object `BOT_GATEWAY` vẫn gắn namespace SQLite hiện tại.
 
-### Cloudflare validation
-
-Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 để xác thực module graph. Version này chưa được triển khai. Deployment đang hoạt động vẫn giữ Worker v283 với 100% traffic; Durable Object namespace và dữ liệu hiện tại không bị thay đổi. CI GitHub đã chạy thành công: 75 Node tests, 16 Workers integration tests và Wrangler dry-run đều PASS. Discord thật end-to-end và smoke test trên preview vẫn chưa nghiệm thu.
-
-
-Cloudflare đã chấp nhận module graph 8 file thành version 288 để kiểm tra upload. Version này chưa được deploy và không có preview runtime. Worker v283 vẫn nhận 100% production traffic; namespace SQLite và dữ liệu theo dõi không thay đổi.
-
-
-Module Components V2 đã được tách thành `src/ui/components_v2.js` và Cloudflare tiếp nhận module graph thành version 288 để kiểm tra. Version 288 chưa triển khai và không có preview runtime; production vẫn là v283 ở 100% traffic. Đã chạy 13 tình huống trực tiếp trên đúng module Components V2 bằng Node.js 22.16.0 (13/13 đạt); GitHub Actions đã chạy 75 Node tests + 16 Workers integration tests (91/91 PASS), gồm outbox, DM/owner delivery, 503/429/403, retry và nonce idempotency. Discord thật end-to-end vẫn chưa chạy.
+**Chưa nghiệm thu xong:** còn cần kiểm thử thao tác trên Discord thật (mobile/desktop), quyền chủ bot với tài khoản thật, quyền gửi tin trong kênh, DM thật và các sự cố API/cron trong môi trường production. Không chạy `npm run deploy` trước khi các bước nghiệm thu này hoàn tất và có yêu cầu triển khai.
