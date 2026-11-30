@@ -1,5 +1,19 @@
 # TODO — BOT-COC-LIO
 
+## Đặc tả tổng thể BOT-COC-LIO — chốt 2026-12-01
+
+- [x] Tạo BOT_SPEC.md làm tài liệu chuẩn cho Discord bot, quyền Guild, thông báo DM/kênh chủ bot, API coverage, schema động, song ngữ, AI service riêng và release gates.
+- [x] Đối chiếu README, TODO, API_CATALOG, V298_AUDIT và nhánh prototype; phân biệt production, prototype và phần chưa nghiệm thu.
+- [x] Xác nhận nhánh feature/notification-chunking-safe có 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công (run 46508348776).
+- [ ] P0: Hoàn tất kiểm thử event batching, outbox/SQLite Durable Object tương thích record v298, restart/failure injection và Discord E2E.
+- [ ] P1: Tích hợp recursive schema registry/diff và API collector vào source/build project có thể kiểm thử; chưa được coi là hoàn tất chỉ vì helper prototype đạt.
+- [ ] P2: Triển khai collectors theo phạm vi API đã xác minh, gồm current War/CWL, roster, logs, Capital Raid, global catalogues và ranking cấu hình.
+- [ ] P3: Tạo AI service/repository/deployment độc lập, một adapter duy nhất ở bot lõi và cờ tắt AI không ảnh hưởng tracking/notification.
+- [ ] P4: E2E Discord mobile/desktop, đo hiệu suất, migration/rollback; chỉ deploy sau khi đầy đủ gate.
+
+**Production safety:** Giữ nguyên Worker v298 và Durable Object namespace/data hiện tại cho tới khi mọi kiểm thử tương thích và E2E đạt. GitHub commit không tự triển khai Cloudflare Worker.
+
+
 ## Prototype sửa mất thông báo và schema diff — nhánh riêng (2026-12-01)
 
 - [x] Trên nhánh `feature/notification-chunking-safe`, tạo local harness `wrangler.local.jsonc` với Worker name riêng `bot-coc-lio-local-test`, DO SQLite cục bộ, migration v1, Cron/observability theo settings đã đọc; không tham chiếu production DO namespace.
@@ -10,7 +24,7 @@
 - [x] Viết bộ chia thông báo theo dòng, đánh số từng phần và từ chối cắt nội dung.
 - [x] Viết state helper cho outbox nhiều phần: cursor bền vững, retry đúng phần, tiếp tục sau restart, chặn acknowledgement cũ.
 - [x] Viết recursive JSON field discovery, registry merge, schema events và snapshot diff với stable-key arrays.
-- [x] Chạy `node --test tests/*.test.mjs`: **27 passed, 0 failed**.
+- [x] Chạy `node --test tests/*.test.mjs`: **31 passed, 0 failed**.
 - [ ] Tích hợp vào source modules Worker thật; hiện repo bot chỉ có bundle `worker/index.js`, không có source tree/Wrangler config/test harness.
 - [ ] Kiểm thử tương thích các outbox/history records v298 và SQLite Durable Object đang tồn tại.
 - [ ] Kiểm thử Discord thật trên điện thoại/máy tính; chỉ deploy sau khi mọi gate đạt.
