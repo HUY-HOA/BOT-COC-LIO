@@ -373,7 +373,8 @@ for (const marker of [
   "buildUnknownApiFieldInventory",
   "markExtraPollFailure"
 ]) assert.ok(source.includes(marker), `Missing required implementation marker: ${marker}`);
-assert.ok(source.includes("clipped(ownerTarget.content || item.ownerContent || item.content ||"), "Owner outbox refresh must preserve owner-specific language.");
+assert.ok(source.includes("ownerChannelContent = buildOwnerChannelTrackingContent({"), "Owner outbox refresh must normalize legacy content in the selected owner locale.");
+assert.ok(source.includes("ownerTarget.content !== ownerChannelContent"), "Owner outbox targets must receive the normalized owner-specific body.");
 assert.ok(source.includes("ownerContent: String(input.ownerContent || input.content ||"), "Owner-specific body must be persisted in the outbox.");
 assert.ok(source.includes("buildOwnerChannelTrackingContent({"), "Legacy owner outbox items must be re-rendered in owner locale.");
 assert.ok(source.includes("Number(ownerTarget.partIndex || 0) === 0"), "In-progress multi-page owner messages must not be re-rendered mid-delivery.");
