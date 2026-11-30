@@ -23,18 +23,14 @@ class MemoryStorage {
   constructor(seed = {}) {
     this.values = new Map(Object.entries(seed));
   }
-
   async get(key) {
     if (Array.isArray(key)) {
       const result = new Map();
-      for (const name of key) {
-        if (this.values.has(name)) result.set(name, this.values.get(name));
-      }
+      for (const name of key) if (this.values.has(name)) result.set(name, this.values.get(name));
       return result;
     }
     return this.values.get(key);
   }
-
   async put(key, value) {
     if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
       for (const [name, item] of Object.entries(key)) this.values.set(name, item);
@@ -42,7 +38,6 @@ class MemoryStorage {
     }
     this.values.set(key, value);
   }
-
   async delete(keys) {
     if (Array.isArray(keys)) {
       let deleted = false;
@@ -51,7 +46,6 @@ class MemoryStorage {
     }
     return this.values.delete(keys);
   }
-
   async list(options = {}) {
     const prefix = String(options.prefix || "");
     const startAfter = String(options.startAfter || "");
@@ -76,7 +70,14 @@ function makeContext(storage) {
   return { ctx, ready: () => ready };
 }
 
-async function makeGateway(storage, fetchPlan = []) {
+async function instantiateGateway(storage) {
+  const { ctx, ready } = makeContext(storage);
+  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY" });
+  await ready();
+  return gateway;
+}
+
+function installDiscordMock(fetchPlan = []) {
   const calls = [];
   const plan = [...fetchPlan];
   const originalFetch = globalThis.fetch;
@@ -84,30 +85,19 @@ async function makeGateway(storage, fetchPlan = []) {
     const url = new URL(String(input));
     const method = String(init.method || "GET").toUpperCase();
     const body = init.body ? JSON.parse(String(init.body)) : null;
-
     if (url.pathname.endsWith("/users/@me/channels") && method === "POST") {
       return Response.json({ id: DM_CHANNEL }, { status: 200 });
     }
-
-    const messageMatch = url.pathname.match(/\/channels\/(\d{16,22})\/messages$/);
-    if (messageMatch && method === "POST") {
-      const channelId = messageMatch[1];
-      calls.push({ channelId, body });
+    const match = url.pathname.match(/\/channels\/(\d{16,22})\/messages$/);
+    if (match && method === "POST") {
+      calls.push({ channelId: match[1], body });
       const status = plan.length ? plan.shift() : 200;
-      if (status >= 400) {
-        return Response.json({ message: "mock Discord failure" }, { status });
-      }
+      if (status >= 400) return Response.json({ message: "mock Discord failure" }, { status });
       return Response.json({ id: String(900000000000000000 + calls.length) }, { status: 200 });
     }
-
     throw new Error("Unexpected mocked Discord request: " + method + " " + url.pathname);
   };
-
-  const { ctx, ready } = makeContext(storage);
-  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY" });
-  await ready();
   return {
-    gateway,
     calls,
     restoreFetch() {
       globalThis.fetch = originalFetch;
@@ -178,7 +168,7 @@ async function queuePlayerEvent(gateway, storage, changes, subscriberCount = cha
       addedAt: Date.now()
     }]
   });
-  const result = await gateway.queueChangeNotification({
+  return gateway.queueChangeNotification({
     kind: "player",
     guildId: GUILD,
     tag: PLAYER_TAG,
@@ -194,16 +184,15 @@ async function queuePlayerEvent(gateway, storage, changes, subscriberCount = cha
     batchIndex: 0,
     batchCount: 1
   });
-  return result;
 }
 
-async function drainOutbox(storage, gateway, calls, maxRestarts = 20) {
+async function drainOutbox(storage, gateway, maxRestarts = 20) {
   let current = gateway;
   for (let turn = 0; turn < maxRestarts; turn += 1) {
     await current.flushChangeNotificationOutbox();
     const pending = await storage.list({ prefix: "change_alert_outbox:" });
     if (pending.size === 0) return;
-    current = (await makeGateway(storage)).gateway;
+    current = await instantiateGateway(storage);
   }
   assert.fail("Outbox did not drain within the bounded restart test window.");
 }
@@ -214,12 +203,11 @@ function messagesFor(calls, channelId) {
 
 test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
   const storage = new MemoryStorage();
-  const setup = await makeGateway(storage);
+  const mock = installDiscordMock();
   try {
-    const { gateway, calls } = setup;
+    const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
-    const changes = makeChanges(90);
-    await queuePlayerEvent(gateway, storage, changes, 90);
+    await queuePlayerEvent(gateway, storage, makeChanges(90), 90);
 
     const outbox = await storage.list({ prefix: "change_alert_outbox:" });
     assert.equal(outbox.size, 1);
@@ -239,15 +227,15 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
     assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
 
-    const restarted = (await makeGateway(storage)).gateway;
-    await drainOutbox(storage, restarted, calls);
+    const restarted = await instantiateGateway(storage);
+    await drainOutbox(storage, restarted);
 
-    const dmMessages = messagesFor(calls, DM_CHANNEL);
-    const ownerMessages = messagesFor(calls, OWNER_CHANNEL);
+    const dmMessages = messagesFor(mock.calls, DM_CHANNEL);
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
     assert.ok(dmMessages.length > 5, "DM report should be split into more than five parts");
     assert.ok(ownerMessages.length > 5, "owner report should be split into more than five parts");
-    assert.ok(dmMessages.every((text) => /\\(\d+\/\d+\\)/.test(text)));
-    assert.ok(ownerMessages.every((text) => /\\(\d+\/\d+\\)/.test(text)));
+    assert.ok(dmMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
+    assert.ok(ownerMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
 
     const allDmText = dmMessages.join("\n");
     const allOwnerText = ownerMessages.join("\n");
@@ -258,15 +246,15 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(ownerMessages.every((text) => !text.includes("Trước:") && !text.includes("Sau:")));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
-    setup.restoreFetch();
+    mock.restoreFetch();
   }
 });
 
 test("Worker retries the same failed part with the same nonce after restart", async () => {
   const storage = new MemoryStorage();
-  const setup = await makeGateway(storage, [500, 200]);
+  const mock = installDiscordMock([500]);
   try {
-    const { gateway, calls } = setup;
+    const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
     await gateway.queueChangeNotification({
       kind: "player",
@@ -298,22 +286,22 @@ test("Worker retries the same failed part with the same nonce after restart", as
     item.targets = item.targets.map((value) => value.id === target.id ? target : value);
     await storage.put(key, item);
 
-    const restarted = (await makeGateway(storage)).gateway;
+    const restarted = await instantiateGateway(storage);
     await restarted.flushChangeNotificationOutbox();
-    assert.equal(calls.length, 2);
-    assert.equal(calls[0].body.nonce, failedNonce);
-    assert.equal(calls[1].body.nonce, failedNonce);
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
-    setup.restoreFetch();
+    mock.restoreFetch();
   }
 });
 
 test("pending v298 legacy target migrates as one exact part without re-rendering", async () => {
   const storage = new MemoryStorage();
-  const setup = await makeGateway(storage);
+  const mock = installDiscordMock();
   try {
-    const { gateway, calls } = setup;
+    const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
     const eventId = "0123456789abcdef01234567";
     const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
@@ -354,12 +342,12 @@ test("pending v298 legacy target migrates as one exact part without re-rendering
     });
 
     await gateway.flushChangeNotificationOutbox();
-    assert.equal(calls.length, 1);
-    assert.equal(messageText(calls[0].body), legacyContent);
+    assert.equal(mock.calls.length, 1);
+    assert.equal(messageText(mock.calls[0].body), legacyContent);
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
     const history = await storage.get(historyKey);
     assert.equal(history[0].deliveryStatus, "delivered");
   } finally {
-    setup.restoreFetch();
+    mock.restoreFetch();
   }
 });
