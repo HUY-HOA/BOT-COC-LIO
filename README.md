@@ -84,4 +84,4 @@ Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 �
 Cloudflare đã chấp nhận module graph 7 file thành version 287 để kiểm tra upload. Version này chưa được deploy và không có preview runtime. Worker v283 vẫn nhận 100% production traffic; namespace SQLite và dữ liệu theo dõi không thay đổi.
 
 
-Module Components V2 đã được tách thành `src/ui/components_v2.js` và Cloudflare tiếp nhận module graph thành version 288 để kiểm tra. Version 288 chưa triển khai và không có preview runtime; production vẫn là v283 ở 100% traffic. Các bài test Components V2 mới được thêm nhưng chưa được chạy.
+Module Components V2 đã được tách thành `src/ui/components_v2.js` và Cloudflare tiếp nhận module graph thành version 288 để kiểm tra. Version 288 chưa triển khai và không có preview runtime; production vẫn là v283 ở 100% traffic. Đã chạy 13 tình huống trực tiếp trên đúng module Components V2 bằng Node.js 22.16.0 (13/13 đạt); file test của repo và E2E Discord vẫn chưa chạy được do CI runner chưa hoạt động.
