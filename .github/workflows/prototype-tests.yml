@@ -31,3 +31,5 @@ jobs:
         run: node --check worker/index.js
       - name: Run standalone regression tests
         run: node --test tests/*.test.mjs
+      - name: Compile isolated Worker with Wrangler dry-run
+        run: npm run build:local
