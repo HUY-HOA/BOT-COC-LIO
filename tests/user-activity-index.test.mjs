@@ -53,8 +53,8 @@ test("legacy activity IDs migrate into pages and normalize invalid/duplicate IDs
   assert.equal(meta.totalUsers, 2);
   assert.equal(meta.pageCount, 1);
   assert.deepEqual(await readUserActivityIndexPage(storage, 0, meta), [
-    "223456789012345678",
-    "123456789012345678"
+    "123456789012345678",
+    "223456789012345678"
   ]);
   assert.equal(await storage.get("user_activity_ids"), undefined);
 });

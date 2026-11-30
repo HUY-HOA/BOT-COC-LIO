@@ -171,13 +171,14 @@ test("unfollowing removes only the requested subscriber", () => {
   assert.equal(result.subscribers[0].userId, "323456789012345678");
 });
 
-test("empty subscriber ID retains the existing secret-protected whole-record removal behavior", () => {
-  const result = removeTrackingSubscriber({
+test("empty subscriber ID fails closed and preserves every subscriber", () => {
+  const source = {
     subscribers: [{ userId: "123456789012345678", channelId: "223456789012345678" }]
-  });
+  };
+  const result = removeTrackingSubscriber(source);
 
-  assert.equal(result.removed, true);
-  assert.deepEqual(result.subscribers, []);
+  assert.equal(result.removed, false);
+  assert.deepEqual(result.subscribers, source.subscribers);
 });
 
 test("tracking storage keys remain guild-scoped and unchanged", () => {
