@@ -4,7 +4,8 @@ This branch contains a standalone, testable foundation for the BOT-COC-LIO notif
 
 - `reference/notification-chunking.mjs`: lossless line-boundary chunking with explicit fail-closed behavior.
 - `reference/notification-outbox-parts.mjs`: persisted part cursor state transitions.
-- `tests/*.test.mjs`: regression tests for content preservation and restart/retry behavior.
+- `reference/schema-diff.mjs`: recursive field discovery, serializable registry merge, schema change events and safe JSON snapshot diff with stable-key arrays.
+- `tests/*.test.mjs`: regression tests for content preservation, restart/retry, dynamic schema discovery and no false removals from partial collections.
 - `reference/notification-outbox-integration.md`: exact integration points and production safety gates.
 
 Run:
