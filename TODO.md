@@ -80,3 +80,17 @@
 - Không lưu JSON thô, Player Tag trích từ JSON hoặc lịch sử JSON lên máy chủ; D1 chỉ nhận trường timer đã trích xuất để hẹn giờ.
 - Không đọc lại, sao chép hoặc thay thế Secret của Worker bot gốc. COC API token của web app phải được chủ dự án nhập riêng và lưu mã hóa.
 - Không reset Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu theo dõi bot gốc.
+
+
+## BOT-COC-LIO — tự động hóa và nghiệm thu nhánh phát triển
+
+- [x] Tách 8 module: subscriber/DM, notification filters, delivery targets, delivery policy, shared-secret, Discord interaction signature, bot owner authorization và Components V2.
+- [x] Node tests: 85/85 PASS trên GitHub Actions.
+- [x] Workers runtime integration tests: 16/16 PASS; bao gồm outbox, poll Player/Clan, alarm, DO eviction, retry và Discord nonce idempotency qua MSW.
+- [x] Wrangler `4.169.1` dry-run PASS; không deploy.
+- [x] Cloudflare chấp nhận staged version v290; xác minh lại binding `BOT_GATEWAY` vẫn dùng namespace SQLite hiện tại.
+- [x] Xác minh deployment production vẫn v283 ở 100%; không có thay đổi traffic hoặc dữ liệu.
+- [ ] Kiểm thử trên Discord thật: thêm/bỏ Player/Clan, xem danh sách/lịch sử và cấu hình DM.
+- [ ] Kiểm thử quyền chủ bot và tài khoản thường trên Discord thật.
+- [ ] Kiểm thử DM/kênh thật, thiếu quyền, 429/5xx và phản hồi bị mất; xác nhận không gửi trùng.
+- [ ] Chỉ sau khi nghiệm thu và có yêu cầu triển khai mới đưa version mới vào production.
