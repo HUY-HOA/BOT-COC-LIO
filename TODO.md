@@ -1,21 +1,24 @@
 ## Implementation branch status — 2026-12-01
 
-- [x] Tích hợp recursive API snapshot/schema registry theo endpoint, phân biệt missing/null, collection identity và response chưa hoàn tất.
-- [x] Bổ sung collector catalogue toàn cục và ranking theo cấu hình chủ bot; chỉ công bố snapshot catalogue khi phân trang hoàn tất.
-- [x] Bổ sung hàng đợi CWL theo tất cả các vòng và War Tag, xử lý từng đợt có retry.
-- [x] Bổ sung phân trang War Log và Capital Raid; lưu trạng thái cursor theo endpoint và tránh báo xóa từ trang chưa hoàn tất.
-- [x] Bổ sung event history theo từng sự kiện và outbox v3 chia nhiều phần, lưu cursor, retry cùng nonce và tiếp tục sau restart.
-- [x] Giữ nội dung/ngôn ngữ owner channel độc lập với DM; migration outbox v298 đang chờ gửi giữ nguyên nội dung cũ như một phần.
-- [x] Sửa Player collection semantics: mảng rỗng là dữ liệu có thẩm quyền; trường collection bị thiếu không tự tạo sự kiện xóa.
-- [x] Giữ Battle Log kể cả khi API không cung cấp timestamp; duy trì khóa cũ cho dữ liệu đã có timestamp và giữ Available Loot.
-- [x] CI nhánh thử nghiệm: 59/59 tests đạt; Worker syntax check đạt; Wrangler 4.169.1 dry-run đạt trên cấu hình local SQLite/placeholder riêng.
-- [ ] Kiểm thử bằng Clash of Clans API thật cho mọi endpoint đang được cấu hình; xác minh 403, 404, 429, 5xx, timeout và partial payload.
-- [ ] Kiểm thử Cloudflare Durable Object SQLite trên môi trường cô lập với fixtures tương đương record v298; kiểm tra restart, failure injection, storage batch, retry/outbox migration và rollback.
-- [ ] Kiểm thử Discord thật: DM VI/EN, owner channel locale riêng, chia trang, rate limit, retry, worker restart, duplicate nonce và quyền Guild.
-- [ ] Đo CPU, DO read/write units, số request API, độ trễ và dung lượng snapshot/outbox.
-- [ ] Chỉ hợp nhất production sau khi các cổng trên đạt và có xác nhận triển khai riêng.
+- [x] Tích hợp recursive JSON snapshot/schema registry và diff vào Worker bundle theo các endpoint Player, Clan, CWL, War detail và Global collector đã nối vào scheduler.
+- [x] Thu thập catalogue toàn cục, chi tiết league-family/location và ranking theo cấu hình chủ bot; chỉ công bố snapshot sau khi scan phân trang hoàn tất.
+- [x] Thu thập CWL qua các vòng/War Tag đã biết; giới hạn an toàn 256 War Tag và lưu hàng đợi xử lý có retry.
+- [x] Phân trang War Log và Capital Raid; lưu trạng thái cursor/retry và tránh so sánh lặp cùng trang.
+- [x] Durable outbox v3 chia phần, cursor bền vững, retry cùng nonce, tiếp tục sau restart và migration target v298 đang chờ gửi.
+- [x] Lịch sử sự kiện Player/Clan theo từng event; retention 90 ngày và legacy mirror tương thích.
+- [x] Báo cáo ngày gửi kênh owner, VI/EN độc lập, múi giờ Asia/Ho_Chi_Minh, tổng hợp Player/Clan/schema/ranking và số liệu Clash API (request/success/error/429/timeout/retry); outbox lưu trước, chia phần, retry cùng nonce sau restart.
+- [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
+- [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
+- [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
+- [x] GitHub Actions trên commit hiện tại: 61 tests (59 nền + 2 kiểm thử báo cáo ngày) dự kiến; Worker syntax check, Wrangler local dry-run và repository secret scan đều thành công. Xác nhận CI: runs 46540000126, 46539992227 và 46540000084.
+- [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
+- [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
+- [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
+- [ ] Hoàn thiện báo cáo theo mùa CWL, báo cáo định kỳ Clan/Player, backfill lịch sử Capital Raid/CWL/WarLog và các phần API chưa được collector gọi.
+- [ ] Đo CPU, DO read/write units, dung lượng DB/snapshot/outbox, request volume và độ trễ với tải gần thực tế.
+- [ ] Chỉ merge/deploy production sau khi mọi gate nghiệm thu đạt và có xác nhận phát hành riêng.
 
-**Trạng thái phát hành:** các mục [x] là mã và kiểm thử trên nhánh thử nghiệm, không phải bản đã triển khai. Worker production vẫn v298; không đổi namespace, dữ liệu SQLite, secrets, bindings, Cron hoặc Alarm.
+**Trạng thái phát hành:** PR #8 đang ở nhánh thử nghiệm; các mục [x] là code/test ở nhánh đó, không phải production. Worker production vẫn v298; không thay namespace, dữ liệu SQLite, secrets, bindings, Cron hoặc Alarm.
 
 # TODO — BOT-COC-LIO
 
