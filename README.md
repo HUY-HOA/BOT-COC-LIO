@@ -11,16 +11,22 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **296**
-- Live Version ID: `8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`
-- Live Deployment ID: `0885a3f0-ada4-4cf4-bbde-43ef8690c6bc`
+- Phiên bản Cloudflare đang chạy: **298**
+- Live Version ID: `66ea1ab6-a473-4b06-868d-e796c1670e19`
+- Live Deployment ID: `571e164a-f23a-4d40-aefb-aae8a5c63f58`
 - Tỷ lệ traffic đã xác minh: **100%**
 - Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
 - Ngày cập nhật: 2026-11-30
-- `worker/index.js` là bundle live v296 đã được cập nhật bản sửa chia lô Player/Clan theo cặp `Guild ID + Tag` và nhãn điều hướng danh sách về đúng “Bảng chính”. Bản sửa mới hiện chỉ nằm trên GitHub, **chưa triển khai lên Cloudflare**; Worker live vẫn là v296. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
+- `worker/index.js` là bundle Worker v298 đã triển khai, gồm tối ưu batch Player/Clan và Durable Object Storage. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu. Deployment hiện tại dùng chế độ DO immediate; v296 được giữ làm mốc hoàn nguyên. Telemetry sau cập nhật ghi nhận RPC/Alarm outcome ok trong cửa sổ kiểm tra ngắn; kiểm thử end-to-end trên Discord thật và đo đạc trước/sau vẫn còn thiếu.
 - File: [worker/index.js](worker/index.js)
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
+
+## Đặc tả theo dõi toàn bộ API
+
+- [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 được ghi nhận trong route catalogue, quy định thu thập mọi trường JSON, phát hiện schema mới, so sánh snapshot, xử lý phân trang, giới hạn phạm vi và 30 kiểm thử bổ sung.
+- Đây là đặc tả và ma trận nghiệm thu, **không phải bằng chứng các collector API-wide đã được triển khai**. Worker v298 hiện được ghi nhận là baseline Player/Clan.
+- Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
 
