@@ -1,6 +1,6 @@
 # BOT-COC-LIO
 
-Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đổi của Discord bot `bot-coc-lio`.
+Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đổi của Discord bot `bot-coc-lio`.
 
 ## Vai trò của từng nền tảng
 
@@ -17,7 +17,7 @@ Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đ
 - Tỷ lệ traffic đã xác minh: **100%**
 - Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
 - Ngày cập nhật: 2026-11-30
-- `worker/index.js` đã được đồng bộ theo bundle live v296; bản này bao gồm sửa lỗi Components V2, tự xác định Guild từ kênh thông báo và xử lý defer/update bảng quản trị đúng callback của Discord. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
+- `worker/index.js` là bundle live v296 đã được cập nhật thêm bản sửa chia lô Player/Clan theo cặp `Guild ID + Tag`. Bản sửa mới hiện chỉ nằm trên GitHub, **chưa triển khai lên Cloudflare**; Worker live vẫn là v296. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu.
 - File: [worker/index.js](worker/index.js)
 
 `worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
