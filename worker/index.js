@@ -6778,8 +6778,10 @@ function buildTrackedClanNotificationContent({ clanName, clanTag, changes, local
   const lines = [title];
   for (const change of Array.isArray(changes) ? changes : []) {
     const label = safeDiscordText2(language === "en" ? change.labelEn : change.labelVi);
-    const beforeValue = displayValue3(change.before, change.type, language, change.key);
-    const afterValue = displayValue3(change.after, change.type, language, change.key);
+    const beforeRaw = language === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
+    const afterRaw = language === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
+    const beforeValue = displayValue3(beforeRaw, change.type, language, change.key);
+    const afterValue = displayValue3(afterRaw, change.type, language, change.key);
     const before = change.type === "text" ? safeDiscordText2(beforeValue) : beforeValue;
     const after = change.type === "text" ? safeDiscordText2(afterValue) : afterValue;
     const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
@@ -16699,6 +16701,18 @@ var DiscordGateway = class extends DurableObject {
         const changes = diffTrackedClanSnapshots(previous, snapshot);
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
+        const departureChanges = changes.filter((change) => /^clan\\.member\\.#[0289PYLQGRJCUV]{3,15}\\.left$/.test(String(change.key || "")));
+        if (departureChanges.length) {
+          const departureQueueKey = "coc_clan_departure_queue";
+          const existingDepartureQueue = await this.ctx.storage.get(departureQueueKey);
+          const departureQueue = Array.isArray(existingDepartureQueue) ? existingDepartureQueue : [];
+          for (const departure of departureChanges) {
+            const playerTag = String(departure.key).match(/clan\\.member\\.(#[0289PYLQGRJCUV]{3,15})\\.left/)?.[1];
+            if (!playerTag || departureQueue.some((entry) => entry.guildId === guildId && entry.fromClanTag === tag && entry.playerTag === playerTag && entry.status !== "done")) continue;
+            departureQueue.push({ guildId, fromClanTag: tag, fromClanName: String(clan.name || currentRecord.name || tag), playerTag, playerName: String(departure.before || playerTag), detectedAt: Date.now(), attempts: 0, nextAttemptAt: Date.now() + 5000, status: "pending" });
+          }
+          await this.ctx.storage.put(departureQueueKey, departureQueue.slice(-500));
+        }
         const subscribers = normalizeTrackingSubscribers(currentRecord);
         if (!subscribers.length) continue;
         if (changes.length) {
@@ -16883,6 +16897,97 @@ var DiscordGateway = class extends DurableObject {
       await this.ctx.storage.setAlarm(target);
     }
   }
+  async pollClanDepartureQueue(batchSize = 2) {
+    const queueKey = "coc_clan_departure_queue";
+    const stored = await this.ctx.storage.get(queueKey);
+    const queue = Array.isArray(stored) ? stored : [];
+    if (!queue.length) return { checked: 0, notified: 0, pending: 0 };
+    const now = Date.now();
+    const selectedIndexes = [];
+    for (let index = 0; index < queue.length && selectedIndexes.length < Math.max(1, Math.min(3, Math.floor(Number(batchSize) || 2))); index++) {
+      const entry = queue[index];
+      if (entry?.status !== "done" && Number(entry?.nextAttemptAt || 0) <= now) selectedIndexes.push(index);
+    }
+    let checked = 0;
+    let notified = 0;
+    for (const index of selectedIndexes) {
+      const entry = queue[index];
+      try {
+        const player = await this.cocTrackingRequest("/players/" + tagPath(entry.playerTag));
+        const currentClanTag = textOrNull(player?.clan?.tag, 20)?.toUpperCase() || "";
+        const sourceClanTag = String(entry.fromClanTag || "").toUpperCase();
+        if (currentClanTag === sourceClanTag) {
+          if (Number(entry.attempts || 0) < 5) {
+            entry.attempts = Number(entry.attempts || 0) + 1;
+            entry.nextAttemptAt = Date.now() + 60000;
+            entry.status = "pending";
+          } else {
+            entry.status = "done";
+            entry.completedAt = Date.now();
+          }
+          checked++;
+          continue;
+        }
+        const tracked = await this.ctx.storage.get("tracked_clans") || {};
+        const record = tracked[entry.guildId]?.[sourceClanTag] || null;
+        const subscribers = normalizeTrackingSubscribers(record);
+        if (record && subscribers.length) {
+          const currentClanName = textOrNull(player?.clan?.name, 80) || currentClanTag;
+          const currentClanTextVi = currentClanTag ? currentClanName + " (" + currentClanTag + ")" : "Không thuộc Hội";
+          const currentClanTextEn = currentClanTag ? currentClanName + " (" + currentClanTag + ")" : "Not in a clan";
+          const change = {
+            key: "clan.member." + entry.playerTag + ".currentClan",
+            type: "text",
+            labelVi: "Hội hiện tại sau khi rời",
+            labelEn: "Current clan after leaving",
+            before: entry.fromClanName + " (" + sourceClanTag + ")",
+            after: currentClanTextVi,
+            beforeVi: entry.fromClanName + " (" + sourceClanTag + ")",
+            afterVi: currentClanTextVi,
+            beforeEn: entry.fromClanName + " (" + sourceClanTag + ")",
+            afterEn: currentClanTextEn
+          };
+          const baseLocale = subscribers[0]?.locale || record.locale || "vi";
+          const content = buildTrackedClanNotificationContent({ clanName: entry.fromClanName, clanTag: sourceClanTag, changes: [change], locale: baseLocale });
+          const localizedSubscribers = subscribers.map((subscriber) => ({
+            ...subscriber,
+            content: buildTrackedClanNotificationContent({ clanName: entry.fromClanName, clanTag: sourceClanTag, changes: [change], locale: subscriber.locale })
+          }));
+          await this.queueChangeNotification({
+            kind: "clan",
+            guildId: entry.guildId,
+            tag: sourceClanTag,
+            channelId: String(record.channelId || subscribers[0].channelId),
+            subscribers: localizedSubscribers,
+            locale: baseLocale,
+            content,
+            changes: [change],
+            iconUrl: ""
+          });
+          notified++;
+        }
+        entry.status = "done";
+        entry.completedAt = Date.now();
+        entry.nextAttemptAt = 0;
+        checked++;
+      } catch (error) {
+        entry.attempts = Number(entry.attempts || 0) + 1;
+        if (entry.attempts >= 6) {
+          entry.status = "done";
+          entry.completedAt = Date.now();
+          entry.lastError = String(error?.message || error).slice(0, 120);
+        } else {
+          entry.status = "pending";
+          entry.nextAttemptAt = Date.now() + Math.min(30 * 60 * 1000, 15000 * 2 ** entry.attempts);
+          entry.lastError = String(error?.message || error).slice(0, 120);
+        }
+        if (error?.code !== "COC_RATE_LIMITED") console.warn("BOT-COC-LIO departed Player lookup retry:", String(error?.message || error).slice(0, 120));
+      }
+    }
+    const pending = queue.filter((entry) => entry?.status !== "done");
+    await this.ctx.storage.put(queueKey, pending.slice(-500));
+    return { checked, notified, pending: pending.length };
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -16915,9 +17020,10 @@ var DiscordGateway = class extends DurableObject {
         earlyDelivery = await run(() => this.flushChangeNotificationOutbox());
       }
     }
+    const departures = await run(() => this.pollClanDepartureQueue(2));
     const delivery = await run(() => this.flushChangeNotificationOutbox());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery
+      at: Date.now(), players, clans, departures, delivery, earlyDelivery
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
