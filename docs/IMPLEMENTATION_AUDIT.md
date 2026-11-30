@@ -382,10 +382,10 @@ Production vẫn v283; chưa upload version 285, chưa tạo deployment.
 Rà soát module graph phát hiện `worker/index.js` còn import `src/security/discord_interaction.js`; file này được bổ sung vào manifest build/test.
 
 - Module đã tồn tại trên nhánh; kiểm tra nội dung xác minh Ed25519 dùng `X-Signature-Ed25519`, `X-Signature-Timestamp`, body byte nguyên gốc và giới hạn lệch thời gian mặc định 5 phút.
-- Đã thêm `tests/discord-interaction-security.test.mjs` gồm 5 case: chữ ký hợp lệ, body bị sửa, timestamp quá cũ, header/key/body không hợp lệ, và timestamp đúng biên 5 phút.
+- Đã thêm `tests/discord-interaction-security.test.mjs` gồm 8 test: chữ ký hợp lệ, body bị sửa, chữ ký giả, timestamp quá hạn, timestamp ở biên, key/signature/timestamp sai định dạng, thiếu header/body sai kiểu và tham số đồng hồ không hợp lệ.
 - Đã thêm module vào `package.json` syntax-check và thêm contract test để bảo vệ import.
 - Manifest module hiện gồm 7 file (Worker entrypoint + 6 source modules). Rà soát toàn bộ import path: **8/8 import được phân giải**, không còn module nội bộ bị thiếu; import platform duy nhất là `cloudflare:workers`.
-- Test của module Ed25519 chưa được xác nhận chạy bởi GitHub Actions vì runner vẫn failure trước khi có steps. Không đánh dấu test mới là PASS cho đến khi Node test thực thi.
+- Test Ed25519 đã chạy thành công trong GitHub Actions run `46399874259`: 8/8 case PASS, cùng toàn bộ suite 62/62.
 
 
 ## 19. Cloudflare module validation v287 (2026-11-30)
@@ -415,3 +415,32 @@ Rà soát module graph phát hiện `worker/index.js` còn import `src/security/
 - PASS: v283 vẫn phục vụ 100% production traffic.
 - NOT TESTED: thực thi HTTP/Discord interaction trực tiếp trên v287 vì metadata không cung cấp preview.
 - NOT DONE: deploy v287; không áp dụng migration; không thay đổi dữ liệu.
+
+
+## 20. CI chính thức thành công, loại cảnh báo cấu hình và cập nhật Actions (2026-11-30)
+
+GitHub Actions run `46399874259` trên commit `1516606129971331cf0168a8ebac3bc7a9a8e807` đã hoàn tất `success`:
+- Checkout/Setup Node và cài dependency: PASS.
+- Node syntax check Worker entrypoint + 6 source modules: PASS.
+- `node --test tests/*.test.mjs`: **62 tests, 62 pass, 0 fail**.
+- `wrangler deploy --dry-run` với Wrangler `4.169.1`: PASS; tổng upload 1097.75 KiB / gzip 235.80 KiB; chỉ có binding `BOT_GATEWAY (DiscordGateway)`; dry-run dừng trước deploy.
+- Suite có đủ 8 test chữ ký Discord Ed25519: chữ ký hợp lệ, body/signature bị sửa, timestamp quá hạn/ở biên, key/header/body sai và tham số clock sai.
+
+### Sửa warning và cập nhật GitHub Actions
+- Đã bỏ `usage_model` khỏi cấp cao nhất của `wrangler.jsonc` vì Wrangler 4.169.1 báo field không hợp lệ; runtime live vẫn báo usage model `standard`.
+- Run sau thay đổi config tiếp tục đạt **62/62 test** và Wrangler dry-run PASS, không còn warning `usage_model`.
+- Đã cập nhật `actions/checkout` từ `v4` lên `v7.0.1`, `actions/setup-node` từ `v4` lên `v7.1.0` để dùng release chạy Node 24, loại cảnh báo deprecated Node 20.
+- Tạm workflow chẩn đoán runner đã được chạy thành công và sau đó xóa khỏi repo. `.github/workflows/runner-diagnostic.yml` không còn trong nhánh.
+- CI workflow chỉ cài dependency, kiểm tra cú pháp, chạy tests và dry-run build; không có bước deploy.
+
+### Các version Cloudflare đang tồn tại
+- Version `286` ID `8b3742e5-67fe-4edb-ad35-e0db30083d0c`: upload module graph trước đó, không deploy.
+- Version `287` ID `b48aa688-89a1-49fe-b988-d277ffc7256b`: upload module graph 7 file đã ghi tại mục 19, không deploy.
+- Latest deployment vẫn `c3288ab3-e71b-445f-b06b-886a7c84ca55`, trỏ version v283 `fbf81352-e42c-4a76-b36b-0fdd3811aaab` ở 100% traffic.
+- GitHub `main` vẫn ở baseline v283; nhánh `work/complete-bot-spec` chưa merge. Không đổi Worker production, không đổi DO namespace/migration/secrets/dữ liệu.
+
+### Cổng còn mở
+- Wrangler dry-run chứng minh parse/module bundling/package và config ở local CI; chưa phải runtime E2E.
+- Chưa kiểm thử Discord thật trên bot account, DM thực tế, owner channel thực tế, lỗi/retry ở mạng Discord hoặc Cron/Alarm chạy theo thời gian.
+- Version 286/287 chưa có preview URL (`has_preview: false`), vì vậy chưa chạy smoke test HTTP trên version chưa deploy.
+- Không deploy v284+ và không promote version 286/287.
