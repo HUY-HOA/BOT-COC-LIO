@@ -773,6 +773,135 @@ test("Worker schema snapshots use stable identity for War Tags and typed Player 
   assert.equal(playerChanges.length, 0, "Player House elements use (type, id), not array position or name alone");
 });
 
+test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const detectedAt = Date.UTC(2026, 11, 1, 12, 34, 56);
+    await storage.put({
+      ["tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001"]: {
+        eventId: "aaaaaaaaaaaaaaaaaaaaaaaa",
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        entityName: "Daily Player",
+        detectedAt,
+        deliveryStatus: "delivered",
+        changes: [{
+          key: "api.profile.newField.FIELD_DISCOVERED",
+          apiSchemaEndpoint: "profile",
+          labelVi: "Trường API mới",
+          labelEn: "New API field",
+          before: "missing",
+          after: "true"
+        }]
+      },
+      ["tracked_clan_history_event:" + GUILD + ":#8VV:0002"]: {
+        eventId: "bbbbbbbbbbbbbbbbbbbbbbbb",
+        kind: "clan",
+        guildId: GUILD,
+        tag: "#8VV",
+        entityName: "Daily Clan",
+        detectedAt: detectedAt + 1000,
+        deliveryStatus: "delivered",
+        changes: [{
+          key: "api.rank_p_global.rank.RANK_CHANGED",
+          apiSchemaEndpoint: "rank_p_global",
+          labelVi: "Thứ hạng thay đổi",
+          labelEn: "Ranking changed",
+          before: "5",
+          after: "2"
+        }]
+      }
+    });
+
+    const result = await gateway.runDailyTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.reportDay, "2026-12-01");
+    assert.equal(result.events, 2);
+    assert.equal(result.parts, 1);
+    assert.equal(mock.calls.length, 1);
+    const sent = mock.calls[0].body;
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    assert.equal(sent.enforce_nonce, true);
+    assert.deepEqual(sent.allowed_mentions, { parse: [] });
+    assert.match(sent.content, /DAILY TRACKING REPORT/);
+    assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Changes: 2/);
+    assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
+    assert.match(sent.content, /Daily Player/);
+    assert.match(sent.content, /Daily Clan/);
+    assert.match(sent.content, /New API field: missing → true/);
+    assert.match(sent.content, /Ranking changed: 5 → 2/);
+    assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
+
+    const again = await gateway.runDailyTrackingReport();
+    assert.equal(again.state, "idle");
+    assert.equal(mock.calls.length, 1, "a completed day must not be sent twice");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("daily report resumes the same part and nonce after a Discord failure and restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await storage.put("tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001", {
+      eventId: "cccccccccccccccccccccccc",
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      entityName: "Retry Daily Player",
+      detectedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      changes: [{
+        key: "townHallLevel",
+        labelVi: "Nhà chính",
+        labelEn: "Town Hall",
+        before: "18",
+        after: "19"
+      }]
+    });
+
+    const failed = await gateway.runDailyTrackingReport();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportKey = "tracking_daily_report_outbox:2026-12-01";
+    let state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 0);
+    assert.equal(state.status, "pending");
+    const failedNonce = state.currentNonce;
+    assert.ok(failedNonce);
+
+    state.nextAttemptAt = 0;
+    state.leaseUntil = 0;
+    await storage.put(reportKey, state);
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.runDailyTrackingReport();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 1);
+    assert.equal(state.status, "delivered");
+    assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 
 
 }
