@@ -16028,7 +16028,8 @@ var DiscordGateway = class extends DurableObject {
     }
     const raw = JSON.stringify(payload);
     if (typeof raw !== "string") throw new TypeError("API response is not JSON serializable.");
-    const byteLength = new TextEncoder().encode(raw).byteLength;
+    const encoder = new TextEncoder();
+    const byteLength = encoder.encode(raw).byteLength;
     const root = "coc_api_snapshot:" + safeKind + ":" + safeGuild + ":" + safeTag.slice(1) + ":" + safeEndpoint;
     const headKey = root + ":head";
     const registryKey = root + ":fields";
@@ -16036,46 +16037,33 @@ var DiscordGateway = class extends DurableObject {
     if (byteLength > 524288) {
       throw new RangeError("API snapshot exceeds the 512 KiB per-response safety budget; snapshot was not truncated.");
     }
-    const digestBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    const digestBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(raw));
     const digest = Array.from(new Uint8Array(digestBuffer)).map((value) => value.toString(16).padStart(2, "0")).join("");
     const version = digest.slice(0, 24);
     const previousHead = await this.ctx.storage.get(headKey);
-    if (previousHead?.currentVersion !== version) {
-      const chunks = {};
-      const chunkPrefix = root + ":v:" + version + ":";
-      const chunkSize = 12000;
-      let chunkCount = 0;
-      for (let offset = 0; offset < raw.length; offset += chunkSize) {
-        chunks[chunkPrefix + String(chunkCount).padStart(3, "0")] = raw.slice(offset, offset + chunkSize);
-        chunkCount++;
+    let previousPayload = null;
+    const previousVersion = String(previousHead?.currentVersion || "");
+    if (previousVersion && previousVersion !== version) {
+      const previousChunkCount = Number(previousHead?.chunkCount || 0);
+      if (!Number.isInteger(previousChunkCount) || previousChunkCount < 1 || previousChunkCount > 64) {
+        throw new Error("Previous API snapshot manifest is invalid; refusing to overwrite it.");
       }
-      if (chunkCount < 1 || chunkCount > 64) throw new RangeError("API snapshot chunk count is outside the safe storage budget.");
-      await this.ctx.storage.put(chunks);
-      const head = {
-        schemaVersion: 1,
-        endpoint: safeEndpoint,
-        currentVersion: version,
-        previousVersion: String(previousHead?.currentVersion || ""),
-        sha256: digest,
-        byteLength,
-        chunkCount,
-        complete: complete === true,
-        observedAt: Date.now()
-      };
-      await this.ctx.storage.put(headKey, head);
-      const oldVersions = await this.ctx.storage.list({ prefix: root + ":v:" });
-      const keep = new Set([head.currentVersion, head.previousVersion].filter(Boolean));
-      const remove = [];
-      for (const key of oldVersions.keys()) {
-        const suffix = String(key).slice((root + ":v:").length);
-        const storedVersion = suffix.split(":")[0];
-        if (!keep.has(storedVersion)) remove.push(key);
+      const previousPrefix = root + ":v:" + previousVersion + ":";
+      const previousKeys = Array.from({ length: previousChunkCount }, (_, index) => previousPrefix + String(index).padStart(3, "0"));
+      const previousChunks = await this.ctx.storage.get(previousKeys);
+      let previousRaw = "";
+      for (const key of previousKeys) {
+        const chunk = previousChunks.get(key);
+        if (typeof chunk !== "string") throw new Error("Previous API snapshot chunk is missing; refusing to overwrite it.");
+        previousRaw += chunk;
       }
-      if (remove.length) await this.ctx.storage.delete(remove);
-    } else {
-      await this.ctx.storage.put(headKey, { ...previousHead, observedAt: Date.now(), complete: complete === true });
+      const previousDigestBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(previousRaw));
+      const previousDigest = Array.from(new Uint8Array(previousDigestBuffer)).map((value) => value.toString(16).padStart(2, "0")).join("");
+      if (previousDigest !== previousHead.sha256) throw new Error("Previous API snapshot checksum mismatch; refusing to overwrite it.");
+      previousPayload = JSON.parse(previousRaw);
     }
 
+    const now = Date.now();
     const registry = await this.ctx.storage.get(registryKey);
     const rows = Array.isArray(registry) ? registry : [];
     const byPath = new Map(rows.filter((row) => row && typeof row.path === "string").map((row) => [row.path, {
@@ -16096,27 +16084,180 @@ var DiscordGateway = class extends DurableObject {
       }
     };
     visit(payload, "$", null, 0);
-    const now = Date.now();
+
+    const MISSING = Symbol("missing");
+    const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+    const jsonType = (value) => value === MISSING ? "missing" : value === null ? "null" : Array.isArray(value) ? "array" : isObject(value) ? "object" : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : typeof value;
+    const valueText = (value) => value === MISSING ? "Không có trường" : value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    const getPath = (value, path) => path.split(".").reduce((current, key) => current && typeof current === "object" ? current[key] : undefined, value);
+    const arrayIdentityFields = (items) => {
+      if (!items.length || !items.every(isObject)) return null;
+      const candidates = [
+        ["order", "attackerTag", "defenderTag"],
+        ["battleTimestamp", "attack", "opponentPlayerTag", "battleType"],
+        ["endTime", "clan.tag", "opponent.tag"],
+        ["startTime", "endTime"],
+        ["village", "name"],
+        ["tag"],
+        ["warTag"],
+        ["id"],
+        ["name"]
+      ];
+      for (const fields of candidates) {
+        if (!items.every((item) => fields.every((field) => {
+          const value = getPath(item, field);
+          return value !== undefined && value !== null && value !== "";
+        }))) continue;
+        const keys = items.map((item) => JSON.stringify(fields.map((field) => getPath(item, field))));
+        if (new Set(keys).size === keys.length) return fields;
+      }
+      return null;
+    };
+    const displayPath = (path) => String(path || "$").replace(/\[([^\]]+)\]/g, "[$1]");
+    const diffEvents = [];
+    const addDiff = (eventType, path, before, after, identity = "") => {
+      if (diffEvents.length >= 5000) throw new RangeError("API recursive diff exceeds 5000 events; no partial event set was returned.");
+      const beforeType = jsonType(before);
+      const afterType = jsonType(after);
+      const valueType = after !== MISSING && (typeof after === "number" || typeof before === "number") ? "number"
+        : after !== MISSING && (typeof after === "boolean" || typeof before === "boolean") ? "boolean" : "text";
+      const labelVi = (eventType === "ADDED" ? "Trường/dữ liệu API mới" : eventType === "REMOVED" ? "Trường/dữ liệu API không còn" : eventType === "INCREASED" ? "Dữ liệu API tăng" : eventType === "DECREASED" ? "Dữ liệu API giảm" : eventType === "STATUS_CHANGED" ? "Trạng thái API thay đổi" : eventType === "FIELD_TYPE_CHANGED" ? "Kiểu dữ liệu API thay đổi" : "Dữ liệu API cập nhật") + " • " + safeEndpoint + " • " + displayPath(path);
+      const labelEn = (eventType === "ADDED" ? "New API data" : eventType === "REMOVED" ? "API data no longer present" : eventType === "INCREASED" ? "API value increased" : eventType === "DECREASED" ? "API value decreased" : eventType === "STATUS_CHANGED" ? "API status changed" : eventType === "FIELD_TYPE_CHANGED" ? "API field type changed" : "API data updated") + " • " + safeEndpoint + " • " + displayPath(path);
+      const eventKey = "diff|" + previousVersion + "|" + version + "|" + path + "|" + eventType + "|" + identity;
+      diffEvents.push({
+        eventKey,
+        endpoint: safeEndpoint,
+        path,
+        eventType,
+        beforeType,
+        afterType,
+        beforeValue: before === MISSING ? "Không có trường" : valueText(before),
+        afterValue: after === MISSING ? "Không có trường" : valueText(after),
+        detectedAt: now,
+        change: {
+          key: "api." + safeEndpoint + "." + path + "." + eventType,
+          type: valueType,
+          labelVi,
+          labelEn,
+          before: before === MISSING ? "Không có trường" : valueText(before),
+          after: after === MISSING ? "Không có trường" : valueText(after),
+          apiSchemaEventKey: eventKey,
+          apiSchemaEndpoint: safeEndpoint
+        }
+      });
+    };
+    const walk = (before, after, path, depth = 0, identity = "") => {
+      if (depth > 24) throw new RangeError("API recursive diff exceeded its safe depth.");
+      if (before === MISSING && after === MISSING) return;
+      if (before === MISSING || after === MISSING) {
+        if (before === MISSING && isObject(after)) {
+          const keys = Object.keys(after).sort();
+          if (!keys.length) addDiff("ADDED", path, before, after, identity);
+          else for (const key of keys) walk(MISSING, after[key], path === "$" ? key : path + "." + key, depth + 1, identity);
+          return;
+        }
+        if (after === MISSING && isObject(before)) {
+          if (!complete) return;
+          const keys = Object.keys(before).sort();
+          if (!keys.length) addDiff("REMOVED", path, before, after, identity);
+          else for (const key of keys) walk(before[key], MISSING, path === "$" ? key : path + "." + key, depth + 1, identity);
+          return;
+        }
+        if (before === MISSING && Array.isArray(after) && after.length) {
+          const fields = arrayIdentityFields(after);
+          if (fields) {
+            for (const item of after) {
+              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              walk(MISSING, item, path + "[" + key + "]", depth + 1, key);
+            }
+            return;
+          }
+        }
+        if (after === MISSING && Array.isArray(before) && complete && before.length) {
+          const fields = arrayIdentityFields(before);
+          if (fields) {
+            for (const item of before) {
+              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              walk(item, MISSING, path + "[" + key + "]", depth + 1, key);
+            }
+            return;
+          }
+        }
+        if (after === MISSING && !complete) return;
+        addDiff(before === MISSING ? "ADDED" : "REMOVED", path, before, after, identity);
+        return;
+      }
+      const beforeType = jsonType(before);
+      const afterType = jsonType(after);
+      if (beforeType !== afterType) {
+        addDiff("FIELD_TYPE_CHANGED", path, before, after, identity);
+        return;
+      }
+      if (isObject(before) && isObject(after)) {
+        const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+        for (const key of keys) {
+          const oldExists = Object.prototype.hasOwnProperty.call(before, key);
+          const newExists = Object.prototype.hasOwnProperty.call(after, key);
+          walk(oldExists ? before[key] : MISSING, newExists ? after[key] : MISSING, path === "$" ? key : path + "." + key, depth + 1, identity);
+        }
+        return;
+      }
+      if (Array.isArray(before) && Array.isArray(after)) {
+        if (!before.length && !after.length) return;
+        const fields = arrayIdentityFields(before.length ? before : after);
+        if (fields && (!before.length || arrayIdentityFields(before)) && (!after.length || arrayIdentityFields(after))) {
+          const makeMap = (items) => {
+            const map = new Map();
+            for (const item of items) {
+              const key = JSON.stringify(fields.map((field) => getPath(item, field)));
+              if (map.has(key)) throw new TypeError("Duplicate stable API array identity at " + path + ".");
+              map.set(key, item);
+            }
+            return map;
+          };
+          const oldMap = makeMap(before), newMap = makeMap(after);
+          const keys = [...new Set([...oldMap.keys(), ...newMap.keys()])].sort();
+          for (const key of keys) {
+            const oldValue = oldMap.has(key) ? oldMap.get(key) : MISSING;
+            const newValue = newMap.has(key) ? newMap.get(key) : MISSING;
+            walk(oldValue, newValue, path + "[" + key + "]", depth + 1, key);
+          }
+          return;
+        }
+        const oldText = JSON.stringify(before), newText = JSON.stringify(after);
+        if (oldText !== newText) addDiff("UPDATED", path, before, after, identity);
+        return;
+      }
+      if (Object.is(before, after)) return;
+      let eventType = "UPDATED";
+      if (typeof before === "number" && typeof after === "number") eventType = after > before ? "INCREASED" : after < before ? "DECREASED" : "UPDATED";
+      else if (typeof before === "boolean" && typeof after === "boolean") eventType = "STATUS_CHANGED";
+      addDiff(eventType, path, before, after, identity);
+    };
+
+    if (previousPayload !== null && previousVersion !== version) {
+      walk(previousPayload, payload, "$");
+    }
+
     const nextRegistry = [];
     const pending = await this.ctx.storage.get(pendingKey);
     const pendingEvents = Array.isArray(pending) ? pending : [];
     const pendingById = new Map(pendingEvents.filter((event) => event && typeof event.eventKey === "string").map((event) => [event.eventKey, event]));
-    const newEvents = [];
+    const schemaChangesByPath = new Set(diffEvents.map((event) => event.path));
     for (const field of observed.values()) {
       const prior = byPath.get(field.path);
       if (!prior) {
-        const event = {
-          eventKey: safeEndpoint + "|" + field.path + "|" + field.type,
-          endpoint: safeEndpoint,
-          path: field.path,
-          eventType: "FIELD_DISCOVERED",
-          beforeType: "Chưa ghi nhận",
-          afterType: field.type,
-          detectedAt: now
-        };
-        if (!pendingById.has(event.eventKey)) {
-          pendingById.set(event.eventKey, event);
-          newEvents.push(event);
+        if (previousVersion && !schemaChangesByPath.has(field.path)) {
+          const event = {
+            eventKey: "schema|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
+            endpoint: safeEndpoint,
+            path: field.path,
+            eventType: "FIELD_DISCOVERED",
+            beforeType: "Chưa ghi nhận",
+            afterType: field.type,
+            detectedAt: now
+          };
+          if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
         }
         byPath.set(field.path, {
           path: field.path,
@@ -16124,13 +16265,15 @@ var DiscordGateway = class extends DurableObject {
           types: [field.type],
           firstSeenAt: now,
           lastSeenAt: now,
-          observations: 1
+          observations: 1,
+          missingCount: 0,
+          removedAt: 0
         });
       } else {
         const types = new Set(prior.types || []);
-        if (!types.has(field.type)) {
+        if (!types.has(field.type) && !schemaChangesByPath.has(field.path)) {
           const event = {
-            eventKey: safeEndpoint + "|" + field.path + "|" + field.type,
+            eventKey: "schema-type|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
             endpoint: safeEndpoint,
             path: field.path,
             eventType: "FIELD_TYPE_CHANGED",
@@ -16138,41 +16281,122 @@ var DiscordGateway = class extends DurableObject {
             afterType: field.type,
             detectedAt: now
           };
-          if (!pendingById.has(event.eventKey)) {
-            pendingById.set(event.eventKey, event);
-            newEvents.push(event);
-          }
-          types.add(field.type);
+          if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
         }
+        if (prior.removedAt && !schemaChangesByPath.has(field.path)) {
+          const event = {
+            eventKey: "schema-returned|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
+            endpoint: safeEndpoint,
+            path: field.path,
+            eventType: "FIELD_DISCOVERED",
+            beforeType: "Previously absent",
+            afterType: field.type,
+            detectedAt: now
+          };
+          if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
+        }
+        types.add(field.type);
         byPath.set(field.path, {
           ...prior,
           parentPath: prior.parentPath ?? field.parentPath,
           types: [...types].sort(),
           firstSeenAt: Number(prior.firstSeenAt || now),
           lastSeenAt: now,
-          observations: Number(prior.observations || 0) + 1
+          observations: Number(prior.observations || 0) + 1,
+          missingCount: 0,
+          removedAt: 0
         });
+      }
+    }
+    for (const [path, prior] of byPath) {
+      if (observed.has(path)) continue;
+      if (complete === true && (!prior.parentPath || observed.has(prior.parentPath))) {
+        const missingCount = Number(prior.missingCount || 0) + 1;
+        let removedAt = Number(prior.removedAt || 0);
+        if (missingCount >= 2 && !removedAt && !schemaChangesByPath.has(path)) {
+          const event = {
+            eventKey: "schema-removed|" + safeEndpoint + "|" + path,
+            endpoint: safeEndpoint,
+            path,
+            eventType: "FIELD_REMOVED",
+            beforeType: (prior.types || []).join(" / ") || "unknown",
+            afterType: "Không còn xuất hiện",
+            detectedAt: now
+          };
+          if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
+          removedAt = now;
+        }
+        byPath.set(path, { ...prior, missingCount, removedAt });
       }
     }
     for (const row of byPath.values()) nextRegistry.push(row);
     nextRegistry.sort((left, right) => left.path.localeCompare(right.path));
     if (nextRegistry.length > 5000) throw new RangeError("API field registry exceeds its 5000-path budget.");
+    for (const event of diffEvents) pendingById.set(event.eventKey, event);
     const nextPending = [...pendingById.values()];
-    if (nextPending.length > 5000) throw new RangeError("API schema pending-event queue exceeds its safe budget; events were not discarded.");
-    await this.ctx.storage.put({
+    if (nextPending.length > 5000) throw new RangeError("API pending-event queue exceeds its safe budget; events were not discarded.");
+    const pendingBytes = encoder.encode(JSON.stringify(nextPending)).byteLength;
+    if (pendingBytes > 220000) throw new RangeError("API pending-event queue exceeds the safe Durable Object storage budget; events were not discarded.");
+
+    const writeEntries = {
       [registryKey]: nextRegistry,
       [pendingKey]: nextPending
+    };
+    let newHead = previousHead || {};
+    if (previousVersion !== version) {
+      const chunkPrefix = root + ":v:" + version + ":";
+      const chunkSize = 12000;
+      let chunkCount = 0;
+      for (let offset = 0; offset < raw.length; offset += chunkSize) {
+        writeEntries[chunkPrefix + String(chunkCount).padStart(3, "0")] = raw.slice(offset, offset + chunkSize);
+        chunkCount++;
+      }
+      if (chunkCount < 1 || chunkCount > 64) throw new RangeError("API snapshot chunk count is outside the safe storage budget.");
+      newHead = {
+        schemaVersion: 1,
+        endpoint: safeEndpoint,
+        currentVersion: version,
+        previousVersion,
+        sha256: digest,
+        byteLength,
+        chunkCount,
+        complete: complete === true,
+        observedAt: now
+      };
+    } else {
+      newHead = { ...previousHead, observedAt: now, complete: complete === true };
+    }
+    writeEntries[headKey] = newHead;
+    await this.ctx.storage.put(writeEntries);
+    if (previousVersion !== version) {
+      const oldVersions = await this.ctx.storage.list({ prefix: root + ":v:" });
+      const keep = new Set([version, previousVersion].filter(Boolean));
+      const remove = [];
+      for (const key of oldVersions.keys()) {
+        const suffix = String(key).slice((root + ":v:").length);
+        const storedVersion = suffix.split(":")[0];
+        if (!keep.has(storedVersion)) remove.push(key);
+      }
+      if (remove.length) await this.ctx.storage.delete(remove);
+    }
+    return nextPending.map((event) => {
+      const isSchema = event.eventType === "FIELD_DISCOVERED" || event.eventType === "FIELD_REMOVED" || event.eventType === "FIELD_TYPE_CHANGED";
+      const type = event.change?.type || "text";
+      const before = event.change ? event.change.before : event.beforeValue !== undefined ? event.beforeValue : event.beforeType;
+      const after = event.change ? event.change.after : event.afterValue !== undefined ? event.afterValue : event.afterType;
+      const labelVi = event.change?.labelVi || ((event.eventType === "FIELD_DISCOVERED" ? "Phát hiện trường API mới" : event.eventType === "FIELD_REMOVED" ? "Trường API không còn xuất hiện" : "Kiểu dữ liệu API thay đổi") + " • " + safeEndpoint + " • " + displayPath(event.path));
+      const labelEn = event.change?.labelEn || ((event.eventType === "FIELD_DISCOVERED" ? "New API field discovered" : event.eventType === "FIELD_REMOVED" ? "API field no longer observed" : "API field type changed") + " • " + safeEndpoint + " • " + displayPath(event.path));
+      return {
+        key: "api." + safeEndpoint + "." + event.path + "." + event.eventType,
+        type,
+        labelVi,
+        labelEn,
+        before: before === undefined ? "—" : before,
+        after: after === undefined ? "—" : after,
+        apiSchemaEventKey: event.eventKey,
+        apiSchemaEndpoint: safeEndpoint
+      };
     });
-    return nextPending.map((event) => ({
-      key: "api_schema." + safeEndpoint + "." + event.path + "." + event.eventType,
-      type: "text",
-      labelVi: (event.eventType === "FIELD_DISCOVERED" ? "Phát hiện trường API mới" : "Kiểu dữ liệu API thay đổi") + " • " + safeEndpoint + " • " + event.path,
-      labelEn: (event.eventType === "FIELD_DISCOVERED" ? "New API field discovered" : "API field type changed") + " • " + safeEndpoint + " • " + event.path,
-      before: event.beforeType,
-      after: event.afterType,
-      apiSchemaEventKey: event.eventKey,
-      apiSchemaEndpoint: safeEndpoint
-    }));
   }
   async acknowledgeApiSchemaChanges(kind, guildId, tag, endpoint, eventKeys) {
     const safeTag = kind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
