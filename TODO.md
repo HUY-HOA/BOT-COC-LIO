@@ -12,7 +12,7 @@
 
 - [x] Bỏ các thẻ mô tả dài và phần chân trang trong bảng điều khiển chính; giữ một tiêu đề và dòng mô tả ngắn.
 - [x] Thay menu nhóm trung gian bằng nút trực tiếp: Tra cứu người chơi, Tra cứu bang hội, Theo dõi người chơi, Theo dõi bang hội, Danh sách người chơi, Danh sách bang hội, Thông báo DM và Làm mới.
-- [x] Tra cứu người chơi và bang hội mở form nhập Player Tag/Clan Tag hoặc tên hội trực tiếp; không cần vào menu chọn loại tra cứu.
+- [x] Tra cứu Player/Clan ở web app; bot Discord không cung cấp chức năng tra cứu.
 - [x] Danh sách người chơi/bang hội mở trực tiếp từ bảng điều khiển.
 - [x] Giữ nút quản trị chỉ cho chủ bot và nút mở Activity nếu cấu hình Activity được bật.
 - [x] Deploy Cloudflare Worker version 277, version ID `ef9aeff2-ad10-4a83-bb28-930b190e2785`, deployment ID `bfa5362e-7afe-4435-91c6-06b98fe47123`, 100% traffic.
@@ -20,6 +20,8 @@
 - [ ] Kiểm thử thao tác thật trên Discord mobile, nhất là hai form tra cứu và hai nút mở danh sách.
 
 ## Web dashboard riêng — trạng thái 2026-11-30
+
+- [x] Trên điện thoại, chừa 150 px phía trên để tránh nút hệ thống che header; header và thanh điều hướng sticky nằm bên dưới vùng này.
 
 ### Đã triển khai trên Worker `bot-coc-lio-dashboard`
 
