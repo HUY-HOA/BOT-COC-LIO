@@ -81,5 +81,6 @@ BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tà
 - Nhánh kiểm thử riêng: `work/spec-completion-main-reconciled`.
 - Worker thử nghiệm bổ sung snapshot JSON đệ quy theo endpoint, catalogue toàn cục, ranking cấu hình, thu thập các vòng CWL/War Tag, phân trang War Log/Capital Raid và outbox chia phần có thể tiếp tục sau restart.
 - Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
-- GitHub Actions trên nhánh thử nghiệm: **59/59 tests đạt** và Wrangler local dry-run thành công. Đây không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
+- Đã bổ sung báo cáo ngày cho kênh owner (Asia/Ho_Chi_Minh), gồm thống kê sự kiện Player/Clan, schema/ranking và metrics Clash API; báo cáo có multipart outbox, retry cùng nonce sau restart.
+- GitHub Actions ở PR head hiện tại: **61/61 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
 - Worker production vẫn là **v298**; nhánh này chưa được triển khai.
