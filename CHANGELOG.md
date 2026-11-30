@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 — Discord bot v295: sửa phản hồi bảng quản trị bị Unknown Webhook
+
+- Sửa `completeDeferredOwnerManagement`: ưu tiên `interaction.application_id` do Discord gửi, chỉ dùng `DISCORD_APPLICATION_ID` trong Worker làm dự phòng.
+- Log v294 ghi nhận Discord API trả `404 Unknown Webhook (10015)` khi Worker PATCH `/webhooks/{application_id}/{interaction_token}/messages/@original`; nguyên nhân là luồng quản trị dùng application ID chỉ từ binding thay vì ID trong interaction.
+- Giữ nguyên cơ chế defer component, quyền chủ bot, giới hạn Guild theo kênh thông báo của v294 và luồng chọn một kênh để tự xác định máy chủ.
+- Deployment: version `9a6ee15c-9d3e-4794-8849-7f0677c91ca5`; deployment `abef9cd6-e139-46b2-98d1-6536cc7dda88`; traffic 100%.
+- Xác minh đủ 16 bindings, 7 Secret; SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d` và migration `v1` giữ nguyên.
+- Cần thử lại nút Quản trị bot trên Discord thật để xác nhận bản vá loại bỏ 404.
+
 ## 2026-11-30 — Discord bot v294: chọn kênh để xác định máy chủ được phép
 
 - Bỏ nút chọn Guild riêng trong Quản trị bot. Chủ bot chỉ cần chọn kênh thông báo chung.

@@ -10182,7 +10182,7 @@ async function completeDeferredOwnerManagement(interaction, env, ctx) {
   messageData.components = dedupeComponentCustomIds(messageData.components);
   if (!messageData.allowed_mentions) messageData.allowed_mentions = { parse: [] };
   const token = String(interaction.token || "");
-  const applicationId = String(env.DISCORD_APPLICATION_ID || "");
+  const applicationId = String(interaction.application_id || env.DISCORD_APPLICATION_ID || "");
   if (!token || !applicationId) return;
   const url = API + "/webhooks/" + encodeURIComponent(applicationId) + "/" + encodeURIComponent(token) + "/messages/@original";
   try {
