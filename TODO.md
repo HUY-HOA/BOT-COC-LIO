@@ -222,7 +222,7 @@
 - [x] Add lazy v2-to-v3 pending-target migration preserving exact existing target content as one part; no re-rendering or reconstruction of content already clipped by v298.
 - [x] Keep owner-channel target delivery independent from the existence of current DM subscribers.
 - [x] Add Worker bundle syntax validation to GitHub Actions.
-- [ ] Confirm all CI runs green on the final PR head.
+- [x] Confirm CI green: final Worker syntax check and 31 helper tests passed in GitHub Actions run 46508348776.
 - [ ] Run production-shaped Durable Object fixtures, restart/failure injection and Discord E2E tests for DM filters, VI/EN rendering, owner channel, retries, nonce behavior, order and mobile layout.
 - [ ] Validate live outbox/history sizes, SQLite write amplification, Worker CPU/DO limits, and API snapshot completeness.
 - [ ] Restore the original modular source/build harness or prove the recovered bundle can be reproducibly built; only then assess production release. Production Worker v298 and its Durable Object data remain unchanged.
