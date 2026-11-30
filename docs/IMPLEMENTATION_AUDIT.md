@@ -168,8 +168,9 @@ GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích ho�
 | Tách subscriber/DM preferences module | PASS |
 | Tách notification filters module | PASS |
 | Tách shared-secret module | PASS |
-| Kiểm thử module cục bộ | PASS — 19/19 |
-| Static scan Worker bundle | PASS — 10/10 |
+| Tách delivery-target module | PASS |
+| Kiểm thử hành vi bốn module cục bộ | PASS — 26/26 |
+| Static scan Worker bundle mới | PASS — 12/12 |
 | Node syntax check toàn Worker | NOT TESTED |
 | GitHub Actions runner | BLOCKED |
 | Refactor phần handler/Durable Object/polling còn lại | NOT DONE |
@@ -206,9 +207,9 @@ GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích ho�
 | Hạng mục | Trạng thái |
 |---|---|
 | Đặc tả và kiểm kê | PASS |
-| Ba module lõi được tách và import | PASS |
-| Unit tests cục bộ cho ba module | PASS — 19/19 |
-| Static scan Worker sau refactor | PASS — 10/10 |
+| Bốn module lõi được tách và import | PASS |
+| Unit tests hành vi bốn module | PASS — 26/26 |
+| Static scan Worker sau refactor | PASS — 12/12 |
 | Wrangler configuration authored | PASS — file added on dev branch |
 | Wrangler config/schema validation | NOT TESTED |
 | Wrangler dry-run build | BLOCKED — npm package install timed out; CI runner unavailable |
@@ -218,3 +219,50 @@ GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích ho�
 | Production deployment | NOT STARTED |
 
 Production remains v283. The dev branch has not been merged into main.
+
+
+## 14. Tách riêng logic tạo đích gửi thông báo (2026-11-30)
+
+Đã thêm `src/notifications/delivery_targets.js` và chuyển `normalizePeople` cùng `buildTrackingDeliveryTargets` ra khỏi bundle Worker.
+
+- DM nhận `person.content`, tức nội dung đã được lọc theo preference của subscriber trước khi gọi delivery builder.
+- Kênh chủ bot nhận `content` đầy đủ độc lập, không đi qua DM preference filter.
+- Bộ kiểm tra URL icon hiện tại được giữ nguyên bằng cách truyền `safeTrackingIconUrl` vào hàm qua dependency injection.
+- Giữ cách nhận diện subscriber cũ chỉ có channel ID; record legacy không tạo DM cá nhân vì không có user ID, nhưng không chặn owner-channel alert.
+- Giữ giới hạn nội dung 1.950 ký tự và target IDs `dm:<userId>` / `owner-channel`.
+
+### Lỗi phụ thuộc được phát hiện và sửa trước khi triển khai
+
+Sau lần tách subscriber ban đầu, `normalizePeople` còn nằm trong Worker nhưng vẫn tham chiếu `USER_ID_PATTERN`, `CHANNEL_ID_PATTERN`, `safeText6` và `localeValue` vốn đã chuyển vào module. Các tên này không còn được định nghĩa trong Worker bundle. Điều này có thể làm luồng tạo hàng đợi thông báo phát sinh ReferenceError khi chạy; production chưa nhận thay đổi này.
+
+Đã khắc phục bằng cách tách cả `normalizePeople` và `buildTrackingDeliveryTargets` vào module delivery, loại bỏ các tham chiếu cũ khỏi bundle. Bổ sung test static để ngăn helper cũ quay lại.
+
+### Kiểm thử delivery
+
+Đã chạy 7 bài test hành vi cục bộ bằng Node.js 22.16.0, tất cả PASS:
+1. DM mỗi người có nội dung đã lọc riêng; owner nhận một bản đầy đủ.
+2. Owner vẫn nhận khi không có subscriber DM.
+3. Kênh owner sai/đã tắt không làm mất DM hợp lệ.
+4. Subscriber trùng ID không tạo DM trùng hoặc owner target trùng.
+5. Subscriber legacy chỉ có channel ID không tạo DM nhưng không chặn owner alert.
+6. Nội dung DM/owner được giới hạn độ dài.
+7. Icon sanitizer được gọi một lần và áp dụng cho mọi đích gửi.
+
+Tổng bài test hành vi được chạy riêng trên bốn module lõi hiện là **26/26 PASS** (8 subscriber + 6 category/filter + 5 shared-secret + 7 delivery target). Đây là unit tests module, chưa phải toàn bộ `npm test` của repository vì GitHub Actions runner chưa chạy và bundle Worker chưa được kiểm tra cú pháp bằng Wrangler.
+
+Static scan Worker mới SHA `b59442b22fbe16611d2d75aa9aea528d3ad7c5ff`: **12/12 PASS**:
+- Bốn module import đúng.
+- Không còn helper implementation trùng trong bundle.
+- Delivery builder được truyền đúng icon sanitizer.
+- Không còn tham chiếu tới các helper đã chuyển module.
+- Slash command chỉ còn `/coc`.
+- Durable Object/binding, storage prefixes, tracking caps, history retention, owner route, poll ceilings và Components V2 v283 fix vẫn hiện diện.
+
+### Trạng thái cập nhật
+
+- Worker bundle branch SHA hiện tại: `b59442b22fbe16611d2d75aa9aea528d3ad7c5ff`.
+- Đã thêm `tests/delivery-targets.test.mjs`.
+- `package.json` đã bổ sung syntax check cho module delivery.
+- README đã được cập nhật danh sách module.
+- Chưa chạy `npm run verify`, Wrangler dry-run, integration tests, Discord end-to-end hoặc deploy.
+- Production vẫn là v283; mọi sửa lỗi mới chỉ nằm trên nhánh phát triển.
