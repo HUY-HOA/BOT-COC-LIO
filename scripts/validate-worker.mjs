@@ -15,20 +15,20 @@ function extractFunction(name) {
   let parameterQuote = null;
   let parameterEscaped = false;
   for (let i = parameterOpen; i < source.length; i++) {
-    const ch = source[i], next = source[i + 1];
+    const ch = source[i];
     if (parameterQuote) {
       if (parameterEscaped) { parameterEscaped = false; continue; }
-      if (ch === "\\\\") { parameterEscaped = true; continue; }
+      if (ch === "\\") { parameterEscaped = true; continue; }
       if (ch === parameterQuote) parameterQuote = null;
       continue;
     }
-    if (ch === "\\\"" || ch === "'" || ch === "`") { parameterQuote = ch; continue; }
+    if (ch === "\"" || ch === "'") { parameterQuote = ch; continue; }
     if (ch === "(") parameterDepth++;
     if (ch === ")" && --parameterDepth === 0) { parameterClose = i; break; }
   }
-  assert.notEqual(parameterClose, -1, `Unclosed parameter list: ${name}`);
+  assert.notEqual(parameterClose, -1, \`Unclosed parameter list: \${name}\`);
   const brace = source.indexOf("{", parameterClose + 1);
-  assert.notEqual(brace, -1, `Missing function body: ${name}`);
+  assert.notEqual(brace, -1, \`Missing function body: \${name}\`);
   let depth = 0;
   let quote = null;
   let escaped = false;
