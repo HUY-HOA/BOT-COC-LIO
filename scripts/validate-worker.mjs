@@ -128,22 +128,22 @@ const notificationTestDependencies = {
     tag: "#ABC123",
     locale: "vi",
     iconUrl: "https://icons.example.test/player.svg",
-    content: "🔔 **Dữ liệu người chơi thay đổi: LIO (#ABC123)**\\n• Nhà chính: 16 → 17 | Chênh lệch: +1\\n• Cúp: 5000 → 5100 | Chênh lệch: +100"
+    content: "🔔 **Dữ liệu người chơi thay đổi: LIO (#ABC123)**\n• Nhà chính: 16 → 17 | Chênh lệch: +1\n• Cúp: 5000 → 5100 | Chênh lệch: +100"
   });
   const en = buildTrackingChangeComponents({
     kind: "player",
     tag: "#ABC123",
     locale: "en",
     iconUrl: "https://icons.example.test/player.svg",
-    content: "🔔 **Player data changed: LIO (#ABC123)**\\n• Town Hall: 16 → 17 | Delta: +1\\n• Trophies: 5000 → 5100 | Delta: +100"
+    content: "🔔 **Player data changed: LIO (#ABC123)**\n• Town Hall: 16 → 17 | Delta: +1\n• Trophies: 5000 → 5100 | Delta: +100"
   });
   const textOf = (components) => components.flatMap((component) => component.components || [])
-    .filter((component) => component.type === 10).map((component) => component.content).join("\\n");
+    .filter((component) => component.type === 10).map((component) => component.content).join("\n");
   const viText = textOf(vi), enText = textOf(en);
   assert.ok(viText.includes("Trước:") && viText.includes("Sau:") && viText.includes("Chênh lệch:"));
-  assert.ok(!/\\b(Before|After|Delta):/.test(viText), "Vietnamese notification must not contain English field labels.");
+  assert.ok(!/\b(Before|After|Delta):/.test(viText), "Vietnamese notification must not contain English field labels.");
   assert.ok(enText.includes("Before:") && enText.includes("After:") && enText.includes("Delta:"));
-  assert.ok(!/\\b(Trước|Sau|Chênh lệch):/.test(enText), "English notification must not contain Vietnamese field labels.");
+  assert.ok(!/\b(Trước|Sau|Chênh lệch):/.test(enText), "English notification must not contain Vietnamese field labels.");
   for (const components of [vi, en]) {
     const imageIndex = components.findIndex((component) =>
       (component.components || []).some((child) => child.type === 12)
