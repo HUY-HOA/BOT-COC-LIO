@@ -10313,6 +10313,8 @@ async function renderOwnerDashboard(interaction, env) {
     hasCurrentGuild ? safeLoad(() => stub.getTrackedPlayers(currentGuildId), []) : Promise.resolve([]),
     hasCurrentGuild ? safeLoad(() => stub.getTrackedClans(currentGuildId), []) : Promise.resolve([])
   ]);
+  const ownerAccessGuildId = await stub.getOwnerAccessGuildId();
+  const isCurrentAccessGuild = hasCurrentGuild && currentGuildId === ownerAccessGuildId;
   const ownerNotificationChannel = await stub.getOwnerNotificationChannel();
   const ownerChannelLabel = ownerNotificationChannel ? (await resolveDiscordChannelLabels(env, [ownerNotificationChannel], vi ? "Tên kênh không khả dụng" : "Channel name unavailable")).get(ownerNotificationChannel) : "";
   const resourceAlertStatus = buildResourceAlertConfiguration({
@@ -10357,7 +10359,8 @@ async function renderOwnerDashboard(interaction, env) {
         fields: [
           { name: tr(interaction, "L\xE0ng \u0111ang theo d\xF5i", "Tracked villages"), value: String(new Set(trackedPlayersInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "H\u1ED9i \u0111ang theo d\xF5i", "Tracked clans"), value: String(new Set(trackedClansInGuild.map((record) => record.tag)).size), inline: true },
-          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o to\xE0n c\u1EE5c", "Owner notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false }
+          { name: tr(interaction, "M\xE1y ch\u1EE7 \u0111\u01B0\u1EE3c ph\xE9p cho ng\u01B0\u1EDDi d\xF9ng", "Allowed server for members"), value: ownerAccessGuildId || tr(interaction, "Ch\u01B0a ch\u1ECDn m\xE1y ch\u1EE7", "No server selected"), inline: false },
+          { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false }
         ]
       }
     ));
@@ -10391,6 +10394,14 @@ async function renderOwnerDashboard(interaction, env) {
       label: tr(interaction, "Ng\u01B0\u1EDDi d\xF9ng", "Users"),
       emoji: { name: "\u{1F465}" }
     },
+    ...hasCurrentGuild ? [{
+      type: 2,
+      style: isCurrentAccessGuild ? 3 : 1,
+      custom_id: "coc_owner_access_guild_set",
+      label: isCurrentAccessGuild ? tr(interaction, "M\xE1y ch\u1EE7 n\xE0y \u0111ang \u0111\u01B0\u1EE3c ch\u1ECDn", "This server is selected") : tr(interaction, "Ch\u1ECDn m\xE1y ch\u1EE7 n\xE0y cho ng\u01B0\u1EDDi d\xF9ng", "Allow members in this server"),
+      disabled: isCurrentAccessGuild,
+      emoji: { name: "\u{1F3E0}" }
+    }] : [],
     ...hasCurrentGuild ? [
       {
         type: 2,
@@ -10419,7 +10430,7 @@ async function renderOwnerDashboard(interaction, env) {
   for (let index = 0; index < buttons.length; index += 5) {
     buttonRows.push({ type: 1, components: buttons.slice(index, index + 5) });
   }
-  if (hasCurrentGuild) {
+  if (hasCurrentGuild && isCurrentAccessGuild) {
     buttonRows.push({ type: 1, components: [{
       type: 8,
       custom_id: "coc_owner_alert_channel_select",
@@ -10692,6 +10703,8 @@ async function renderSystemDiagnostics(interaction, env) {
 __name(renderSystemDiagnostics, "renderSystemDiagnostics");
 
 async function handleComponentInteraction(interaction, env, ctx) {
+  const accessDenied = await selectedGuildAccessDenied(interaction, env);
+  if (accessDenied) return accessDenied;
   const customId = String(interaction.data?.custom_id || "");
   const allowedComponent = ["coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_launch_activity" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
@@ -10774,12 +10787,27 @@ async function handleComponentInteraction(interaction, env, ctx) {
     }
     return COC_API_VIEWS.renderLabels(env, interaction, kind, { direction, cursor }, page);
   }
+  if (customId === "coc_owner_access_guild_set") {
+    if (!await isBotOwner(interaction, env)) {
+      return responseMessage(tr(interaction, "Chỉ chủ bot mới được chọn máy chủ sử dụng.", "Only the bot owner can select the member-access server."), void 0, interaction);
+    }
+    const guildId = String(interaction.guild_id || "");
+    if (!/^\d{16,22}$/.test(guildId)) {
+      return responseMessage(tr(interaction, "Hãy mở /coc trong máy chủ Discord muốn cho phép người dùng.", "Open /coc in the Discord server you want to allow for members."), void 0, interaction);
+    }
+    await env.BOT_GATEWAY.getByName("primary").setOwnerAccessGuildId(guildId);
+    return renderOwnerDashboard(interaction, env);
+  }
   if (customId === "coc_owner_alert_channel_select") {
     if (!await isBotOwner(interaction, env)) {
       return responseMessage(tr(interaction, "Ch\u1EC9 ch\u1EE7 bot m\u1EDBi \u0111\u01B0\u1EE3c thay \u0111\u1ED5i k\xEAnh th\xF4ng b\xE1o chung.", "Only the bot owner can change the global alert channel."), void 0, interaction);
     }
     const guildId = String(interaction.guild_id || "");
     const channelId = String(interaction.data?.values?.[0] || "");
+    const selectedGuildId = await env.BOT_GATEWAY.getByName("primary").getOwnerAccessGuildId();
+    if (!selectedGuildId || guildId !== selectedGuildId) {
+      return responseMessage(tr(interaction, "Hãy chọn máy chủ hiện tại làm máy chủ được phép trước khi cài kênh thông báo.", "Select this server as the allowed member server before configuring its notification channel."), void 0, interaction);
+    }
     if (!/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(channelId)) {
       return responseMessage(tr(interaction, "H\xE3y ch\u1ECDn m\u1ED9t k\xEAnh v\u0103n b\u1EA3n trong m\xE1y ch\u1EE7 Discord.", "Select a text channel from a Discord server."), void 0, interaction);
     }
@@ -11820,6 +11848,8 @@ async function handleComponentInteraction(interaction, env, ctx) {
 }
 __name(handleComponentInteraction, "handleComponentInteraction");
 async function handleModalSubmit(interaction, env, ctx) {
+  const accessDenied = await selectedGuildAccessDenied(interaction, env);
+  if (accessDenied) return accessDenied;
   const customId = String(interaction.data?.custom_id || "");
   const action = customId.startsWith("coc_modal:") ? customId.slice("coc_modal:".length) : "";
   const config = MODAL_ACTIONS[action];
@@ -12305,6 +12335,26 @@ async function isBotOwner(interaction, env) {
   }
 }
 __name(isBotOwner, "isBotOwner");
+async function selectedGuildAccessDenied(interaction, env) {
+  if (await isBotOwner(interaction, env)) return null;
+  const guildId = String(interaction?.guild_id || "");
+  let selectedGuildId = "";
+  try {
+    selectedGuildId = await env.BOT_GATEWAY.getByName("primary").getOwnerAccessGuildId();
+  } catch {
+    selectedGuildId = "";
+  }
+  if (guildId && selectedGuildId && guildId === selectedGuildId) return null;
+  const message = !selectedGuildId
+    ? tr(interaction,
+        "Chủ bot chưa chọn máy chủ Discord được phép. Hiện chỉ chủ bot có thể sử dụng bot; hãy chờ chủ bot cấu hình máy chủ.",
+        "The bot owner has not selected an allowed Discord server yet. Only the owner can use the bot until a server is configured.")
+    : tr(interaction,
+        "COC-LIO chỉ cho phép người dùng sử dụng trong máy chủ Discord do chủ bot chọn.",
+        "COC-LIO is available to members only in the Discord server selected by the bot owner.");
+  return responseMessage(message, void 0, interaction);
+}
+__name(selectedGuildAccessDenied, "selectedGuildAccessDenied");
 async function registerCommands(env, metricTarget = null) {
   const commandPath = "/applications/" + env.DISCORD_APPLICATION_ID + "/commands";
   let entryPointCommands = [];
@@ -14171,6 +14221,8 @@ function renderPlayerProfile(player, interaction, requestedPage = 0, backCustomI
 }
 __name(renderPlayerProfile, "renderPlayerProfile");
 async function handleCommand(i, env, ctx, internal = false) {
+  const accessDenied = await selectedGuildAccessDenied(i, env);
+  if (accessDenied) return accessDenied;
   if (i.data?.type === 2 || i.data?.type === 3) {
     return responseMessage(tr(
       i,
@@ -15294,9 +15346,11 @@ var DiscordGateway = class extends DurableObject {
     let hasDeliveryTargets = false;
     if (!pending) {
       const subscribers = Array.isArray(input.subscribers) ? input.subscribers : [];
+      const selectedAccessGuildId = await this.getOwnerAccessGuildId();
+      const dmSubscribers = selectedAccessGuildId && selectedAccessGuildId === guildId ? subscribers : [];
       const ownerChannelId = await this.getOwnerNotificationChannel();
       const targets = buildTrackingDeliveryTargets({
-        subscribers,
+        subscribers: dmSubscribers,
         ownerChannelId,
         content: String(input.content || "").slice(0, 1800),
         guildId,
@@ -15356,6 +15410,7 @@ var DiscordGateway = class extends DurableObject {
     let delivered = 0;
     let failed = 0;
     let cancelled = 0;
+    const selectedAccessGuildId = await this.getOwnerAccessGuildId();
     const updateHistoryStatus = /* @__PURE__ */ __name(async (item, status, deliveredAt = 0) => {
       const historyKey = String(item.historyKey || "");
       if (!/^(tracked_player_history|tracked_clan_history):\d{16,22}:#[0289PYLQGRJCUV]{3,15}$/.test(historyKey)) return;
@@ -15461,6 +15516,13 @@ var DiscordGateway = class extends DurableObject {
         if (["delivered", "failed", "cancelled"].includes(String(target.state || ""))) continue;
         const destinationId = String(target.destinationId || "");
         if (target.kind === "dm") {
+          if (!selectedAccessGuildId || guildId !== selectedAccessGuildId) {
+            target.state = "cancelled";
+            target.leaseUntil = 0;
+            itemChanged = true;
+            cancelled++;
+            continue;
+          }
           const stillSubscribed = target.ownerBroadcast !== true && activeSubscribers.some((subscriber) => subscriber.userId === destinationId);
           if (!stillSubscribed) {
             target.state = "cancelled";
@@ -16124,13 +16186,30 @@ var DiscordGateway = class extends DurableObject {
     if (result.removed) await this.recordCocMetric({ event: "clan_tracking_removed", tag: result.tag });
     return result.removed;
   }
+  async getOwnerAccessGuildId() {
+    const value = String(await this.ctx.storage.get("owner_access_guild_id") || "");
+    return /^\d{16,22}$/.test(value) ? value : "";
+  }
+  async setOwnerAccessGuildId(guildId) {
+    const value = String(guildId || "");
+    if (value && !/^\d{16,22}$/.test(value)) throw new TypeError("Invalid owner access Guild ID.");
+    return this.withUserStorageLock(async () => {
+      const current = String(await this.ctx.storage.get("owner_access_guild_id") || "");
+      if (value) await this.ctx.storage.put("owner_access_guild_id", value);
+      else await this.ctx.storage.delete("owner_access_guild_id");
+      if (current !== value) await this.ctx.storage.delete("owner_notification_channel_id");
+      return value;
+    });
+  }
   async getOwnerNotificationChannel() {
+    if (!await this.getOwnerAccessGuildId()) return "";
     const value = String(await this.ctx.storage.get("owner_notification_channel_id") || "");
     return /^\d{16,22}$/.test(value) ? value : "";
   }
   async setOwnerNotificationChannel(channelId) {
     const value = String(channelId || "");
     if (value && !/^\d{16,22}$/.test(value)) throw new TypeError("Invalid owner alert channel ID.");
+    if (value && !await this.getOwnerAccessGuildId()) throw new Error("Select the allowed Guild before setting the alert channel.");
     return this.withUserStorageLock(async () => {
       if (value) await this.ctx.storage.put("owner_notification_channel_id", value);
       else await this.ctx.storage.delete("owner_notification_channel_id");
