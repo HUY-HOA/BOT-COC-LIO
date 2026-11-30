@@ -43,4 +43,4 @@ The helper modules are not imported by `worker/index.js`. Worker v298 remains de
 
 A branch-only patch now exists in worker/index.js. It removes the known notification renderer and queue clipping, persists numbered parts with a per-target cursor, retries the same failed part with a deterministic per-part nonce, and lazily migrates eligible pending v2 targets using their exact existing rendered text. Player/Clan diff overflow now fails explicitly instead of silently truncating at 80.
 
-GitHub Actions now syntax-checks the recovered bundle with Node 22. The CI run for the integration commit and the follow-up run after adding the syntax check must be confirmed before considering the branch green. The 31/31 result above covers standalone helper suites, not Worker/DO integration.
+GitHub Actions now syntax-checks the recovered bundle with Node 22. The final integration commit CI run (GitHub Actions run 46508348776) completed successfully: both the recovered Worker bundle syntax-check and the 31 standalone Node tests passed. The 31/31 result above covers standalone helper suites, not Worker/DO integration.
