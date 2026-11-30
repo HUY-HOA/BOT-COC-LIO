@@ -15966,15 +15966,13 @@ var DiscordGateway = class extends DurableObject {
     const rawCursor = Number(await this.ctx.storage.get("tracked_players_cursor")) || 0;
     const cursor = (Math.floor(rawCursor) % entries.length + entries.length) % entries.length;
     const count = Math.min(12, entries.length, Math.max(1, Math.min(12, Math.floor(Number(batchSize) || 12))));
-    const selectedTags = new Set();
-    let scanIndex = cursor;
-    let scanned = 0;
-    while (selectedTags.size < count && scanned < entries.length) {
-      selectedTags.add(entries[scanIndex].tag);
-      scanIndex = (scanIndex + 1) % entries.length;
-      scanned++;
-    }
-    const selected = entries.filter((entry) => selectedTags.has(entry.tag));
+    // Select records by (Guild ID, Tag), not Tag alone. The same game tag can
+    // be monitored in multiple Guilds and each Guild has its own subscribers.
+    const selected = Array.from(
+      { length: count },
+      (_, offset) => entries[(cursor + offset) % entries.length]
+    );
+    const scanIndex = (cursor + count) % entries.length;
     await this.ctx.storage.put('tracked_players_cursor', scanIndex);
     let checked = 0;
     let notified = 0;
@@ -16312,15 +16310,13 @@ var DiscordGateway = class extends DurableObject {
     const rawCursor = Number(await this.ctx.storage.get("tracked_clans_cursor")) || 0;
     const cursor = (Math.floor(rawCursor) % entries.length + entries.length) % entries.length;
     const count = Math.min(6, entries.length, Math.max(1, Math.min(6, Math.floor(Number(batchSize) || 6))));
-    const selectedTags = new Set();
-    let scanIndex = cursor;
-    let scanned = 0;
-    while (selectedTags.size < count && scanned < entries.length) {
-      selectedTags.add(entries[scanIndex].tag);
-      scanIndex = (scanIndex + 1) % entries.length;
-      scanned++;
-    }
-    const selected = entries.filter((entry) => selectedTags.has(entry.tag));
+    // Select records by (Guild ID, Tag), not Tag alone. The same game tag can
+    // be monitored in multiple Guilds and each Guild has its own subscribers.
+    const selected = Array.from(
+      { length: count },
+      (_, offset) => entries[(cursor + offset) % entries.length]
+    );
+    const scanIndex = (cursor + count) % entries.length;
     await this.ctx.storage.put('tracked_clans_cursor', scanIndex);
     let checked = 0;
     let notified = 0;
