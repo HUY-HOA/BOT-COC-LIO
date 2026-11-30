@@ -263,3 +263,11 @@ test("Worker does not retain helper references removed from subscriber module", 
   }
 });
 
+test("Worker imports delivery policy helpers and no longer keeps duplicate implementations", () => {
+  assert.match(workerSource, /from ["']\.\.\/src\/notifications\/delivery_policy\.js["']/);
+  assert.match(workerSource, /getDeliveryFailurePolicy\(error,\s*attempts,\s*Date\.now\(\)\)/);
+  assert.match(workerSource, /summarizeDeliveryTargets\(targets\)/);
+  assert.match(workerSource, /buildTrackingDeliveryNonce\(item\.eventId,\s*target\.id\)/);
+  assert.doesNotMatch(workerSource, /async function buildTrackingDeliveryNonce\s*\(/);
+});
+
