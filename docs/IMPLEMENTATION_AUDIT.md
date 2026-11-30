@@ -158,7 +158,7 @@ GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích ho�
 - Cron: `*/1 * * * *`.
 - Binding `BOT_GATEWAY` vẫn dùng class `DiscordGateway` và namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
 - Tổng binding được đọc thấy: 16, trong đó có 7 binding loại `secret_text`; chỉ đọc tên/loại binding, không đọc giá trị.
-- Chưa tạo `wrangler.jsonc` hoặc migration vì cần xác minh quy trình deploy và migration hiện hữu trước khi khai báo lại DO class. Không được để lần deploy đầu từ GitHub tạo namespace mới ngoài ý muốn.
+- Đã đọc read-only namespace API: `BOT_GATEWAY` có class `DiscordGateway`, script `bot-coc-lio`, `use_sqlite: true`, namespace ID `0dfe7b03a3824d6eb0bcee830927b57d`. Worker v283 có migration tag `v1` và runtime export class `DiscordGateway`/SQLite. Đã thêm `wrangler.jsonc` trên nhánh phát triển để phản ánh binding, tag hiện tại, Cron, compatibility date, observability và bật `keep_vars`; chưa chạy Wrangler validate/dry-run vì npm install bị timeout và Actions runner không khởi chạy. Không triển khai từ config này cho đến khi build xác nhận migration reconciliation không tạo class/namespace mới.
 
 ## 11. Trạng thái sau đợt refactor đầu
 
@@ -179,3 +179,42 @@ GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích ho�
 
 **Kết luận:** Nhánh phát triển hiện có bước refactor module thật đầu tiên và test hành vi cục bộ. Không được xem bot đã hoàn tất hoặc đã triển khai. Production vẫn là v283 cho đến khi toàn bộ module graph được build, kiểm thử, xác minh deployment bindings và nghiệm thu trên Discord thật.
 
+
+
+## 12. Wrangler build/deploy configuration (2026-11-30)
+
+- Added root `wrangler.jsonc` with:
+  - Worker `bot-coc-lio`, entrypoint `./worker/index.js`.
+  - Account ID matching current Cloudflare account.
+  - Compatibility date `2026-11-24` and usage model `standard`.
+  - `workers_dev: true`, `preview_urls: true`.
+  - `keep_vars: true`; no `vars` values or secret values included.
+  - Exact observed observability values: enabled, sampling 0.25 for logs, trace sampling 0.05, query-string redaction enabled, logs/traces persisted.
+  - Binding `BOT_GATEWAY` to class `DiscordGateway`.
+  - Legacy migration entry `v1` with `new_sqlite_classes: ["DiscordGateway"]` to match the recorded current migration tag and SQLite namespace. This declaration must be checked with a Wrangler dry-run/reconciliation before any production deploy.
+  - Cron `*/1 * * * *`.
+- Current Cloudflare read-only API confirmed namespace ID `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, script `bot-coc-lio`, `use_sqlite: true`.
+- Current Cloudflare script settings confirmed workers.dev subdomain and preview setting enabled; observability settings captured without changing them.
+- `package.json` now pins Wrangler `4.169.1`, minimum Node `22.12.0`, and defines `build` (dry-run only), `verify`, and `deploy` scripts. The production deploy script is manual; CI does not deploy.
+- CI workflow updated to use Node 22 and run npm install, tests, and Wrangler dry-run. Removed npm cache option because no lockfile exists yet.
+- A local npm install attempt timed out due unavailable package retrieval; Wrangler dry-run and config schema validation remain **NOT TESTED**.
+- GitHub Actions runs still fail before runner allocation (no steps and no logs). Do not report CI as passing.
+- No Wrangler deploy, Cloudflare version upload, deployment, binding update, secret update, DO migration, or data change has been performed.
+
+## 13. Current implementation status after build configuration work
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Đặc tả và kiểm kê | PASS |
+| Ba module lõi được tách và import | PASS |
+| Unit tests cục bộ cho ba module | PASS — 19/19 |
+| Static scan Worker sau refactor | PASS — 10/10 |
+| Wrangler configuration authored | PASS — file added on dev branch |
+| Wrangler config/schema validation | NOT TESTED |
+| Wrangler dry-run build | BLOCKED — npm package install timed out; CI runner unavailable |
+| Refactor remaining Worker monolith | NOT DONE |
+| Full integration / interaction tests | NOT TESTED |
+| Discord end-to-end | NOT TESTED |
+| Production deployment | NOT STARTED |
+
+Production remains v283. The dev branch has not been merged into main.
