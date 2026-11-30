@@ -680,6 +680,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
     const queued = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
     assert.ok(queued, "the long-field event must be stored in the outbox");
     const queuedOwner = queued.targets.find((target) => target.kind === "owner_channel");
+    console.log("LONG_VALUE_DIAGNOSTIC", { fullLength: fullValue.length, ownerLength: queuedOwner?.content?.length, ownerTail: queuedOwner?.content?.slice(-240), hasStart: queuedOwner?.content?.includes("START-"), hasEnd: queuedOwner?.content?.includes("-END") });
     assert.ok(queuedOwner?.content.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
     await gateway.flushChangeNotificationOutbox();
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
