@@ -16306,11 +16306,27 @@ var DiscordGateway = class extends DurableObject {
         if (!player) throw new Error('Player API prefetch result missing.');
         if (normalizePlayerTag(player?.tag) !== tag) throw new Error("Player API tag mismatch.");
         const previous = entry.record.snapshot && typeof entry.record.snapshot === "object" ? entry.record.snapshot : {};
+        const schemaEventsByEndpoint = new Map();
+        const capturePlayerEndpoint = async (endpoint, payload, complete = true) => {
+          try {
+            const events = await this.captureApiResponseSnapshot("player", guildId, tag, endpoint, payload, complete);
+            schemaEventsByEndpoint.set(endpoint, events);
+            return events;
+          } catch (error) {
+            console.error("BOT-COC-LIO API snapshot capture failed [" + tag + "/" + endpoint + "]:", String(error?.message || error).slice(0, 160));
+            return [];
+          }
+        };
+        const discoveredSchemaChanges = [];
+        discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", player, true));
+        if (cachedPlayer.battleLog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.battleLog, false));
+        if (cachedPlayer.leagueHistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.leagueHistory, false));
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
         if (Array.isArray(cachedPlayer.battleLog) || (cachedPlayer.battleLog && typeof cachedPlayer.battleLog === "object")) freshPlayerSnapshot.battleLog = normalizeTrackedPlayerBattleLog(cachedPlayer.battleLog);
         if (Array.isArray(cachedPlayer.leagueHistory) || (cachedPlayer.leagueHistory && typeof cachedPlayer.leagueHistory === "object")) freshPlayerSnapshot.leagueHistory = normalizeTrackedPlayerLeagueHistory(cachedPlayer.leagueHistory);
         const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
         const changes = diffTrackedPlayerSnapshots(previous, snapshot);
+        changes.push(...discoveredSchemaChanges);
         const latest = latestPlayerRecords.get(recordKey);
         if (!latest) continue;
         const subscribers = normalizeTrackingSubscribers(latest);
@@ -16358,6 +16374,10 @@ var DiscordGateway = class extends DurableObject {
             });
             notified++;
           }
+        }
+        for (const [endpoint, events] of schemaEventsByEndpoint) {
+          const eventKeys = events.map((event) => event.apiSchemaEventKey).filter(Boolean);
+          if (eventKeys.length) await this.acknowledgeApiSchemaChanges("player", guildId, tag, endpoint, eventKeys);
         }
         pendingPlayerUpdates.push({
           recordKey,
