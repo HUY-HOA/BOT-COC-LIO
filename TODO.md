@@ -1,43 +1,58 @@
 # TODO — BOT-COC-LIO
 
-## Theo dõi bot Discord hiện tại
+## Bot Discord gốc — phải bảo toàn
 
-- [ ] Kiểm tra trực tiếp danh sách slash command toàn cục của Discord sau lần đồng bộ; xác nhận chỉ còn `/coc`.
-- [x] Tạo web app riêng để phát triển độc lập; không ghi đè Worker `bot-coc-lio` hoặc Durable Object hiện tại.
-- [ ] Kiểm tra end-to-end các API tra cứu Player/Clan/War/Raid/Ranking từ trình duyệt và đối chiếu mọi lỗi do API upstream trả về.
-- [ ] Kết nối URL web app vào cấu hình Discord Activity/URL Mapping nếu muốn mở giao diện mới ngay trong Activity. Cấu hình này chưa được thay đổi.
-- [ ] Kiểm tra quyền truy cập Guild trong Activity cũ; bản web app mới dùng mã truy cập riêng, chưa xác thực thành viên máy chủ Discord.
+- [ ] Xác nhận danh sách slash command thật trên Discord sau đồng bộ; mã nguồn hiện đăng ký `/coc` là slash command chính.
+- [ ] Kiểm thử trong Discord: mở `/coc`, điều hướng hai nhóm Theo dõi Làng/Hội, thêm và gỡ đăng ký, lịch sử, tùy chọn DM, owner dashboard, chẩn đoán hệ thống.
+- [ ] Điều tra lỗi `GUILD_ACCESS_DENIED` của Activity cũ; chưa xác định được frontend/URL Mapping gốc trong repo hiện có.
+- [ ] Kết nối web dashboard mới vào Discord Activity/URL Mapping khi có cấu hình ứng dụng và quyền tương ứng; hiện web app vẫn mở bằng URL riêng.
+- [ ] Không thay Worker `bot-coc-lio`, slash command `/coc`, Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu bot gốc khi chỉ sửa dashboard.
 
-## Web app — trạng thái triển khai 2026-11-30
+## Web dashboard riêng — trạng thái 2026-11-30
 
-- [x] Giao diện responsive cơ bản cho điện thoại/máy tính; thanh điều hướng mobile cuộn ngang, header sticky, vùng nội dung không bị toast cố định che chân trang.
-- [x] Các mục: Tổng quan, Người chơi, Bang hội, War & Raid, Xếp hạng, Theo dõi, JSON & Nâng cấp, Cài đặt.
-- [x] Nhập JSON bằng cách dán hoặc chọn file; giới hạn file 512 KB; xử lý JSON ở trình duyệt, không tải JSON thô lên máy chủ.
-- [x] Đọc timestamp giây/mili-giây, nhóm Home/Builder, trường `data`, `lvl`, `timer`, phân biệt `gear_up`; hiển thị Town Hall/Builder Hall và timer dự kiến.
-- [x] Lưu bộ đếm đã phân tích vào D1 riêng; xem, tạm dừng, tiếp tục và xóa timer.
-- [x] Cron mỗi phút xử lý timer đến hạn; gửi Discord embed qua webhook đã cấu hình.
-- [x] Discord webhook được mã hóa AES-GCM ở Worker, khóa nằm trong Secret binding `ENCRYPTION_KEY`; không commit URL webhook hoặc khóa.
-- [x] Ghi lại hướng dẫn vận hành ở `webapp/README.md`.
-- [ ] Chủ dự án cấu hình Discord webhook ở mục Cài đặt và bấm “Gửi thử”; chưa có webhook đích để kiểm thử đầu-cuối.
-- [ ] Kiểm thử thực tế từ điện thoại/trình duyệt: tải trang, nhập JSON thật, reload, pause/resume và nhận tin nhắn khi timer đến hạn.
-- [ ] Hoàn thiện bảng tên đối tượng theo ID; hiện chỉ có một số ID phổ biến, ID khác hiển thị dạng “Mục dữ liệu [ID]”.
-- [ ] Bổ sung kiểm tra/so sánh nhiều snapshot và hiển thị lịch sử nhập JSON; hiện mới cập nhật bộ đếm từ snapshot vừa nhập.
-- [ ] Rà soát va chạm khi một làng có nhiều đối tượng cùng loại/cùng cấp đang nâng cấp; bảo đảm mỗi timer riêng biệt không bị gộp nhầm.
-- [ ] Thêm phân trang và bộ lọc cho bảng xếp hạng, danh sách thành viên và lịch sử War.
-- [ ] Xử lý đầy đủ quyền truy cập và tích hợp Discord OAuth/session nếu muốn thay mã truy cập cục bộ bằng tài khoản Discord.
-- [ ] Chỉ bổ sung artwork khi có nguồn URL chính thức từ Clash of Clans/Supercell và đã kiểm tra Fan Content Policy; bản hiện tại không nhúng ảnh game bên thứ ba.
+### Đã triển khai trên Worker `bot-coc-lio-dashboard`
 
-## Kiến trúc và bảo toàn dữ liệu
+- [x] Responsive cơ bản cho điện thoại và máy tính; header sticky, thanh điều hướng mobile cuộn ngang, nội dung không dùng toast cố định che chân trang.
+- [x] Các trang Tổng quan, Người chơi, Bang hội, War & Raid, Xếp hạng, League & Nhãn, Theo dõi, JSON & Nâng cấp và Cài đặt.
+- [x] Tra cứu Player/Clan, tìm bang hội theo tên, thành viên, War hiện tại, War Log, Raid, xếp hạng và một số dữ liệu League/Gold Pass/nhãn.
+- [x] Thêm Battle Log và lịch sử League cho Player.
+- [x] Nhập JSON bằng dán nội dung hoặc chọn file, giới hạn file 512 KB; JSON thô được phân tích ở trình duyệt, không tải JSON nguyên bản lên D1.
+- [x] Đọc Home/Builder Base, timestamp giây/mili-giây, `data`, `lvl`, `timer`, `gear_up`; tạo bộ đếm theo từng dòng dữ liệu, không gộp hai dòng cùng ID/cấp chỉ vì trùng khóa cơ bản.
+- [x] Lưu timer vào D1; xem, tạm dừng, tiếp tục và xóa. Nhập JSON mới sẽ thay thế các timer cũ không còn xuất hiện trong snapshot.
+- [x] Cron mỗi phút xử lý timer đến hạn; thông báo ghi rõ đó là thời điểm dự kiến từ JSON, không phải xác nhận hoàn thành trong game.
+- [x] Cấu hình Discord webhook riêng cho mỗi mã truy cập; URL webhook được mã hóa AES-GCM trước khi lưu. Có nút gửi thử.
+- [x] Cấu hình COC API token riêng cho mỗi mã truy cập; token được mã hóa AES-GCM trước khi lưu. Có nút kiểm tra API.
+- [x] Theo dõi Player/Clan trên máy chủ: lưu snapshot ban đầu, kiểm tra định kỳ, so sánh thay đổi, lưu lịch sử sự kiện và gửi Discord webhook qua hàng đợi có retry.
+- [x] Lịch sử sự kiện theo dõi lưu tối đa 90 ngày; mỗi mã truy cập có giới hạn tối đa 50 Player và 50 Clan.
+- [x] D1 riêng `bot-coc-lio-dashboard`; không dùng chung Durable Object của bot Discord gốc.
 
-- Worker bot đang chạy: `bot-coc-lio`; repo `worker/index.js` là bundle sao lưu. Worker này không bị thay đổi trong lần phát triển web app.
-- Worker web riêng: `bot-coc-lio-dashboard`; D1 riêng: `bot-coc-lio-dashboard`; Cron: `*/1 * * * *`.
-- Không reset namespace Durable Object `BOT_GATEWAY`, không thay dữ liệu theo dõi hiện tại.
-- GitHub là nơi lưu mã nguồn/tài liệu; commit không tự deploy. Worker web được upload riêng qua Cloudflare API.
-- Web app hiện mở trực tiếp bằng workers.dev URL; chưa liên kết URL Mapping của Discord Activity.
+### Còn cần người dùng cấu hình và kiểm thử
 
-## Nguyên tắc bảo mật
+- [ ] Mở web app → Cài đặt → nhập khóa COC API đang được cấp quyền → Lưu khóa → Kiểm tra API.
+- [ ] Mở Cài đặt → nhập Discord webhook của kênh muốn nhận tin → Lưu → Gửi thử.
+- [ ] Thử tra cứu Player Tag, Clan Tag, War, Raid, ranking và League từ trình duyệt; ghi lại endpoint nào upstream từ chối hoặc không có dữ liệu.
+- [ ] Thêm một Player/Clan vào Theo dõi, xác nhận snapshot ban đầu, sau đó kiểm tra lịch sử/thông báo sau lần thay đổi thực tế. Poll Player khoảng 15 phút/lần, Clan khoảng 5 phút/lần; Cron xử lý theo lô tối đa 18 mục mỗi lần chạy.
+- [ ] Nhập JSON thật, tải lại trang, thử pause/resume/delete và nhận thông báo khi timer đến hạn.
+- [ ] Thử lại trên trình duyệt điện thoại; đường dẫn web app hiện chưa được kiểm chứng bằng phiên trình duyệt thực tế trong môi trường triển khai này.
+- [ ] Hoàn thiện bảng tên công trình/quân đội theo ID: hiện một số ID mới có tên cụ thể, ID chưa ánh xạ hiển thị dạng “Mục dữ liệu [ID]”.
+- [ ] Kiểm thử JSON thực tế có nhiều bản sao cùng loại/cùng cấp, gear-up, timer đã hết, timestamp mili-giây và Builder Base.
+- [ ] Bổ sung lịch sử các lần nhập JSON và báo cáo so sánh snapshot; hiện chưa có màn hình lịch sử import đầy đủ.
+- [ ] Bổ sung phân trang và bộ lọc cho bảng xếp hạng, danh sách thành viên và War Log.
+- [ ] Thêm Discord OAuth/session và phân quyền theo Guild nếu muốn thay mã truy cập độc lập bằng danh tính Discord.
+- [ ] Chỉ thêm artwork Clash of Clans khi lấy được URL từ nguồn chính thức Supercell/Clash of Clans và đã rà soát Fan Content Policy; bản hiện tại không nhúng ảnh game từ bên thứ ba.
 
-- Không commit Secret values, bot token, API token, private key, webhook URL hoặc mã truy cập người dùng.
-- Không lưu JSON thô, lịch sử JSON hoặc dữ liệu tài khoản game lên máy chủ.
-- Mỗi thiết bị khởi tạo một mã truy cập ngẫu nhiên 256-bit. Người dùng cần sao lưu mã khi đổi thiết bị; bất kỳ ai có mã đều có thể điều khiển bộ đếm tương ứng.
-- Không reset Durable Object, namespace hoặc dữ liệu theo dõi khi không có yêu cầu rõ ràng.
+## Phân biệt hai hệ thống — không được nhầm
+
+- Worker bot gốc: `bot-coc-lio`. Dữ liệu theo dõi hiện tại của Discord bot ở Durable Object `BOT_GATEWAY`.
+- Web app mới: Worker `bot-coc-lio-dashboard`, D1 riêng `bot-coc-lio-dashboard`, Cron `*/1 * * * *`.
+- Theo dõi trong web app là hệ thống riêng, chưa đồng bộ đăng ký, lịch sử, DM preferences hoặc owner dashboard trong Durable Object của bot gốc.
+- Web app hiện dùng mã truy cập ngẫu nhiên 256-bit lưu trong localStorage; không phải Discord OAuth và không tự xác minh thành viên Guild. Người có mã truy cập có thể điều khiển dữ liệu gắn với mã đó.
+- Commit GitHub không tự deploy. Worker web đã upload thủ công qua Cloudflare API; không thay Worker bot gốc.
+- Worker version mới nhất được xác nhận nhận 100% traffic tại thời điểm 2026-11-30: `54d67c5b-b285-442d-b361-badbc99fb17f`; Deployment ID `9a6a263d-95aa-4bb1-aca3-0b0ddde82a48`.
+
+## Bảo mật
+
+- Không commit Secret values, bot token, COC API token, webhook URL, khóa mã hóa hoặc mã truy cập người dùng.
+- Không lưu JSON thô, Player Tag trích từ JSON hoặc lịch sử JSON lên máy chủ; D1 chỉ nhận trường timer đã trích xuất để hẹn giờ.
+- Không đọc lại, sao chép hoặc thay thế Secret của Worker bot gốc. COC API token của web app phải được chủ dự án nhập riêng và lưu mã hóa.
+- Không reset Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu theo dõi bot gốc.
