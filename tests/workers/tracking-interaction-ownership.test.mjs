@@ -320,4 +320,29 @@ describe("BOT-COC-LIO Discord tracking interaction ownership", () => {
     expect(patches).toHaveLength(1);
     expect(payloadText(patches[0])).toContain("Shared Player");
   });
+
+  it("forces Player change history from a public message into an ephemeral reply", async () => {
+    await seedSharedTracking();
+    const patches = [];
+    installDiscordPresentationHandlers(patches);
+
+    const result = await callInteraction(USER_ONE, "coc_player_tracking_history:" + PLAYER_TAG);
+
+    expect(result.response.status).toBe(200);
+    expect(result.immediatePayload.type).toBe(5);
+    expect(result.immediatePayload.data.flags).toBe(64);
+    expect(patches).toHaveLength(1);
+  });
+
+  it("forces the dashboard home button from a public message into an ephemeral reply", async () => {
+    const patches = [];
+    installDiscordPresentationHandlers(patches);
+
+    const result = await callInteraction(USER_ONE, "coc_home");
+
+    expect(result.response.status).toBe(200);
+    expect(result.immediatePayload.type).toBe(5);
+    expect(result.immediatePayload.data.flags).toBe(64);
+    expect(patches).toHaveLength(1);
+  });
 });
