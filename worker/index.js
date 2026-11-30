@@ -5478,7 +5478,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const result = [battle.stars === null ? "" : battle.stars + " sao", battle.destructionPercentage === null ? "" : battle.destructionPercentage + "% phá hủy", battle.duration === null ? "" : battle.duration + " giây"].filter(Boolean).join(" • ");
       const resources = [...(battle.lootedResources || []), ...(battle.extraLootedResources || [])].map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
       const available = (battle.availableLoot || []).map((resource) => resource.name + " " + Number(resource.amount).toLocaleString("en-US")).join(", ");
-      const parts = [battle.battleType, opponent, result, resources ? "Loot: " + resources : "", available ? "Available: " + available : ""].filter(Boolean);
+      const parts = [battle.battleType, opponent, result, resources ? (language === "en" ? "Loot: " : "Đã cướp: ") + resources : "", available ? (language === "en" ? "Available loot: " : "Tài nguyên có sẵn: ") + available : ""].filter(Boolean);
       addChange(changes, { key: "battlelog." + battle.key, type: "text", labelVi: "Nhật ký trận đánh • " + directionVi, labelEn: "Battle log • " + directionEn, before: "Chưa ghi nhận", after: parts.join(" | ") || battle.battleTimestamp });
     }
   }
@@ -6177,19 +6177,46 @@ __name(buildTrackedClanWarLogSnapshot, "buildTrackedClanWarLogSnapshot");
 function buildTrackedClanCapitalRaidSnapshot(response) {
   const season = Array.isArray(response?.items) ? response.items[0] : null;
   if (!isRecord14(season)) return null;
-  const members = (Array.isArray(season.members) ? season.members : []).slice(0, 50).map((member) => ({ tag: textOrNull2(member?.tag), name: textOrNull2(member?.name), attacks: numberOrNull8(member?.attacks), attackLimit: numberOrNull8(member?.attackLimit), bonusAttackLimit: numberOrNull8(member?.bonusAttackLimit), capitalResourcesLooted: numberOrNull8(member?.capitalResourcesLooted) })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag));
-  const normalizeRaidLogs = (entries, sideKey) => (Array.isArray(entries) ? entries : []).slice(0, 50).map((entry) => ({ clanTag: textOrNull2(entry?.[sideKey]?.tag), clanName: textOrNull2(entry?.[sideKey]?.name), attackCount: numberOrNull8(entry?.attackCount), districtCount: numberOrNull8(entry?.districtCount), districtsDestroyed: numberOrNull8(entry?.districtsDestroyed), districts: (Array.isArray(entry?.districts) ? entry.districts : []).slice(0, 30).map((district) => ({ id: numberOrNull8(district?.id), name: textOrNull2(district?.name), stars: numberOrNull8(district?.stars), destructionPercent: numberOrNull8(district?.destructionPercent), attackCount: numberOrNull8(district?.attackCount), totalLooted: numberOrNull8(district?.totalLooted), districtHallLevel: numberOrNull8(district?.districtHallLevel), attacks: (Array.isArray(district?.attacks) ? district.attacks : []).slice(0, 30).map((attack) => ({ attackerTag: textOrNull2(attack?.attacker?.tag), attackerName: textOrNull2(attack?.attacker?.name), stars: numberOrNull8(attack?.stars), destructionPercent: numberOrNull8(attack?.destructionPercent) })) })) })).sort((a, b) => String(a.clanTag || a.clanName).localeCompare(String(b.clanTag || b.clanName)));
-  return { state: textOrNull2(season.state), startTime: textOrNull2(season.startTime), endTime: textOrNull2(season.endTime), capitalTotalLoot: numberOrNull8(season.capitalTotalLoot), raidsCompleted: numberOrNull8(season.raidsCompleted), totalAttacks: numberOrNull8(season.totalAttacks), enemyDistrictsDestroyed: numberOrNull8(season.enemyDistrictsDestroyed), offensiveReward: numberOrNull8(season.offensiveReward), defensiveReward: numberOrNull8(season.defensiveReward), members, attackLog: normalizeRaidLogs(season.attackLog, "defender"), defenseLog: normalizeRaidLogs(season.defenseLog, "attacker") };
+  const members = Array.isArray(season.members) ? season.members.slice(0, 50).map((member) => ({ tag: textOrNull2(member?.tag), name: textOrNull2(member?.name), attacks: numberOrNull8(member?.attacks), attackLimit: numberOrNull8(member?.attackLimit), bonusAttackLimit: numberOrNull8(member?.bonusAttackLimit), capitalResourcesLooted: numberOrNull8(member?.capitalResourcesLooted) })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) : null;
+  const normalizeRaidLogs = (entries, sideKey) => Array.isArray(entries) ? entries.slice(0, 50).map((entry) => ({ clanTag: textOrNull2(entry?.[sideKey]?.tag), clanName: textOrNull2(entry?.[sideKey]?.name), attackCount: numberOrNull8(entry?.attackCount), districtCount: numberOrNull8(entry?.districtCount), districtsDestroyed: numberOrNull8(entry?.districtsDestroyed), districts: Array.isArray(entry?.districts) ? entry.districts.slice(0, 30).map((district) => ({ id: numberOrNull8(district?.id), name: textOrNull2(district?.name), stars: numberOrNull8(district?.stars), destructionPercent: numberOrNull8(district?.destructionPercent), attackCount: numberOrNull8(district?.attackCount), totalLooted: numberOrNull8(district?.totalLooted), districtHallLevel: numberOrNull8(district?.districtHallLevel), attacks: Array.isArray(district?.attacks) ? district.attacks.slice(0, 30).map((attack) => ({ attackerTag: textOrNull2(attack?.attacker?.tag), attackerName: textOrNull2(attack?.attacker?.name), stars: numberOrNull8(attack?.stars), destructionPercent: numberOrNull8(attack?.destructionPercent) })) : null })) : null })).sort((a, b) => String(a.clanTag || a.clanName).localeCompare(String(b.clanTag || b.clanName))) : null;
+  return {
+    state: textOrNull2(season.state),
+    startTime: textOrNull2(season.startTime),
+    endTime: textOrNull2(season.endTime),
+    capitalTotalLoot: numberOrNull8(season.capitalTotalLoot),
+    raidsCompleted: numberOrNull8(season.raidsCompleted),
+    totalAttacks: numberOrNull8(season.totalAttacks),
+    enemyDistrictsDestroyed: numberOrNull8(season.enemyDistrictsDestroyed),
+    offensiveReward: numberOrNull8(season.offensiveReward),
+    defensiveReward: numberOrNull8(season.defensiveReward),
+    members,
+    attackLog: normalizeRaidLogs(season.attackLog, "defender"),
+    defenseLog: normalizeRaidLogs(season.defenseLog, "attacker")
+  };
 }
-__name(buildTrackedClanCapitalRaidSnapshot, "buildTrackedClanCapitalRaidSnapshot");
 function buildTrackedClanCwlGroupSnapshot(response, warEntries = [], clanTag = "") {
   if (!isRecord14(response)) return null;
-  const clans = (Array.isArray(response.clans) ? response.clans : []).slice(0, 8).map((clan) => ({ tag: textOrNull2(clan?.tag), name: textOrNull2(clan?.name), clanLevel: numberOrNull8(clan?.clanLevel), members: (Array.isArray(clan?.members) ? clan.members : []).slice(0, 50).map((member) => ({ tag: textOrNull2(member?.tag), name: textOrNull2(member?.name), townHallLevel: numberOrNull8(member?.townHallLevel) })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) })).filter((clan) => clan.tag);
-  const rounds = (Array.isArray(response.rounds) ? response.rounds : []).slice(0, 8).map((round) => ({ warTags: (Array.isArray(round?.warTags) ? round.warTags : []).slice(0, 8).map((tag) => textOrNull2(tag)).filter(Boolean) }));
-  const wars = (Array.isArray(warEntries) ? warEntries : []).slice(0, 8).map((entry) => { const snapshot = buildTrackedClanWarSnapshot(entry?.war, clanTag); if (!snapshot) return null; snapshot.warTag = textOrNull2(entry?.warTag) || snapshot.warTag; return snapshot; }).filter(Boolean);
+  const clans = Array.isArray(response.clans) ? response.clans.slice(0, 8).map((clan) => ({
+    tag: textOrNull2(clan?.tag),
+    name: textOrNull2(clan?.name),
+    clanLevel: numberOrNull8(clan?.clanLevel),
+    members: Array.isArray(clan?.members) ? clan.members.slice(0, 50).map((member) => ({
+      tag: textOrNull2(member?.tag),
+      name: textOrNull2(member?.name),
+      townHallLevel: numberOrNull8(member?.townHallLevel)
+    })).filter((member) => member.tag).sort((a, b) => a.tag.localeCompare(b.tag)) : null
+  })).filter((clan) => clan.tag) : null;
+  const rounds = Array.isArray(response.rounds) ? response.rounds.slice(0, 8).map((round) => ({
+    warTags: Array.isArray(round?.warTags) ? round.warTags.slice(0, 8).map((tag) => textOrNull2(tag)).filter(Boolean) : null
+  })) : null;
+  const wars = (Array.isArray(warEntries) ? warEntries : []).slice(0, 8).map((entry) => {
+    const snapshot = buildTrackedClanWarSnapshot(entry?.war, clanTag);
+    if (!snapshot) return null;
+    snapshot.warTag = textOrNull2(entry?.warTag) || snapshot.warTag;
+    return snapshot;
+  }).filter(Boolean);
   return { state: textOrNull2(response.state), season: textOrNull2(response.season), clans, rounds, wars };
 }
-__name(buildTrackedClanCwlGroupSnapshot, "buildTrackedClanCwlGroupSnapshot");
 function appendCapitalRaidLogChanges(changes, beforeLog, afterLog, kind) {
   if (!Array.isArray(beforeLog) || !Array.isArray(afterLog)) return;
   const oldEntries = new Map(beforeLog.map((entry) => [String(entry.clanTag || entry.clanName || ""), entry]));
