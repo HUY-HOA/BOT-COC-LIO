@@ -1,0 +1,15 @@
+{
+  "name": "bot-coc-lio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Discord Clash of Clans tracking bot",
+  "type": "module",
+  "scripts": {
+    "check:syntax": "node --check worker/index.js",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run check:syntax && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
