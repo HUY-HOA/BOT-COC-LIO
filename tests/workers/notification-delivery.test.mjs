@@ -398,4 +398,66 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
     expect(ownerText).toContain("Tên hội");
   });
 
+
+  it("does not create a duplicate when Discord accepted a message but the response was lost", async () => {
+    const stub = await createStub("delivery-lost-ack-idempotency");
+    await seedAndQueue(stub);
+    const acceptedByNonce = new Map();
+    const receivedNonces = [];
+    let acceptedMessageCount = 0;
+
+    network.use(
+      installDmChannelHandler(),
+      http.post("https://discord.com/api/v10/channels/:channelId/messages", async ({ params, request }) => {
+        const channelId = String(params.channelId);
+        const body = await request.json();
+
+        if (channelId === DM_ONE) {
+          receivedNonces.push({
+            nonce: body.nonce,
+            enforceNonce: body.enforce_nonce
+          });
+
+          // Simulate Discord accepting the first message but the HTTP response
+          // being lost before the Worker can confirm delivery.
+          if (!acceptedByNonce.has(body.nonce)) {
+            acceptedMessageCount++;
+            acceptedByNonce.set(body.nonce, "923456789012345678");
+            return HttpResponse.error();
+          }
+
+          // Discord's enforce_nonce behavior returns the original accepted
+          // message instead of creating a duplicate.
+          return HttpResponse.json({ id: acceptedByNonce.get(body.nonce) });
+        }
+
+        return HttpResponse.json({ id: "923456789012345678" });
+      })
+    );
+
+    await stub.flushChangeNotificationOutbox();
+    let state = await readDeliveryState(stub);
+    expect(state.outbox).toHaveLength(1);
+
+    await runInDurableObject(stub, async (_instance, durableState) => {
+      const entries = await durableState.storage.list({ prefix: "change_alert_outbox:" });
+      const [key, item] = [...entries.entries()][0];
+      item.nextAttemptAt = 0;
+      item.targets.find(target => target.id === "dm:" + USER_ONE).nextAttemptAt = 0;
+      await durableState.storage.put(key, item);
+    });
+
+    const result = await stub.flushChangeNotificationOutbox();
+    state = await readDeliveryState(stub);
+
+    expect(result.delivered).toBe(1);
+    expect(state.outbox).toHaveLength(0);
+    expect(state.history[0].deliveryStatus).toBe("delivered");
+    expect(receivedNonces).toHaveLength(2);
+    expect(receivedNonces[0].nonce).toMatch(/^[a-f0-9]{24}$/);
+    expect(receivedNonces[1].nonce).toBe(receivedNonces[0].nonce);
+    expect(receivedNonces.every(item => item.enforceNonce === true)).toBe(true);
+    expect(acceptedMessageCount).toBe(1);
+  });
+
 });
