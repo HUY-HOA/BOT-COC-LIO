@@ -109,3 +109,18 @@ Keep the existing Components V2 layout and icon placement. Every part contains a
 The standalone outbox helper now includes `migrateLegacyNotificationTarget(target, legacyContent)`. It preserves an eligible legacy target's rendered text as exactly one part and retains its existing delivery state, retry count and scheduling fields. It refuses a non-zero cursor without persisted parts, and repeated migration is idempotent only when the persisted source body is unchanged. The caller—not this helper—must select only undelivered legacy targets using the actual v298 state vocabulary. The helper cannot restore text that v298 clipped before persistence.
 
 The part-state helper also validates non-empty persisted parts, `partCount`, cursor bounds, recipient identity and delivery timestamps before returning or advancing a part.
+
+
+## Recovered v298 Worker integration prototype (2026-12-01)
+
+The feature branch now also contains a patched worker/index.js bundle reconstructed from the live v298 multipart script and checked against audited function anchors. This is branch-only, not a production release.
+
+Changes:
+- Player notifications no longer stop display at the first 35 calculated changes. Player and Clan renderers return the complete rendered text.
+- Player/Clan diff collection no longer silently stops at 80 rows. The bounded event ceiling fails explicitly rather than sending a partial change list.
+- Subscriber targets and queued history/outbox payloads keep complete rendered content instead of clipping at 1,800–1,950 characters. Queue format is v3 and rejects oversized serialized values before writing.
+- The outbox persists numbered line-bounded parts, sends one part per target at a time, advances the cursor only after a successful Discord POST, retries the same part with a deterministic per-part nonce, and resumes from persisted state after restart.
+- Pending v2 targets are migrated using their existing rendered content as one exact part. Migration does not re-render or restore text already clipped by v298 before persistence.
+- DM content is frozen after part persistence. Owner-channel delivery is not globally cancelled merely because no DM subscribers remain.
+
+GitHub Actions now syntax-checks worker/index.js and runs the 31 standalone Node tests. The recovered artifact is still a bundle, not the original modular source/build project. CI, Durable Object fixtures, restart/failure injection and Discord E2E tests remain required before the PR can be made ready. Production v298 remains unchanged.
