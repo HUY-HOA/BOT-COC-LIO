@@ -58,9 +58,9 @@ function loadSetDeclaration(name, extra = {}) {
   const marker = `var ${name} = new Set([`;
   const start = source.indexOf(marker);
   assert.notEqual(start, -1, `Missing Set declaration: ${name}`);
-  const end = source.indexOf("\\n]);", start);
+  const end = source.indexOf("\n]);", start);
   assert.notEqual(end, -1, `Unterminated Set declaration: ${name}`);
-  const code = source.slice(start, end + 4) + "\\nglobalThis.__setValue = " + name + ";";
+  const code = source.slice(start, end + 4) + "\nglobalThis.__setValue = " + name + ";";
   const context = { ...extra, Set, Map, Object, Array, String, Number, Math, Date, Promise };
   vm.createContext(context);
   vm.runInContext(code, context, { timeout: 1000 });
