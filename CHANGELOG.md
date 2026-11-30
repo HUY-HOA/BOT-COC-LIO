@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — Audit live v298 against API-wide specification
+
+- Added V298_AUDIT.md after reading the live Cloudflare Worker bundle and confirming current v298 deployment receives 100% traffic.
+- Recorded route coverage, static field allowlists, current snapshot/diff behavior, event history limits and notification delivery behavior.
+- Identified a P0 gap: Player alert formatting displays at most 35 changes; message content is clipped; the outbox stores at most 80 change items. Current delivery is not proven to satisfy the no-dropped-changes requirement.
+- Recorded remaining work for recursive schema discovery, complete collectors, API-wide history, chunked notifications and real Discord end-to-end tests.
+- No Worker code, Durable Object data/schema, bindings, secrets, Alarm/Cron or production deployment changed.
+
 ## 2026-12-01 — API-wide monitoring catalogue (documentation only)
 
 - Added API_CATALOG.md with a 35-operation route inventory grouped by Player, Clan, War/CWL, League, Location/Ranking, Gold Pass and Labels.
