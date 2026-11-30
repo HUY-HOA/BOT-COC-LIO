@@ -331,6 +331,7 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
       const [key, item] = [...entries.entries()][0];
       const target = item.targets.find(entry => entry.id === "dm:" + USER_ONE);
       target.nextAttemptAt = 0;
+      item.nextAttemptAt = 0;
       await durableState.storage.put(key, item);
     });
 
