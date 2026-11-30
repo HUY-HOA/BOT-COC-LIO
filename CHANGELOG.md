@@ -1,10 +1,11 @@
 # Changelog
 
-## 2026-12-01 — Feature branch: API field inventory and owner locale isolation
+## 2026-12-01 — Feature branch: API field inventory, owner locale isolation and retry backoff
 
 - Thêm inventory cho trường API Player/Clan chưa có trong schema theo dõi hiện hành; so sánh theo đường dẫn ổn định trong collection, phát hiện thêm/sửa/xóa và lưu trong snapshot Durable Object.
 - Chỉ kiểm kê trường chưa được bộ theo dõi chuẩn hóa xử lý; giới hạn độ sâu, số trường và độ dài giá trị; bỏ qua khóa có tên nhạy cảm như token/secret/password.
 - Kênh thông báo chủ bot có nội dung và locale riêng theo `owner_notification_locale`; giữ nguyên nội dung này trong outbox khi retry, không lấy ngôn ngữ người đăng ký đầu tiên.
+- Thêm backoff tăng dần cho endpoint phụ Player/Clan và CWL War Detail; không tiến mốc poll khi request thất bại.
 - Đây là commit trên nhánh thử nghiệm `feature/full-api-change-tracking`; **không deploy production**. Vẫn cần kiểm thử tự động, Discord end-to-end và kiểm tra hiệu năng trước khi triển khai.
 
 

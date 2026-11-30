@@ -5332,6 +5332,26 @@ function diffUnknownApiFieldInventory(previous, current, changes, scope, maxChan
 }
 
 
+
+function extraPollIsDue(now,lastSuccessAt,retryState,intervalMs) {
+  const last=Number(lastSuccessAt||0)||0;
+  const next=retryState&&typeof retryState==="object"?Number(retryState.nextAttemptAt||0):0;
+  return now-last>=intervalMs&&now>=next;
+}
+async function markExtraPollSuccess(storage,key,now=Date.now()) {
+  await storage.put(key,now);
+  await storage.delete(key+":retry");
+}
+async function markExtraPollFailure(storage,key,error,now=Date.now()) {
+  const retryKey=key+":retry",previous=await storage.get(retryKey);
+  const attempts=Math.min(10,Math.max(0,Number(previous?.attempts)||0)+1);
+  const base=error?.code==="COC_RATE_LIMITED"?60000:15000;
+  const exponential=Math.min(30*60*1000,base*2**Math.min(6,attempts-1));
+  const retryAfter=Number(error?.retryAfterMs||error?.retry_after_ms||0);
+  const delay=Math.max(exponential,Number.isFinite(retryAfter)?Math.min(30*60*1000,Math.max(0,retryAfter)):0);
+  await storage.put(retryKey,{attempts,nextAttemptAt:now+delay,lastError:String(error?.message||error||"API request failed").slice(0,160)});
+}
+
 var PLAYER_API_HANDLED_PATHS = new Set([
   ...SCALAR_FIELDS.map((field) => field.key),
   "tag","role","clan.name","clan.tag","clan.role","league.name","leagueTier.name","leagueTier.id","builderBaseLeague.name",
@@ -16376,10 +16396,11 @@ var DiscordGateway = class extends DurableObject {
     let notified = 0;
     const playerApiCache = new Map();
     const uniquePlayerTags = [...new Set(selected.map((entry) => entry.tag))];
-    const playerExtraPollKeys = uniquePlayerTags.flatMap((tag) => [
-      "coc_extra_player_poll:" + tag + ":battlelog",
-      "coc_extra_player_poll:" + tag + ":leaguehistory"
-    ]);
+    const playerExtraPollKeys = uniquePlayerTags.flatMap((tag) => {
+      const battleLogKey = "coc_extra_player_poll:" + tag + ":battlelog";
+      const leagueHistoryKey = "coc_extra_player_poll:" + tag + ":leaguehistory";
+      return [battleLogKey,leagueHistoryKey,battleLogKey+":retry",leagueHistoryKey+":retry"];
+    });
     const playerExtraPollStates = playerExtraPollKeys.length ? await this.ctx.storage.get(playerExtraPollKeys) : new Map();
     let playerFetchIndex = 0;
     const fetchPlayerWorker = async () => {
@@ -16392,8 +16413,8 @@ var DiscordGateway = class extends DurableObject {
           const leagueHistoryKey = "coc_extra_player_poll:" + tag + ":leaguehistory";
           const lastBattleLogPoll = playerExtraPollStates.get(battleLogKey);
           const lastLeagueHistoryPoll = playerExtraPollStates.get(leagueHistoryKey);
-          const pollBattleLog = Date.now() - Number(lastBattleLogPoll || 0) >= 3 * 60 * 1000;
-          const pollLeagueHistory = Date.now() - Number(lastLeagueHistoryPoll || 0) >= 6 * 60 * 60 * 1000;
+          const pollBattleLog = extraPollIsDue(Date.now(),lastBattleLogPoll,playerExtraPollStates.get(battleLogKey+":retry"),3*60*1000);
+          const pollLeagueHistory = extraPollIsDue(Date.now(),lastLeagueHistoryPoll,playerExtraPollStates.get(leagueHistoryKey+":retry"),6*60*60*1000);
           const requests = [this.cocTrackingRequest("/players/" + tagPath(tag))];
           if (pollBattleLog) requests.push(this.cocTrackingRequest("/players/" + tagPath(tag) + "/battlelog"));
           if (pollLeagueHistory) requests.push(this.cocTrackingRequest("/players/" + tagPath(tag) + "/leaguehistory"));
@@ -16405,12 +16426,12 @@ var DiscordGateway = class extends DurableObject {
           if (profileResult.status !== "fulfilled") throw profileResult.reason;
           const cached = { player: profileResult.value };
           if (pollBattleLog) {
-            if (battleLogResult?.status === "fulfilled") { cached.battleLog = battleLogResult.value; await this.ctx.storage.put(battleLogKey, Date.now()); }
-            else if (battleLogResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(battleLogKey, Date.now());
+            if (battleLogResult?.status === "fulfilled") { cached.battleLog = battleLogResult.value; await markExtraPollSuccess(this.ctx.storage,battleLogKey); }
+            else if (battleLogResult?.status === "rejected") await markExtraPollFailure(this.ctx.storage,battleLogKey,battleLogResult.reason);
           }
           if (pollLeagueHistory) {
-            if (leagueHistoryResult?.status === "fulfilled") { cached.leagueHistory = leagueHistoryResult.value; await this.ctx.storage.put(leagueHistoryKey, Date.now()); }
-            else if (leagueHistoryResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(leagueHistoryKey, Date.now());
+            if (leagueHistoryResult?.status === "fulfilled") { cached.leagueHistory = leagueHistoryResult.value; await markExtraPollSuccess(this.ctx.storage,leagueHistoryKey); }
+            else if (leagueHistoryResult?.status === "rejected") await markExtraPollFailure(this.ctx.storage,leagueHistoryKey,leagueHistoryResult.reason);
           }
           playerApiCache.set(tag, cached);
         } catch (error) { playerApiCache.set(tag, { error }); }
@@ -16751,7 +16772,10 @@ var DiscordGateway = class extends DurableObject {
     const clanExtraPollKeys = uniqueClanTags.flatMap((tag) => [
       "coc_extra_clan_poll:" + tag + ":warlog",
       "coc_extra_clan_poll:" + tag + ":capitalraid",
-      "coc_extra_clan_poll:" + tag + ":cwlgroup"
+      "coc_extra_clan_poll:" + tag + ":cwlgroup",
+      "coc_extra_clan_poll:" + tag + ":warlog:retry",
+      "coc_extra_clan_poll:" + tag + ":capitalraid:retry",
+      "coc_extra_clan_poll:" + tag + ":cwlgroup:retry"
     ]);
     const clanExtraPollStates = clanExtraPollKeys.length ? await this.ctx.storage.get(clanExtraPollKeys) : new Map();
     let clanFetchIndex = 0;
@@ -16767,20 +16791,22 @@ var DiscordGateway = class extends DurableObject {
         const lastWarLogPoll = clanExtraPollStates.get(warLogKey);
         const lastRaidPoll = clanExtraPollStates.get(raidKey);
         const lastCwlPoll = clanExtraPollStates.get(cwlKey);
-        const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
+        const pollWarLog = extraPollIsDue(now,lastWarLogPoll,clanExtraPollStates.get(warLogKey+":retry"),10*60*1000);
         const warLogCursorKey = "coc_extra_clan_warlog_cursor:" + tag;
         const warLogBackfillCursorKey = "coc_extra_clan_warlog_backfill_cursor:" + tag;
         const warLogBackfillKey = "coc_extra_clan_poll:" + tag + ":warlog_backfill";
         const warLogCursor = await this.ctx.storage.get(warLogBackfillCursorKey);
         const lastWarLogBackfill = Number(await this.ctx.storage.get(warLogBackfillKey)) || 0;
-        const pollWarLogBackfill = Boolean(warLogCursor) && now - lastWarLogBackfill >= 24 * 60 * 60 * 1000;
-        const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
+        const warLogBackfillRetry = await this.ctx.storage.get(warLogBackfillKey+":retry");
+        const pollWarLogBackfill = Boolean(warLogCursor) && extraPollIsDue(now,lastWarLogBackfill,warLogBackfillRetry,24*60*60*1000);
+        const pollRaid = extraPollIsDue(now,lastRaidPoll,clanExtraPollStates.get(raidKey+":retry"),3*60*1000);
         const raidBackfillCursorKey = "coc_extra_clan_capitalraid_backfill_cursor:" + tag;
         const raidBackfillKey = "coc_extra_clan_poll:" + tag + ":capitalraid_backfill";
         const raidBackfillCursor = await this.ctx.storage.get(raidBackfillCursorKey);
         const lastRaidBackfillPoll = Number(await this.ctx.storage.get(raidBackfillKey)) || 0;
-        const pollRaidBackfill = Boolean(raidBackfillCursor) && now - lastRaidBackfillPoll >= 24 * 60 * 60 * 1000;
-        const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
+        const raidBackfillRetry = await this.ctx.storage.get(raidBackfillKey+":retry");
+        const pollRaidBackfill = Boolean(raidBackfillCursor) && extraPollIsDue(now,lastRaidBackfillPoll,raidBackfillRetry,24*60*60*1000);
+        const pollCwl = extraPollIsDue(now,lastCwlPoll,clanExtraPollStates.get(cwlKey+":retry"),10*60*1000);
         const requests = [this.cocTrackingRequest('/clans/' + tagPath(tag)), this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar')];
         if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50'));
         if (pollWarLogBackfill) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=50&after=' + encodeURIComponent(String(warLogCursor))));
@@ -16801,41 +16827,41 @@ var DiscordGateway = class extends DurableObject {
         if (pollWarLog) {
           if (warLogResult?.status === 'fulfilled') {
             cached.warLog = warLogResult.value;
-            await this.ctx.storage.put(warLogKey, now);
+            await markExtraPollSuccess(this.ctx.storage,warLogKey,now);
             const cursorAfter = textOrNull2(warLogResult.value?.paging?.cursors?.after, 500);
             if (cursorAfter && !await this.ctx.storage.get(warLogBackfillCursorKey)) await this.ctx.storage.put(warLogBackfillCursorKey, cursorAfter);
-          } else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
+          } else if (warLogResult?.status === 'rejected') await markExtraPollFailure(this.ctx.storage,warLogKey,warLogResult.reason,now);
         }
         if (pollWarLogBackfill) {
           if (warLogBackfillResult?.status === 'fulfilled') {
             cached.warLogBackfill = warLogBackfillResult.value;
-            await this.ctx.storage.put(warLogBackfillKey, now);
+            await markExtraPollSuccess(this.ctx.storage,warLogBackfillKey,now);
             const nextCursor = textOrNull2(warLogBackfillResult.value?.paging?.cursors?.after, 500);
             if (nextCursor && nextCursor !== String(warLogCursor)) await this.ctx.storage.put(warLogBackfillCursorKey, nextCursor);
             else await this.ctx.storage.delete(warLogBackfillCursorKey);
-          } else if (warLogBackfillResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogBackfillKey, now);
+          } else if (warLogBackfillResult?.status === 'rejected') await markExtraPollFailure(this.ctx.storage,warLogBackfillKey,warLogBackfillResult.reason,now);
         }
         if (pollRaid) {
           if (raidResult?.status === 'fulfilled') {
             cached.capitalRaidSeason = raidResult.value;
-            await this.ctx.storage.put(raidKey, now);
+            await markExtraPollSuccess(this.ctx.storage,raidKey,now);
             const cursorAfter = textOrNull2(raidResult.value?.paging?.cursors?.after, 500);
             if (cursorAfter && !await this.ctx.storage.get(raidBackfillCursorKey)) await this.ctx.storage.put(raidBackfillCursorKey, cursorAfter);
-          } else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
+          } else if (raidResult?.status === 'rejected') await markExtraPollFailure(this.ctx.storage,raidKey,raidResult.reason,now);
         }
         if (pollRaidBackfill) {
           if (raidBackfillResult?.status === 'fulfilled') {
             cached.capitalRaidBackfill = raidBackfillResult.value;
-            await this.ctx.storage.put(raidBackfillKey, now);
+            await markExtraPollSuccess(this.ctx.storage,raidBackfillKey,now);
             const nextCursor = textOrNull2(raidBackfillResult.value?.paging?.cursors?.after, 500);
             if (nextCursor && nextCursor !== String(raidBackfillCursor)) await this.ctx.storage.put(raidBackfillCursorKey, nextCursor);
             else await this.ctx.storage.delete(raidBackfillCursorKey);
-          } else if (raidBackfillResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidBackfillKey, now);
+          } else if (raidBackfillResult?.status === 'rejected') await markExtraPollFailure(this.ctx.storage,raidBackfillKey,raidBackfillResult.reason,now);
         }
         if (pollCwl) {
           if (cwlResult?.status === 'fulfilled') {
             cached.cwlGroup = cwlResult.value;
-            await this.ctx.storage.put(cwlKey, now);
+            await markExtraPollSuccess(this.ctx.storage,cwlKey,now);
             const rounds = Array.isArray(cached.cwlGroup?.rounds) ? cached.cwlGroup.rounds : [];
             const allKnownWarTags = [...new Set(rounds.flatMap((round) => (Array.isArray(round?.warTags) ? round.warTags : []).filter((warTag) => typeof warTag === "string" && /^#[0289PYLQGRJCUV]{3,15}$/.test(warTag))))].slice(0, 56);
 
@@ -16848,8 +16874,10 @@ var DiscordGateway = class extends DurableObject {
               for (let offset = 0; offset < allKnownWarTags.length; offset++) {
                 const candidate = allKnownWarTags[(cwlCursor + offset) % allKnownWarTags.length];
                 scannedCwlTags = offset + 1;
-                const lastWarPoll = Number(await this.ctx.storage.get("coc_extra_cwl_war_poll:" + candidate)) || 0;
-                if (Date.now() - lastWarPoll >= 10 * 60 * 1000) selectedCwlTags.push(candidate);
+                const candidatePollKey = "coc_extra_cwl_war_poll:" + candidate;
+                const lastWarPoll = Number(await this.ctx.storage.get(candidatePollKey)) || 0;
+                const retryState = await this.ctx.storage.get(candidatePollKey+":retry");
+                if (extraPollIsDue(Date.now(),lastWarPoll,retryState,10*60*1000)) selectedCwlTags.push(candidate);
                 if (selectedCwlTags.length >= 8) break;
               }
               if (scannedCwlTags > 0) await this.ctx.storage.put(cwlCursorKey, (cwlCursor + scannedCwlTags) % allKnownWarTags.length);
@@ -16859,13 +16887,14 @@ var DiscordGateway = class extends DurableObject {
                   const promise = (async () => {
                     const warPollKey = "coc_extra_cwl_war_poll:" + warTag;
                     const lastWarPoll = Number(await this.ctx.storage.get(warPollKey)) || 0;
-                    if (Date.now() - lastWarPoll < 10 * 60 * 1000) return null;
+                    const retryState = await this.ctx.storage.get(warPollKey+":retry");
+                    if (!extraPollIsDue(Date.now(),lastWarPoll,retryState,10*60*1000)) return null;
                     try {
                       const war = await this.cocTrackingRequest("/clanwarleagues/wars/" + tagPath(warTag));
-                      await this.ctx.storage.put(warPollKey, Date.now());
+                      await markExtraPollSuccess(this.ctx.storage,warPollKey);
                       return { warTag, war };
                     } catch (error) {
-                      if (error?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(warPollKey, Date.now());
+                      await markExtraPollFailure(this.ctx.storage,warPollKey,error);
                       throw error;
                     }
                   })();
@@ -16876,7 +16905,7 @@ var DiscordGateway = class extends DurableObject {
                 cached.cwlWars = cwlWarResults.filter((result) => result.status === "fulfilled" && result.value).map((result) => result.value);
               }
             }
-          } else if (cwlResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(cwlKey, now);
+          } else if (cwlResult?.status === 'rejected') await markExtraPollFailure(this.ctx.storage,cwlKey,cwlResult.reason,now);
         }
         clanApiCache.set(tag, cached);
       }

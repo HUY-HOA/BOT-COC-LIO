@@ -7,6 +7,8 @@
 - [x] Tách ngôn ngữ kênh chủ bot khỏi ngôn ngữ người đăng ký; dựng nội dung riêng theo owner_notification_locale và giữ riêng locale/content ở từng outbox target.
 - [x] Giữ nội dung owner riêng qua retry/outbox; không ghi đè bằng nội dung DM của người đăng ký.
 - [ ] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, null/partial response, field đổi kiểu và giới hạn số field.
+- [x] Thêm retry backoff tăng dần cho Battle Log, League History, War Log, Capital Raid, backfill và CWL War Detail; chỉ cập nhật mốc poll sau request thành công.
+- [ ] Kiểm thử tự động backoff: 429, 5xx, timeout, Retry-After và thành công sau nhiều lần retry.
 - [ ] Kiểm thử DM tiếng Việt/tiếng Anh đồng thời với kênh chủ bot dùng ngôn ngữ riêng; xác minh chữ ở trên ảnh và phân trang trên Discord thật.
 - [ ] Kiểm thử Discord end-to-end: DM, kênh chủ bot, retry, rate limit, worker restart và chống gửi trùng.
 - [ ] Kiểm thử API thật; xác nhận endpoint không khả dụng/partial payload không tạo biến động giả.
