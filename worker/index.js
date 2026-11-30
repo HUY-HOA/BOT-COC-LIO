@@ -9460,7 +9460,7 @@ function isPrivateOnlyComponentInteraction(interaction) {
     "coc_history_refresh",
     "coc_history_lookup_back"
   ]);
-  return customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_npref_") || customId.startsWith("coc_quick:") || customId.startsWith("coc_group_history:") || privateHistoryIds.has(customId) || customId === "coc_menu:lookup" && action === "search_history";
+  return customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_npref_") || customId.startsWith("coc_tracked_") || customId.startsWith("coc_quick:") || customId.startsWith("coc_group_history:") || privateHistoryIds.has(customId) || customId === "coc_menu:lookup" && ["search_history", "player_tracking_list"].includes(action) || customId === "coc_menu:clans" && action === "clan_tracking_list";
 }
 __name(isPrivateOnlyComponentInteraction, "isPrivateOnlyComponentInteraction");
 function isDeferredOwnerManagementInteraction(interaction) {

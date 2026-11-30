@@ -278,4 +278,46 @@ describe("BOT-COC-LIO Discord tracking interaction ownership", () => {
     expect(secondUser).toHaveLength(1);
     expect(secondUser[0].channelId).toBe(CHANNEL_TWO);
   });
+
+  it("forces the Player tracking menu to remain ephemeral from a public message", async () => {
+    await seedSharedTracking();
+    const patches = [];
+    installDiscordPresentationHandlers(patches);
+
+    const result = await callInteraction(USER_ONE, "coc_menu:lookup", ["player_tracking_list"]);
+
+    expect(result.response.status).toBe(200);
+    expect(result.immediatePayload.type).toBe(5);
+    expect(result.immediatePayload.data.flags).toBe(64);
+    expect(patches).toHaveLength(1);
+    expect(payloadText(patches[0])).toContain("Shared Player");
+  });
+
+  it("forces the Clan tracking menu to remain ephemeral from a public message", async () => {
+    await seedSharedTracking();
+    const patches = [];
+    installDiscordPresentationHandlers(patches);
+
+    const result = await callInteraction(USER_ONE, "coc_menu:clans", ["clan_tracking_list"]);
+
+    expect(result.response.status).toBe(200);
+    expect(result.immediatePayload.type).toBe(5);
+    expect(result.immediatePayload.data.flags).toBe(64);
+    expect(patches).toHaveLength(1);
+    expect(payloadText(patches[0])).toContain("Shared Clan");
+  });
+
+  it("forces every tracked-list page interaction to remain ephemeral from a public message", async () => {
+    await seedSharedTracking();
+    const patches = [];
+    installDiscordPresentationHandlers(patches);
+
+    const result = await callInteraction(USER_ONE, "coc_tracked_players_page:0");
+
+    expect(result.response.status).toBe(200);
+    expect(result.immediatePayload.type).toBe(5);
+    expect(result.immediatePayload.data.flags).toBe(64);
+    expect(patches).toHaveLength(1);
+    expect(payloadText(patches[0])).toContain("Shared Player");
+  });
 });
