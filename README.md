@@ -11,9 +11,9 @@ Kho lưu trữ **Private** dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **283**
-- Live Version ID: `fbf81352-e42c-4a76-b36b-0fdd3811aaab`
-- Live Deployment ID: `c3288ab3-e71b-445f-b06b-886a7c84ca55`
+- Phiên bản Cloudflare đang chạy: **284**
+- Live Version ID: `28e2957e-97ef-4338-8c64-c6a9acc4fd79`
+- Live Deployment ID: `5b5c4473-afc0-4b22-ad1a-15d87857246e`
 - Tỷ lệ traffic đã xác minh: **100%**
 - Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
 - Ngày cập nhật: 2026-11-30
