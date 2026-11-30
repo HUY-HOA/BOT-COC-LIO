@@ -117,6 +117,19 @@ function installDiscordMock(fetchPlan = []) {
   };
 }
 
+class FailingAtomicStorage extends MemoryStorage {
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      const names = Object.keys(key);
+      if (names.some((name) => name.startsWith("change_alert_outbox:")) &&
+          names.some((name) => name.startsWith("tracked_player_history:") || name.startsWith("tracked_clan_history:"))) {
+        throw new Error("simulated atomic commit failure");
+      }
+    }
+    return super.put(key, value);
+  }
+}
+
 async function configureOwner(gateway, locale = "en") {
   await gateway.setOwnerAccessGuildId(GUILD);
   await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
@@ -307,6 +320,36 @@ test("Worker retries the same failed part with the same nonce after restart", as
     assert.equal(mock.calls.length, 2);
     assert.equal(mock.calls[0].body.nonce, failedNonce);
     assert.equal(mock.calls[1].body.nonce, failedNonce);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("event history and outbox do not partially commit when the atomic write fails", async () => {
+  const storage = new FailingAtomicStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    await assert.rejects(gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Atomic Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Atomic test event",
+      changes: makeChanges(2),
+      previousLastPollAt: 3000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    }), /simulated atomic commit failure/);
+    assert.equal(await storage.get(historyKey), undefined);
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
     mock.restoreFetch();
