@@ -444,3 +444,20 @@ GitHub Actions run `46399874259` trên commit `1516606129971331cf0168a8ebac3bc7a
 - Chưa kiểm thử Discord thật trên bot account, DM thực tế, owner channel thực tế, lỗi/retry ở mạng Discord hoặc Cron/Alarm chạy theo thời gian.
 - Version 286/287 chưa có preview URL (`has_preview: false`), vì vậy chưa chạy smoke test HTTP trên version chưa deploy.
 - Không deploy v284+ và không promote version 286/287.
+
+
+## 20. Tách Discord Components V2 layout (2026-11-30)
+
+Đã chuyển `src/coc_component_layout.js` trong bundle sang `src/ui/components_v2.js` và nối Worker bằng import. Các hàm được xuất gồm component constants/flags, `getCocDeferredEditFlags`, recursive counts, Text Display, icon section, embed conversion, container, pagination và payload builder.
+
+### Giữ nguyên các dependency và quy tắc
+- `squareImageUrl` không bị sao chép hoặc thay thế; được inject vào `buildCocIconSection`/`buildCocV2EmbedComponents` từ các call site Worker.
+- Tất cả embed conversion call site truyền đúng sanitizer; nơi trước đây dùng `flatMap(buildCocV2EmbedComponents)` đã đổi thành callback rõ ràng để tránh đối số index bị nhầm thành sanitizer.
+- Giữ Components V2 flag, ephemeral flag, tối đa 40 components, tối đa 4.000 Text Display ký tự, quy tắc child/top-level types và overflow pagination.
+- `completeDeferredInteraction` vẫn nhận cùng cờ V2, convert legacy content/embeds sang components và giữ các action rows hiện tại.
+
+Static scan module sau khi tách: **9/9 PASS** gồm import mới, bỏ inline module cũ, các exports cần thiết, sanitizer truyền qua đủ call sites, tracking icon call, dashboard/deferred use, giới hạn 40/4000 và không còn implementation duplicate.
+
+Đã thêm `tests/components-v2.test.mjs` với 12 bài test cho constants, flag handling, text limits, recursive counting, container filtering, sanitizer injection, embed conversion/chunking, pagination/overflow, flags/allowed_mentions và lỗi payload. Test file đã được thêm vào repo; hiện chưa có kết quả thực thi vì runner GitHub Actions không khởi chạy và Node local không thể tải dependencies qua registry. Trạng thái 12 test: **NOT RUN**, không báo PASS.
+
+Production vẫn v283; Components V2 module chưa được upload/deploy từ nhánh này.
