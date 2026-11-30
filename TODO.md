@@ -86,7 +86,7 @@
 
 - [x] Tách 8 module: subscriber/DM, notification filters, delivery targets, delivery policy, shared-secret, Discord interaction signature, bot owner authorization và Components V2.
 - [x] Node tests: 85/85 PASS trên GitHub Actions.
-- [x] Workers runtime integration tests: 16/16 PASS; bao gồm outbox, poll Player/Clan, alarm, DO eviction, retry và Discord nonce idempotency qua MSW.
+- [x] Workers runtime integration tests: 22/22 PASS; bao gồm outbox, poll Player/Clan, alarm, DO eviction, retry và Discord nonce idempotency qua MSW.
 - [x] Wrangler `4.169.1` dry-run PASS; không deploy.
 - [x] Cloudflare chấp nhận staged version v290; xác minh lại binding `BOT_GATEWAY` vẫn dùng namespace SQLite hiện tại.
 - [x] Xác minh deployment production vẫn v283 ở 100%; không có thay đổi traffic hoặc dữ liệu.
@@ -94,3 +94,14 @@
 - [ ] Kiểm thử quyền chủ bot và tài khoản thường trên Discord thật.
 - [ ] Kiểm thử DM/kênh thật, thiếu quyền, 429/5xx và phản hồi bị mất; xác nhận không gửi trùng.
 - [ ] Chỉ sau khi nghiệm thu và có yêu cầu triển khai mới đưa version mới vào production.
+
+
+### Bổ sung kiểm thử quyền quản trị trong Worker runtime
+
+- [x] Chủ bot mở trang hoạt động người dùng qua Interaction đã ký.
+- [x] Người dùng thường bị từ chối trang hoạt động người dùng.
+- [x] Người dùng thường không thể xóa kênh thông báo chung.
+- [x] Người dùng thường không thể đổi kênh thông báo chung.
+- [x] Người dùng thường không thể mở danh sách tracking toàn hệ thống.
+- [x] Interaction body bị sửa sau ký bị trả HTTP 401.
+- [x] CI cuối run `46408930032`: 85 Node + 22 Workers = 107/107, Wrangler dry-run PASS.
