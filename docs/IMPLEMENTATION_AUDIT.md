@@ -1,0 +1,89 @@
+# KIỂM KÊ KỸ THUẬT BOT-COC-LIO
+**Ngày kiểm kê:** 2026-11-30  
+**Mốc mã nguồn:** GitHub worker/index.js, blob d7586eec7d4bf495fa8fed31858473748dd92efb (bundle v283 đã đồng bộ theo hồ sơ dự án).
+
+## 1. Phạm vi và giới hạn kiểm kê
+- Đã đọc cấu trúc repository HUY-HOA/BOT-COC-LIO, nhánh main.
+- Root hiện có README.md, CHANGELOG.md, TODO.md, worker/index.js và thư mục webapp/.
+- Không thấy package.json, wrangler.toml, tests/, .github/workflows/ hoặc các file mã nguồn src/*.js độc lập trong cây repository hiện tại.
+- worker/index.js là bundle ~1.085.329 ký tự / 17.314 dòng. Bundle giữ các comment ranh giới module như src/tracked_players_helpers.js, src/tracked_clans_helpers.js, src/player_tracking_notifications.js, src/owner_tracking_helpers.js, src/tracking_delivery_helpers.js, src/owner_dashboard_helpers.js, src/diagnostics_helpers.js và nhiều module khác.
+- Các comment ranh giới giúp phân tích cấu trúc, nhưng không thay thế hoàn toàn mã nguồn gốc có import/export. Cần dựng lại module có kiểm soát và xác minh bằng build/test.
+- Không thực hiện kiểm thử bằng tài khoản Discord thật trong lần kiểm kê này.
+
+## 2. Thành phần đã xác định trong bundle
+### Discord và giao diện
+- Slash command đăng ký chính trong mảng COMMANDS là /coc.
+- Dashboard đang có: theo dõi Player, theo dõi Clan, danh sách Player, danh sách Clan, thông báo DM, làm mới.
+- Nút Quản trị bot được thêm khi tài khoản tương tác qua bước xác minh chủ ứng dụng.
+- Có nút mở COC-LIO App khi cấu hình Discord Activity được bật; đây là thành phần giao diện phụ cần đối chiếu với đặc tả cuối cùng trước khi loại bỏ.
+- Handler vẫn còn một số nhánh/helper tra cứu cũ, nhưng đường lệnh slash chính đã giới hạn vào /coc và các lệnh tracking cũ được allowlist; cần rà soát call-site/đường truy cập HTTP trước khi xóa mã chết.
+
+### Theo dõi và đăng ký
+- Player được lưu theo key dạng tracked_player:<guildId>:<tag>, kèm index tracked_player_tags:<guildId>.
+- Clan được lưu trong key tracked_clans, phân theo Guild ID và Clan Tag.
+- Mỗi record có subscribers; mỗi subscriber gắn user ID, channel ID, locale, ngày đăng ký và preferences.
+- Danh sách từng người được lọc theo Discord User ID; xóa đăng ký cần chỉ xóa subscriber tương ứng, không xóa record khi còn subscriber khác.
+- Giới hạn hiện đọc được từ bundle: tối đa 100 Player và 50 Clan trên mỗi Discord server.
+
+### Snapshot và lịch sử
+- Player và Clan có hàm chuẩn hóa snapshot, merge snapshot và diff thay đổi.
+- Mỗi lịch sử giữ tối đa 50 sự kiện trên mỗi Tag và giới hạn thời gian 90 ngày.
+- Player có thêm Battle Log và League History; Clan có thêm War, War Log, Capital Raid và CWL khi các endpoint được gọi thành công.
+- Lỗi API không được phép thay thế snapshot hợp lệ bằng phản hồi lỗi; phải tiếp tục kiểm tra theo từng loại endpoint, đặc biệt trường hợp dữ liệu phụ thất bại nhưng hồ sơ chính thành công.
+
+### DM và owner channel
+- Có đúng 10 preference keys: war, capital, heroes, magic, army, resources, trophies, village, achievements, clan.
+- Preference chưa có dữ liệu mặc định là bật.
+- Cấu hình là theo từng subscriber; thao tác all đặt tất cả nhóm trong record subscriber đó.
+- Kênh owner được lưu riêng tại owner_notification_channel_id.
+- Hàng đợi sự kiện dùng prefix change_alert_outbox:; event ID được tạo bằng SHA-256 rút gọn 24 ký tự hex.
+- Lịch sử sự kiện lưu trạng thái gửi; delivery worker có lease, retry và trạng thái delivered/partial/failed/cancelled. Cần viết kiểm thử để xác nhận các trường hợp chạy lại/worker restart không tạo tin trùng và owner alert không bị DM filters chi phối.
+
+### Poll và lịch chạy
+- Player poll batch tối đa 12 Tag duy nhất mỗi batch.
+- Clan poll batch tối đa 6 Tag duy nhất mỗi batch.
+- Durable Object alarm phối hợp Player, Clan và notification outbox; khoảng hẹn alarm kế tiếp tối thiểu xấp xỉ 15 giây.
+- Scheduled Worker chạy theo Cron cấu hình ngoài bundle; README/TODO ghi */1 * * * *.
+- Các endpoint phụ có chu kỳ riêng (ví dụ Battle Log, League History, War Log, Raid, CWL) và phải được kiểm thử riêng.
+
+### Durable Object và dữ liệu
+- Class DiscordGateway kế thừa DurableObject.
+- Bundle dùng ctx.storage.get/put/delete/list cùng alarm; không thấy câu lệnh CREATE TABLE hoặc ALTER TABLE trong bundle đã kiểm tra.
+- SQLite là backend của Durable Object storage. Dữ liệu vận hành được tổ chức bằng storage keys; không được tự tạo schema SQL mới hoặc reset namespace trong quá trình chia module.
+- Các key hiện thấy gồm: status, session, guilds, commands_registration, scheduled_tasks, coc_api_check, tracked_player:, tracked_player_tags:, tracked_clans, tracked_player_history:, tracked_clan_history:, owner_notification_channel_id, change_alert_outbox:, metrics và cleanup cursors.
+
+## 3. Chênh lệch và việc cần xác minh
+1. Mã nguồn: repo chỉ có bundle của bot, chưa có source modules riêng; chưa có build/test automation.
+2. Giao diện: nút COC-LIO App xuất hiện có điều kiện ngoài danh sách menu chính trong đặc tả; giữ nguyên cho đến khi xác nhận nó không còn cần thiết hoặc xác minh có thể bỏ an toàn.
+3. Mã cũ: còn helper/nhánh tra cứu và component custom ID lịch sử. Chỉ xóa sau khi kiểm tra tất cả HTTP routes, Activity routes, component handlers và command registration.
+4. Owner alert: logic độc lập DM đã được ghi nhận ở v281/v282; cần test thực tế một event có nhiều subscriber và nhiều preference khác nhau.
+5. Retry/idempotency: cần test outbox khi worker restart, Discord timeout sau khi đã nhận tin, delivery lease hết hạn và subscriber bỏ theo dõi khi event đang pending.
+6. Quyền: cần test chủ bot và tài khoản thường trên Discord thật; không thể kết luận từ việc nút admin bị ẩn.
+7. API: cần kiểm thử 401/403/404/429/5xx/timeout, nhất là cách snapshot và các endpoint phụ được merge khi request thất bại.
+8. Tài nguyên: phần Cloudflare Analytics phụ thuộc token và cấu hình limit; UI phải phân biệt unavailable/no_data với 0%.
+9. Nghiệm thu: TODO hiện ghi rõ các bài test Discord client thật chưa được thực hiện.
+
+## 4. Bảo toàn khi refactor
+- Giữ Worker bot-coc-lio, binding BOT_GATEWAY, class DiscordGateway, namespace SQLite hiện tại và tất cả key prefixes.
+- Không thay migration/storage schema nếu không có kiểm kê và bài test tương thích.
+- Giữ nguyên các Secret bindings trên Cloudflare; không đọc/ghi giá trị Secret vào GitHub.
+- Không thay Cron, routes, Discord command registry hay giao diện đang hoạt động chỉ để phục vụ cấu trúc mã.
+- Không chỉnh sửa webapp/.
+- Tất cả thay đổi bắt đầu trên nhánh work/complete-bot-spec; chỉ hợp nhất về main sau khi test/build và nghiệm thu đạt.
+
+## 5. Trạng thái kiểm tra
+| Hạng mục | Trạng thái |
+|---|---|
+| Đọc repository và cây file | PASS |
+| Đọc bundle worker v283 | PASS |
+| Xác định command /coc | PASS |
+| Xác định 10 DM preference keys | PASS |
+| Xác định key/value storage và DO class | PASS |
+| Xác định poll batches và history retention | PASS |
+| Build từ source độc lập | BLOCKED — repo hiện chưa có source modules/package config |
+| Unit/integration tests | NOT TESTED — chưa có test harness |
+| Discord client end-to-end | NOT TESTED |
+| Deploy mới | NOT STARTED |
+
+## 6. Kết luận kỹ thuật
+Không nên sửa trực tiếp bundle 1 MB như quy trình phát triển chính. Lộ trình an toàn là dựng source module có thể build lại, dùng bundle v283 làm baseline đối chiếu, bổ sung kiểm thử hợp đồng trước, sau đó viết test hành vi cho storage/subscriber/delivery và mới chuyển dần sang kiểm thử Discord thật. Chưa có bằng chứng đủ để kết luận mọi chức năng đang chạy ổn định end-to-end.
