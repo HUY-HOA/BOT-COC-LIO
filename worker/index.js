@@ -5755,6 +5755,7 @@ import { buildTrackingDeliveryTargets } from "../src/notifications/delivery_targ
 
 
 import {
+  buildChangeNotificationEventId,
   buildTrackingDeliveryNonce,
   getDeliveryFailurePolicy,
   summarizeDeliveryTargets
@@ -15039,16 +15040,7 @@ var DiscordGateway = class extends DurableObject {
     }
   }
   async changeNotificationEventId(input) {
-    const payload = JSON.stringify({
-      kind: String(input.kind || ""),
-      guildId: String(input.guildId || ""),
-      tag: String(input.tag || ""),
-      previousLastPollAt: Number(input.previousLastPollAt || 0),
-      previousSnapshot: input.previousSnapshot || {},
-      nextSnapshot: input.nextSnapshot || {}
-    });
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-    return Array.from(new Uint8Array(digest)).slice(0, 12).map((value) => value.toString(16).padStart(2, "0")).join("");
+    return buildChangeNotificationEventId(input);
   }
   async queueChangeNotification(input) {
     const kind = String(input.kind || "");
