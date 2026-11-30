@@ -13,7 +13,7 @@ This harness is intentionally isolated from the production Worker.
 
 ## Setup
 
-Use Node.js 22 or a Cloudflare-supported current Node.js release. Install Wrangler locally according to Cloudflare's current instructions, or let the scripts use `npx wrangler@latest`.
+Use Node.js 22 or a Cloudflare-supported current Node.js release. Cloudflare recommends a project-local Wrangler installation; these scripts use `npx wrangler@latest` when Wrangler is not installed. See [Install/Update Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) and [Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/). The production compatibility date is preserved at `2026-11-24`; Cloudflare documents that Node.js compatibility is enabled by default for dates from `2026-08-04` onward ([compatibility update](https://developers.cloudflare.com/changelog/post/2026-08-04-nodejs-compat-default/)).
 
 Run the pure helper tests:
 
