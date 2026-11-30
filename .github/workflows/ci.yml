@@ -18,6 +18,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Verify Worker syntax and contracts
-        run: npm run check
+          node-version: "22.16.0"
+          cache: npm
+      - name: Install pinned project dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify source, tests and Wrangler bundle
+        run: npm run verify
