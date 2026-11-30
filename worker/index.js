@@ -17095,16 +17095,23 @@ var DiscordGateway = class extends DurableObject {
         const lastWarLogPoll = clanExtraPollStates.get(warLogKey);
         const lastRaidPoll = clanExtraPollStates.get(raidKey);
         const lastCwlPoll = clanExtraPollStates.get(cwlKey);
+        const warLogPagingKey = "coc_extra_clan_warlog_paging:" + tag;
+        const raidPagingKey = "coc_extra_clan_raid_paging:" + tag;
+        const [warLogPaging, raidPaging] = await this.ctx.storage.get([warLogPagingKey, raidPagingKey]);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
+        const warLogAfter = String(warLogPaging?.after || "");
+        const raidAfter = String(raidPaging?.after || "");
+        const warLogQuery = "/clans/" + tagPath(tag) + "/warlog?limit=10" + (warLogAfter ? "&after=" + encodeURIComponent(warLogAfter) : "");
+        const raidQuery = "/clans/" + tagPath(tag) + "/capitalraidseasons?limit=5" + (raidAfter ? "&after=" + encodeURIComponent(raidAfter) : "");
         const requests = [
           this.cocTrackingRequest('/clans/' + tagPath(tag)),
           this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar'),
           this.cocTrackingRequest('/clans/' + tagPath(tag) + '/members?limit=50')
         ];
-        if (pollWarLog) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/warlog?limit=10'));
-        if (pollRaid) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/capitalraidseasons?limit=1'));
+        if (pollWarLog) requests.push(this.cocTrackingRequest(warLogQuery));
+        if (pollRaid) requests.push(this.cocTrackingRequest(raidQuery));
         if (pollCwl) requests.push(this.cocTrackingRequest('/clans/' + tagPath(tag) + '/currentwar/leaguegroup'));
         const results = await Promise.allSettled(requests);
         const profileResult = results[0];
@@ -17131,12 +17138,54 @@ var DiscordGateway = class extends DurableObject {
           warError: warResult.status === 'rejected' ? warResult.reason : null
         };
         if (pollWarLog) {
-          if (warLogResult?.status === 'fulfilled') { cached.warLog = warLogResult.value; cached.apiResponses.warlog = warLogResult.value; await this.ctx.storage.put(warLogKey, now); }
-          else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
+          if (warLogResult?.status === "fulfilled") {
+            const response = warLogResult.value;
+            const pageIndex = Math.max(0, Math.floor(Number(warLogPaging?.pageIndex || 0)));
+            const pageKey = "coc_extra_clan_warlog_page:" + tag + ":" + String(pageIndex).padStart(5, "0");
+            const serialized = JSON.stringify(response);
+            const bytes = new TextEncoder().encode(serialized).byteLength;
+            if (bytes > 220000) throw new RangeError("Clan War Log page exceeds the safe storage budget; cursor was not advanced.");
+            const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
+            const nextPaging = nextAfter
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, complete: false, itemCount: Number(response?.items?.length || 0) }
+              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, complete: true, itemCount: Number(response?.items?.length || 0) };
+            if (nextAfter && nextAfter === warLogAfter) throw new Error("Clan War Log pagination cursor did not advance; refusing an infinite page loop.");
+            cached.warLog = response;
+            cached.warLogPage = { endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"), response };
+            cached.apiResponses.warlog = response;
+            await this.ctx.storage.put({
+              [pageKey]: { response, fetchedAt: now, complete: true },
+              [warLogPagingKey]: nextPaging,
+              [warLogKey]: now
+            });
+          } else if (warLogResult?.reason?.code !== "COC_RATE_LIMITED") {
+            await this.ctx.storage.put(warLogKey, now);
+          }
         }
         if (pollRaid) {
-          if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; cached.apiResponses.capitalraid = raidResult.value; await this.ctx.storage.put(raidKey, now); }
-          else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
+          if (raidResult?.status === "fulfilled") {
+            const response = raidResult.value;
+            const pageIndex = Math.max(0, Math.floor(Number(raidPaging?.pageIndex || 0)));
+            const pageKey = "coc_extra_clan_raid_page:" + tag + ":" + String(pageIndex).padStart(5, "0");
+            const serialized = JSON.stringify(response);
+            const bytes = new TextEncoder().encode(serialized).byteLength;
+            if (bytes > 220000) throw new RangeError("Capital Raid seasons page exceeds the safe storage budget; cursor was not advanced.");
+            const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
+            const nextPaging = nextAfter
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, complete: false, itemCount: Number(response?.items?.length || 0) }
+              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, complete: true, itemCount: Number(response?.items?.length || 0) };
+            if (nextAfter && nextAfter === raidAfter) throw new Error("Capital Raid pagination cursor did not advance; refusing an infinite page loop.");
+            cached.capitalRaidSeason = response;
+            cached.capitalRaidPage = { endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"), response };
+            cached.apiResponses.capitalraid = response;
+            await this.ctx.storage.put({
+              [pageKey]: { response, fetchedAt: now, complete: true },
+              [raidPagingKey]: nextPaging,
+              [raidKey]: now
+            });
+          } else if (raidResult?.reason?.code !== "COC_RATE_LIMITED") {
+            await this.ctx.storage.put(raidKey, now);
+          }
         }
         const cwlGroupDataKey = "coc_extra_clan_cwl_group:" + tag;
         if (pollCwl) {
@@ -17301,6 +17350,8 @@ var DiscordGateway = class extends DurableObject {
         discoveredSchemaChanges.push(...await captureClanEndpoint("profile", cachedClan.apiResponses?.profile || clan, true));
         if (cachedClan.memberResponse) discoveredSchemaChanges.push(...await captureClanEndpoint("members", cachedClan.memberResponse, cachedClan.memberListComplete === true));
         if (cachedClan.apiResponses?.currentwar) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.apiResponses.currentwar, true));
+        if (cachedClan.warLogPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false));
+        if (cachedClan.capitalRaidPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false));
         if (cachedClan.apiResponses?.warlog) discoveredSchemaChanges.push(...await captureClanEndpoint("warlog", cachedClan.apiResponses.warlog, false));
         if (cachedClan.apiResponses?.capitalraid) discoveredSchemaChanges.push(...await captureClanEndpoint("capitalraid", cachedClan.apiResponses.capitalraid, false));
         if (cachedClan.apiResponses?.cwlgroup) discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, false));
