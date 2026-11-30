@@ -17105,6 +17105,9 @@ var DiscordGateway = class extends DurableObject {
       await this.ctx.storage.put(globalPollKey, now);
       return { checked: 0, changed: 0, skipped: true, reason: "owner_channel_not_configured" };
     }
+    const locale = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase().startsWith("en") ? "en" : "vi";
+    const noListText = locale === "en" ? "No longer listed" : "Không còn trong danh sách";
+    const noneText = locale === "en" ? "None yet" : "Chưa có";
     const endpoints = [
       ["leagues", "/leagues"],
       ["league_tiers", "/leaguetiers"],
@@ -17129,9 +17132,19 @@ var DiscordGateway = class extends DurableObject {
       if (!item || typeof item !== "object") return String(item ?? "—");
       const title = item.name || item.localizedName || item.tag || item.id || "Item";
       const metrics = [];
-      for (const field of ["rank", "previousRank", "trophies", "clanPoints", "clanLevel", "capitalPoints", "builderBaseTrophies", "points", "startTime", "endTime"]) {
-        if (item[field] !== undefined && item[field] !== null) metrics.push(field + "=" + String(item[field]));
-      }
+      const metricNames = {
+        rank: locale === "en" ? "Rank" : "Hạng",
+        previousRank: locale === "en" ? "Previous rank" : "Hạng trước",
+        trophies: locale === "en" ? "Trophies" : "Cúp",
+        clanPoints: locale === "en" ? "Clan points" : "Điểm Hội",
+        clanLevel: locale === "en" ? "Clan level" : "Cấp Hội",
+        capitalPoints: locale === "en" ? "Capital points" : "Điểm Thủ đô",
+        builderBaseTrophies: locale === "en" ? "Builder Base trophies" : "Cúp Căn cứ thợ xây",
+        points: locale === "en" ? "Points" : "Điểm",
+        startTime: locale === "en" ? "Start time" : "Thời gian bắt đầu",
+        endTime: locale === "en" ? "End time" : "Thời gian kết thúc"
+      };
+      for (const field of Object.keys(metricNames)) if (item[field] !== undefined && item[field] !== null) metrics.push(metricNames[field] + "=" + String(item[field]));
       return String(title) + (item.tag ? " (" + item.tag + ")" : "") + (metrics.length ? " • " + metrics.join(" • ") : "");
     };
     for (let index = 0; index < endpoints.length; index++) {
@@ -17148,12 +17161,12 @@ var DiscordGateway = class extends DurableObject {
         const oldMap = new Map(previous.items.map((item, itemIndex) => [getIdentity(item, itemIndex), item]));
         const newMap = new Map(snapshot.items.map((item, itemIndex) => [getIdentity(item, itemIndex), item]));
         for (const [identity, oldItem] of oldMap) {
-          if (!newMap.has(identity)) add(key + ".removed." + identity, "Đã xóa khỏi " + key, "Removed from " + key, describe(oldItem), "Không còn trong danh sách");
+          if (!newMap.has(identity)) add(key + ".removed." + identity, "Đã xóa khỏi " + key, "Removed from " + key, describe(oldItem), noListText);
         }
         for (const [identity, newItem] of newMap) {
           const oldItem = oldMap.get(identity);
           if (!oldItem) {
-            add(key + ".added." + identity, "Mục mới trong " + key, "New item in " + key, "Chưa có", describe(newItem));
+            add(key + ".added." + identity, "Mục mới trong " + key, "New item in " + key, noneText, describe(newItem));
             continue;
           }
           const metricFields = ["rank", "previousRank", "trophies", "clanPoints", "clanLevel", "capitalPoints", "builderBaseTrophies", "points", "startTime", "endTime", "name", "localizedName", "iconUrls"];
@@ -17209,7 +17222,7 @@ var DiscordGateway = class extends DurableObject {
         }
         for (const [identity, newItem] of newMap) {
           const oldItem = oldMap.get(identity);
-          if (!oldItem) add("ranking." + locationId + "." + type + ".entered." + identity, "Vào danh sách xếp hạng • " + scopedLabel, "Entered leaderboard • " + scopedLabel, "Chưa có", describe(newItem));
+          if (!oldItem) add("ranking." + locationId + "." + type + ".entered." + identity, "Vào danh sách xếp hạng • " + scopedLabel, "Entered leaderboard • " + scopedLabel, noneText, describe(newItem));
           else if (oldItem.rank !== newItem.rank) add("ranking." + locationId + "." + type + ".rank." + identity, "Thay đổi thứ hạng • " + (newItem.name || newItem.tag || identity), "Rank changed • " + (newItem.name || newItem.tag || identity), oldItem.rank ?? "—", newItem.rank ?? "—", "number");
         }
       }
@@ -17217,7 +17230,6 @@ var DiscordGateway = class extends DurableObject {
     }
     await this.ctx.storage.put(globalPollKey, now);
     if (changes.length) {
-      const locale = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase().startsWith("en") ? "en" : "vi";
       const lines = [locale === "en" ? "🔔 **Global Clash of Clans API data changed**" : "🔔 **Dữ liệu API Clash of Clans toàn cục thay đổi**"];
       for (const change of changes) {
         const before = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
@@ -17293,8 +17305,10 @@ var DiscordGateway = class extends DurableObject {
       for (const change of event.changes) {
         if (detailed >= 160) break;
         const label = locale === "en" ? change.labelEn || change.key : change.labelVi || change.key;
-        const before = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
-        const after = locale === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
+        const beforeRaw = locale === "en" ? change.beforeEn ?? change.before : change.beforeVi ?? change.before;
+        const afterRaw = locale === "en" ? change.afterEn ?? change.after : change.afterVi ?? change.after;
+        const before = event.kind === "player" ? displayValue2(beforeRaw, change.type, locale, change.key) : displayValue3(beforeRaw, change.type, locale, change.key);
+        const after = event.kind === "player" ? displayValue2(afterRaw, change.type, locale, change.key) : displayValue3(afterRaw, change.type, locale, change.key);
         const scope = event.kind === "player" ? (locale === "en" ? "Player" : "Người chơi") : (locale === "en" ? "Clan" : "Hội");
         const markerText = scope + " " + event.tag + " • " + new Date(event.detectedAt).toISOString().slice(11, 16) + " UTC";
         lines.push("• **" + markerText + "**\n" + label + "\n" + (locale === "en" ? "Before: " : "Trước: ") + String(before ?? "—") + "\n" + (locale === "en" ? "After: " : "Sau: ") + String(after ?? "—"));
