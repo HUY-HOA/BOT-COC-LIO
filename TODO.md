@@ -202,3 +202,12 @@
 - Không lưu JSON thô, Player Tag trích từ JSON hoặc lịch sử JSON lên máy chủ; D1 chỉ nhận trường timer đã trích xuất để hẹn giờ.
 - Không đọc lại, sao chép hoặc thay thế Secret của Worker bot gốc. COC API token của web app phải được chủ dự án nhập riêng và lưu mã hóa.
 - Không reset Durable Object `BOT_GATEWAY`, namespace hoặc dữ liệu theo dõi bot gốc.
+
+
+## Follow-up validation — legacy notification migration (2026-12-01)
+
+- [x] Add lazy migration primitive for an eligible, undelivered v298 target; preserve its exact already-rendered text as one part and retain the existing delivery metadata/state.
+- [x] Reject non-zero legacy cursor without persisted parts; reject changed content on repeat migration; reject inconsistent `partCount`, invalid cursor, missing target identity and invalid delivery timestamp.
+- [x] Expand standalone Node test suite from 27 to 31 passing tests.
+- [ ] Wire this helper into the actual v298 outbox dispatcher only after the original Worker source modules and actual legacy state vocabulary are available.
+- [ ] Verify migration against production-shaped Durable Object fixtures and restart/failure injection before any deployment.
