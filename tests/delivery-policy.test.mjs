@@ -45,6 +45,31 @@ test("429 rate limits remain retryable", () => {
   assert.equal(result.nextAttemptAt, 905_000);
 });
 
+
+test("429 retry honors Discord Retry-After even when it exceeds exponential backoff", () => {
+  const now = 5_000;
+  const error = new Error("Discord rate limit");
+  error.status = 429;
+  error.retryAfterMs = 120_000;
+  const result = getDeliveryFailurePolicy(error, 1, now);
+
+  assert.equal(result.permanent, false);
+  assert.equal(result.statusCode, 429);
+  assert.equal(result.retryDelay, 120_000);
+  assert.equal(result.nextAttemptAt, now + 120_000);
+});
+
+test("invalid Retry-After values cannot create unbounded retry delays", () => {
+  const now = 5_000;
+  const error = new Error("Discord rate limit");
+  error.status = 429;
+  error.retryAfterMs = 9_999_999_999;
+  const result = getDeliveryFailurePolicy(error, 1, now);
+
+  assert.equal(result.retryDelay, 24 * 60 * 60 * 1000);
+  assert.equal(result.nextAttemptAt, now + 24 * 60 * 60 * 1000);
+});
+
 test("permanent client errors fail immediately except 429", () => {
   for (const code of [400, 401, 403, 404, 422]) {
     const result = getDeliveryFailurePolicy(new Error("Discord API error (code " + code + ")"), 1, 5000);

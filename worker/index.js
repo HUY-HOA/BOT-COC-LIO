@@ -4551,6 +4551,9 @@ async function requestDiscordJson({
       const retryValue = data?.retry_after ?? response.headers.get("Retry-After");
       const retryAfter = retryValue === null || retryValue === void 0 || retryValue === "" ? Number.NaN : Number(retryValue);
       const retryDelayMs = Math.ceil(retryAfter * 1e3);
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        requestError.retryAfterMs = Math.min(864e5, retryDelayMs);
+      }
       if (attempt === 0 && Number.isFinite(retryAfter) && retryAfter >= 0 && retryDelayMs <= maxRetryDelayMs) {
         if (retryDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
         continue;
@@ -11535,7 +11538,14 @@ async function discord(env, path, method = "GET", body, reason, metricTarget = n
     });
   } catch (error) {
     if (error?.status === 429) {
-      throw new Error("Discord \u0111ang gi\u1EDBi h\u1EA1n s\u1ED1 l\u1EA7n y\xEAu c\u1EA7u. H\xE3y th\u1EED l\u1EA1i sau.");
+      const rateLimitError = new Error("Discord đang giới hạn số lần yêu cầu. Hãy thử lại sau.");
+      rateLimitError.status = 429;
+      rateLimitError.code = "DISCORD_RATE_LIMITED";
+      rateLimitError.retryAfterMs = Math.min(
+        864e5,
+        Math.max(0, Number(error?.retryAfterMs || error?.data?.retry_after * 1e3) || 0)
+      );
+      throw rateLimitError;
     }
     if (error?.status) {
       throw new Error("L\u1ED7i m\xE1y ch\u1EE7 Discord (m\xE3 " + error.status + "): " + translateApiError(error.message || "Y\xEAu c\u1EA7u kh\xF4ng th\xE0nh c\xF4ng"));

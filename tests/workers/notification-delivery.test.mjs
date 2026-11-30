@@ -249,8 +249,8 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
         if (String(params.channelId) === DM_ONE) {
           firstAttempts++;
           return HttpResponse.json(
-            { message: "rate limited", retry_after: 5 },
-            { status: 429, headers: { "Retry-After": "5" } }
+            { message: "rate limited", retry_after: 90 },
+            { status: 429, headers: { "Retry-After": "90" } }
           );
         }
         return HttpResponse.json({ id: "923456789012345678" });
@@ -265,7 +265,7 @@ describe("BOT-COC-LIO Discord delivery integration", () => {
     expect(firstAttempts).toBe(1);
     expect(pending.state).toBe("pending");
     expect(pending.attempts).toBe(1);
-    expect(pending.nextAttemptAt).toBeGreaterThanOrEqual(now + 60_000);
+    expect(pending.nextAttemptAt).toBeGreaterThanOrEqual(now + 90_000);
   });
 
   it("marks a blocked DM as failed but records a partial owner/subscriber delivery", async () => {

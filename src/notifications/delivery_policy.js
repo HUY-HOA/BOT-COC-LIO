@@ -6,12 +6,20 @@ export function getDeliveryFailurePolicy(error, attempts, now = Date.now()) {
   const message = String(error?.message || error).slice(0, 180);
   const safeAttempts = Math.max(1, Math.floor(Number(attempts) || 1));
   const statusMatch = message.match(/\((?:mã|code)\s*(\d{3,5})\)/i);
-  const statusCode = statusMatch ? Number(statusMatch[1]) : 0;
+  const explicitStatusCode = Number(error?.status);
+  const statusCode = Number.isInteger(explicitStatusCode) && explicitStatusCode >= 100 && explicitStatusCode <= 599
+    ? explicitStatusCode
+    : statusMatch ? Number(statusMatch[1]) : 0;
+  const retryAfterValue = Number(error?.retryAfterMs);
+  const retryAfterMs = Number.isFinite(retryAfterValue) && retryAfterValue > 0
+    ? Math.min(24 * 60 * 60 * 1000, Math.ceil(retryAfterValue))
+    : 0;
   const permanent =
     safeAttempts >= 8 ||
     (statusCode >= 400 && statusCode < 500 && statusCode !== 429) ||
     /cannot send messages to this user|50007|missing access|missing permissions/i.test(message);
-  const retryDelay = Math.min(15 * 6e4, 6e4 * 2 ** Math.min(4, safeAttempts - 1));
+  const exponentialBackoff = Math.min(15 * 6e4, 6e4 * 2 ** Math.min(4, safeAttempts - 1));
+  const retryDelay = Math.max(exponentialBackoff, statusCode === 429 ? retryAfterMs : 0);
 
   return {
     message,
