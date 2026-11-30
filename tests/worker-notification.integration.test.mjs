@@ -936,6 +936,58 @@ test("daily report resumes the same part and nonce after a Discord failure and r
   }
 });
 
+test("Clash API metrics aggregate normalized endpoint and preserve HTTP status breakdown", async () => {
+  const storage = new MemoryStorage();
+  const fixedNow = Date.UTC(2026, 11, 2, 10, 0, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%232PP/battlelog?limit=10",
+      statusCode: 200,
+      latencyMs: 100,
+      attempt: 1
+    });
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%23ABC/battlelog?limit=10",
+      statusCode: 403,
+      latencyMs: 200,
+      attempt: 1
+    });
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%23XYZ/battlelog?limit=10",
+      statusCode: 429,
+      latencyMs: 300,
+      retryAfterMs: 5000,
+      attempt: 2
+    });
+
+    const stored = await storage.get("api_metrics_daily:2026-12-02");
+    const endpoint = stored.services.coc.endpointMetrics["/players/{playerTag}/battlelog"];
+    assert.ok(endpoint);
+    assert.equal(endpoint.requests, 3);
+    assert.equal(endpoint.successes, 1);
+    assert.equal(endpoint.clientErrors, 2);
+    assert.equal(endpoint.rateLimited, 1);
+    assert.equal(endpoint.retries, 1);
+    assert.deepEqual(endpoint.statusCodes, { "200": 1, "403": 1, "429": 1 });
+    assert.equal(JSON.stringify(endpoint).includes("2PP"), false);
+    assert.equal(JSON.stringify(endpoint).includes("ABC"), false);
+
+    const summary = await gateway.getApiMetricsSummary(1);
+    const summarized = summary.daily[0].endpointMetrics["/players/{playerTag}/battlelog"];
+    assert.equal(summarized.requests, 3);
+    assert.equal(summarized.failedRequests, 2);
+    assert.equal(summarized.errorRatePercent, 66.67);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 
 
 }
