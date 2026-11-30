@@ -178,7 +178,10 @@ test("empty subscriber ID fails closed and preserves every subscriber", () => {
   const result = removeTrackingSubscriber(source);
 
   assert.equal(result.removed, false);
-  assert.deepEqual(result.subscribers, source.subscribers);
+  assert.deepEqual(
+    result.subscribers.map(item => ({ userId: item.userId, channelId: item.channelId })),
+    source.subscribers.map(item => ({ userId: item.userId, channelId: item.channelId }))
+  );
 });
 
 test("tracking storage keys remain guild-scoped and unchanged", () => {

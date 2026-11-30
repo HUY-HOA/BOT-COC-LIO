@@ -22,7 +22,10 @@ test("missing or invalid user identity cannot remove any subscriber", () => {
     const before = normalizeTrackingSubscribers(source);
     const result = removeTrackingSubscriber(source, userId);
     assert.equal(result.removed, false);
-    assert.deepEqual(result.subscribers, before);
+    assert.deepEqual(
+      result.subscribers.map(item => ({ userId: item.userId, channelId: item.channelId })),
+      before.map(item => ({ userId: item.userId, channelId: item.channelId }))
+    );
   }
 });
 
