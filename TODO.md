@@ -211,3 +211,18 @@
 - [x] Expand standalone Node test suite from 27 to 31 passing tests.
 - [ ] Wire this helper into the actual v298 outbox dispatcher only after the original Worker source modules and actual legacy state vocabulary are available.
 - [ ] Verify migration against production-shaped Durable Object fixtures and restart/failure injection before any deployment.
+
+
+## Recovered Worker bundle integration prototype — 2026-12-01
+
+- [x] Recover the deployable v298 Worker bundle from Cloudflare's script endpoint without reading secrets or changing production.
+- [x] Add branch-only worker/index.js changes: remove Player's 35-change display cap and notification text clipping; make Player/Clan diff overflow explicit instead of silently dropping at 80.
+- [x] Persist full event content/changes with a serialized-value guard and mark new queue records as version 3.
+- [x] Add numbered parts, persisted cursor/count, per-part deterministic nonce, same-part retry and restart continuation in the outbox dispatcher.
+- [x] Add lazy v2-to-v3 pending-target migration preserving exact existing target content as one part; no re-rendering or reconstruction of content already clipped by v298.
+- [x] Keep owner-channel target delivery independent from the existence of current DM subscribers.
+- [x] Add Worker bundle syntax validation to GitHub Actions.
+- [ ] Confirm all CI runs green on the final PR head.
+- [ ] Run production-shaped Durable Object fixtures, restart/failure injection and Discord E2E tests for DM filters, VI/EN rendering, owner channel, retries, nonce behavior, order and mobile layout.
+- [ ] Validate live outbox/history sizes, SQLite write amplification, Worker CPU/DO limits, and API snapshot completeness.
+- [ ] Restore the original modular source/build harness or prove the recovered bundle can be reproducibly built; only then assess production release. Production Worker v298 and its Durable Object data remain unchanged.
