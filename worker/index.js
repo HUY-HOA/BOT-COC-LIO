@@ -6545,7 +6545,7 @@ function diffTrackedClanSnapshots(previous, current) {
     for (let roundIndex = 0; roundIndex < (newCwl.rounds || []).length; roundIndex++) {
       const oldTags = new Set(oldCwl.rounds?.[roundIndex]?.warTags || []);
       for (const warTag of newCwl.rounds[roundIndex]?.warTags || []) {
-        if (!warTag || warTag === "#0" || oldTags.has(warTag) || changes.length >= 499) continue;
+        if (!warTag || warTag === "#0" || oldTags.has(warTag)) continue;
         changes.push({ key: "clan.cwl.round." + (roundIndex + 1) + "." + warTag, type: "text", labelVi: "Mã trận Liên minh • Vòng " + (roundIndex + 1), labelEn: "CWL war tag • Round " + (roundIndex + 1), before: "Chưa có", after: warTag });
       }
     }
@@ -6569,7 +6569,7 @@ function diffTrackedClanSnapshots(previous, current) {
     const oldWars = new Map(previous.warLog.map((war) => [String(war.endTime || "") + "|" + String(war.opponent?.tag || ""), war]));
     for (const war of after.warLog) {
       const key = String(war.endTime || "") + "|" + String(war.opponent?.tag || "");
-      if (oldWars.has(key) || changes.length >= 499) continue;
+      if (oldWars.has(key)) continue;
       const score = (war.clan?.stars ?? "—") + "–" + (war.opponent?.stars ?? "—") + " sao";
       changes.push({ key: "clan.warlog.new." + key, type: "text", labelVi: "Trận mới trong nhật ký chiến tranh", labelEn: "New war log entry", before: "Chưa có", after: (war.result || "Kết quả chưa rõ") + " • " + (war.opponent?.name || war.opponent?.tag || "Đối thủ") + " • " + score });
     }
@@ -15273,7 +15273,9 @@ var DiscordGateway = class extends DurableObject {
       tag: String(input.tag || ""),
       previousLastPollAt: Number(input.previousLastPollAt || 0),
       previousSnapshot: input.previousSnapshot || {},
-      nextSnapshot: input.nextSnapshot || {}
+      nextSnapshot: input.nextSnapshot || {},
+      batchIndex: Number.isInteger(Number(input.batchIndex)) ? Number(input.batchIndex) : 0,
+      batchCount: Number.isInteger(Number(input.batchCount)) ? Number(input.batchCount) : 1
     });
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
     return Array.from(new Uint8Array(digest)).slice(0, 12).map((value) => value.toString(16).padStart(2, "0")).join("");
@@ -16120,39 +16122,46 @@ var DiscordGateway = class extends DurableObject {
         if (changes.length) {
           const playerName = player.name || latest.name || tag;
           const baseLocale = subscribers[0]?.locale || latest.locale || "vi";
-          const content = buildTrackedPlayerNotificationContent({
-            playerName,
-            playerTag: tag,
-            changes,
-            locale: baseLocale
-          });
-          const localizedSubscribers = subscribers.map((subscriber) => {
-            const selectedChanges = filterTrackingChangesForSubscriber(changes, subscriber, false);
-            return {
-              ...subscriber,
-              content: selectedChanges.length ? buildTrackedPlayerNotificationContent({
-                playerName,
-                playerTag: tag,
-                changes: selectedChanges,
-                locale: subscriber.locale
-              }) : ""
-            };
-          });
-          await this.queueChangeNotification({
-            kind: "player",
-            iconUrl: getCocIconUrl(1000001, { language: "vi", level: Math.max(1, Math.min(19, Math.floor(Number(player.townHallLevel) || 19))) }) || "",
-            guildId,
-            tag,
-            channelId: String(latest.channelId || subscribers[0].channelId),
-            subscribers: localizedSubscribers,
-            locale: baseLocale,
-            content,
-            changes,
-            previousLastPollAt: entry.record.lastPollAt,
-            previousSnapshot: previous,
-            nextSnapshot: snapshot
-          });
-          notified++;
+          const changeBatches = splitTrackingChangesIntoBatches(changes, 100);
+          for (let batchIndex = 0; batchIndex < changeBatches.length; batchIndex++) {
+            const batchChanges = changeBatches[batchIndex];
+            const content = buildTrackedPlayerNotificationContent({
+              playerName,
+              playerTag: tag,
+              changes: batchChanges,
+              locale: baseLocale
+            });
+            const localizedSubscribers = subscribers.map((subscriber) => {
+              const selectedChanges = filterTrackingChangesForSubscriber(batchChanges, subscriber, false);
+              return {
+                ...subscriber,
+                content: selectedChanges.length ? buildTrackedPlayerNotificationContent({
+                  playerName,
+                  playerTag: tag,
+                  changes: selectedChanges,
+                  locale: subscriber.locale
+                }) : ""
+              };
+            });
+            await this.queueChangeNotification({
+              kind: "player",
+              iconUrl: getCocIconUrl(1000001, { language: "vi", level: Math.max(1, Math.min(19, Math.floor(Number(player.townHallLevel) || 19))) }) || "",
+              guildId,
+              tag,
+              entityName: playerName,
+              channelId: String(latest.channelId || subscribers[0].channelId),
+              subscribers: localizedSubscribers,
+              locale: baseLocale,
+              content,
+              changes: batchChanges,
+              batchIndex,
+              batchCount: changeBatches.length,
+              previousLastPollAt: entry.record.lastPollAt,
+              previousSnapshot: previous,
+              nextSnapshot: snapshot
+            });
+            notified++;
+          }
         }
         pendingPlayerUpdates.push({
           recordKey,
@@ -16529,39 +16538,46 @@ var DiscordGateway = class extends DurableObject {
         if (changes.length) {
           const clanName = clan.name || currentRecord.name || tag;
           const baseLocale = subscribers[0]?.locale || currentRecord.locale || "vi";
-          const content = buildTrackedClanNotificationContent({
-            clanName,
-            clanTag: tag,
-            changes,
-            locale: baseLocale
-          });
-          const localizedSubscribers = subscribers.map((subscriber) => {
-            const selectedChanges = filterTrackingChangesForSubscriber(changes, subscriber, true);
-            return {
-              ...subscriber,
-              content: selectedChanges.length ? buildTrackedClanNotificationContent({
-                clanName,
-                clanTag: tag,
-                changes: selectedChanges,
-                locale: subscriber.locale
-              }) : ""
-            };
-          });
-          await this.queueChangeNotification({
-            kind: "clan",
-            iconUrl: clan.badgeUrls?.small || clan.badgeUrls?.medium || clan.badgeUrls?.large || "",
-            guildId,
-            tag,
-            channelId: String(currentRecord.channelId || subscribers[0].channelId),
-            subscribers: localizedSubscribers,
-            locale: baseLocale,
-            content,
-            changes,
-            previousLastPollAt: record.lastPollAt,
-            previousSnapshot: previous,
-            nextSnapshot: snapshot
-          });
-          notified++;
+          const changeBatches = splitTrackingChangesIntoBatches(changes, 100);
+          for (let batchIndex = 0; batchIndex < changeBatches.length; batchIndex++) {
+            const batchChanges = changeBatches[batchIndex];
+            const content = buildTrackedClanNotificationContent({
+              clanName,
+              clanTag: tag,
+              changes: batchChanges,
+              locale: baseLocale
+            });
+            const localizedSubscribers = subscribers.map((subscriber) => {
+              const selectedChanges = filterTrackingChangesForSubscriber(batchChanges, subscriber, true);
+              return {
+                ...subscriber,
+                content: selectedChanges.length ? buildTrackedClanNotificationContent({
+                  clanName,
+                  clanTag: tag,
+                  changes: selectedChanges,
+                  locale: subscriber.locale
+                }) : ""
+              };
+            });
+            await this.queueChangeNotification({
+              kind: "clan",
+              iconUrl: clan.badgeUrls?.small || clan.badgeUrls?.medium || clan.badgeUrls?.large || "",
+              guildId,
+              tag,
+              entityName: clanName,
+              channelId: String(currentRecord.channelId || subscribers[0].channelId),
+              subscribers: localizedSubscribers,
+              locale: baseLocale,
+              content,
+              changes: batchChanges,
+              batchIndex,
+              batchCount: changeBatches.length,
+              previousLastPollAt: record.lastPollAt,
+              previousSnapshot: previous,
+              nextSnapshot: snapshot
+            });
+            notified++;
+          }
         }
         pendingClanUpdates.push({
           guildId,
