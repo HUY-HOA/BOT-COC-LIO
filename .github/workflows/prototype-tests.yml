@@ -11,6 +11,7 @@ on:
       - "reference/**"
       - "tests/**"
       - "package.json"
+      - "worker/index.js"
       - ".github/workflows/prototype-tests.yml"
 
 permissions:
@@ -26,5 +27,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Syntax-check recovered Worker bundle
+        run: node --check worker/index.js
       - name: Run standalone regression tests
         run: node --test tests/*.test.mjs
