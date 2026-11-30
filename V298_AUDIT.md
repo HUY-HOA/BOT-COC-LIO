@@ -47,7 +47,7 @@ Lưu ý: sự hiện diện của route trong mã UI/lookup không chứng minh 
 - Bộ trường scalar được khai báo tĩnh trong `SCALAR_FIELDS`.
 - Collection được khai báo tĩnh: `heroes`, `troops`, `spells`, `heroEquipment`, `achievements`, `labels`, `playerHouse`.
 - Chuẩn hóa từng item hiện giữ một tập trường đã chọn như ID, tên, làng, cấp, cấp tối đa, tiến độ thành tích và trạng thái Super Troop. Các thuộc tính JSON khác không được đưa vào snapshot chuẩn.
-- Battle Log có các trường đã chuẩn hóa gồm loại trận, thời gian, chiều tấn công/phòng thủ, đối thủ, sao, tỷ lệ phá hủy, thời lượng, loot, extra loot, available loot và army share code.
+- Battle Log helper có các field như loại trận, attack, opponent tag, sao, tỷ lệ phá hủy, thời lượng/time fallback, loot, extra loot, available loot và army share code. Lưu ý: schema BattleLogEntry được công bố chỉ đảm bảo battleType, attack, armyShareCode, opponentPlayerTag, stars, destructionPercentage, lootedResources, extraLootedResources và availableLoot; timestamp/tên đối thủ/Town Hall/thời lượng không được liệt kê trong model. Không được dựa vào chúng nếu phản hồi thực tế không có.
 
 ### Clan snapshot và diff
 
@@ -99,7 +99,7 @@ Phát hiện từ code live:
 - Outbox hiện chỉ ghi tối đa 80 change item.
 - Delivery target cũng áp dụng giới hạn độ dài nội dung.
 
-Do đó, tuy có outbox và lịch sử, v298 **chưa đáp ứng yêu cầu gửi đầy đủ không bỏ sót** khi một snapshot tạo nhiều thay đổi. Không nên đánh dấu tiêu chí “no dropped changes” là đạt. Sửa đúng cần thiết kế chunking ở cấp event/change, đánh số từng phần, giữ nguyên ngôn ngữ, theo dõi trạng thái gửi từng phần và phục hồi sau restart; không chỉ tăng giới hạn chuỗi.
+Do đó, tuy có outbox và lịch sử, v298 **chưa đáp ứng yêu cầu gửi đầy đủ không bỏ sót** khi một snapshot tạo nhiều thay đổi. Không nên đánh dấu tiêu chí “no dropped changes” là đạt. Việc tăng 35/80 đơn thuần cũng chưa đủ: cần chia diff thành các event batch nếu vượt ngân sách, sau đó chia tin theo từng target đã lọc/ngôn ngữ hóa và lưu cursor part bền vững. Sửa đúng cần thiết kế chunking ở cấp event/change, đánh số từng phần, giữ nguyên ngôn ngữ, theo dõi trạng thái gửi từng phần và phục hồi sau restart; không chỉ tăng giới hạn chuỗi.
 
 ## 5. Phạm vi API không thể cam kết
 
@@ -152,7 +152,13 @@ API không cung cấp dữ liệu game riêng tư hoặc đầy đủ như vị 
 - GitHub commit không phải Cloudflare deployment.
 - Không tuyên bố API-wide monitor hoàn tất khi chỉ mới có route/parser hoặc UI tra cứu.
 
-## 8. Trạng thái sau audit
+## 8. Bổ sung xác minh schema Battle Log
+
+- Đối chiếu model BattleLogEntry cho thấy API schema công bố không có battle timestamp, opponent display name, opponent Town Hall level hoặc duration.
+- Các trường đó trong helper v298 chỉ là optional/fallback mapping, không phải dữ liệu API được đảm bảo. Khi thiếu, hệ thống phải dùng canonical content hash và không tự bịa thời gian/tên đối thủ.
+- Schema công bố có `availableLoot`; giữ trường này trong coverage matrix.
+
+## 9. Trạng thái sau audit
 
 - **Đã làm:** Xác minh Worker v298/100% traffic; kiểm tra trực tiếp bundle live; lập API_CATALOG.md; ghi lại các điểm đang hoạt động và khoảng cách chính trong audit này.
 - **Chưa làm:** Sửa Worker code, thêm schema/event collector, migration storage, sửa chunk notification, chạy end-to-end thật và deploy.
