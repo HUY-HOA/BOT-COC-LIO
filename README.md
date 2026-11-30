@@ -74,3 +74,6 @@ Các lệnh dự án:
 
 **Cảnh báo:** `npm run deploy` là thao tác production. Chỉ chạy sau khi `npm run verify` đạt, đã xác minh binding/namespace và có yêu cầu triển khai. CI hiện mới được cấu hình; GitHub Actions runner chưa thực thi được nên chưa có kết quả CI xác nhận. Chưa triển khai phiên bản mới từ nhánh phát triển.
 
+### Cloudflare validation
+
+Nhánh phát triển đã được Cloudflare tiếp nhận thành version 284 để xác thực module graph. Version này chưa được triển khai. Deployment đang hoạt động vẫn giữ Worker v283 với 100% traffic; Durable Object namespace và dữ liệu hiện tại không bị thay đổi. CI GitHub chưa có runner, vì vậy kiểm thử Discord end-to-end và build pipeline vẫn là bước chưa nghiệm thu.
