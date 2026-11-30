@@ -5751,77 +5751,9 @@ function buildOwnerTrackingBroadcastContent({ content = "" } = {}) {
   return clipped(String(content || "").trim(), 1800);
 }
 __name(buildOwnerTrackingBroadcastContent, "buildOwnerTrackingBroadcastContent");
-function normalizePeople(source) {
-  const people = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const item of Array.isArray(source) ? source : []) {
-    const userId = USER_ID_PATTERN.test(String(item?.userId || "")) ? String(item.userId) : "";
-    const channelId = CHANNEL_ID_PATTERN.test(String(item?.channelId || "")) ? String(item.channelId) : "";
-    if (!channelId && !userId) continue;
-    const key = userId || "legacy:" + channelId;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    people.push({
-      userId,
-      username: safeText6(item?.username, 80),
-      displayName: safeText6(item?.displayName || item?.username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD c\u0169"), 80),
-      channelId,
-      locale: localeValue(item?.locale),
-      content: clipped(item?.content || "", 1800)
-    });
-  }
-  return people;
-}
-__name(normalizePeople, "normalizePeople");
-function buildTrackingDeliveryTargets({
-  subscribers = [],
-  ownerChannelId = "",
-  content = "",
-  guildId = "",
-  kind = "player",
-  tag = "",
-  iconUrl = ""
-} = {}) {
-  const people = normalizePeople(subscribers);
-  const safeIconUrl = safeTrackingIconUrl(iconUrl);
-  const selectedChannelId = String(ownerChannelId || "");
-  const ownerChannelEnabled = /^\d{16,22}$/.test(selectedChannelId);
-  const targets = [];
-  for (const person of people) {
-    if (!person.userId || !person.content) continue;
-    const dmTargetId = "dm:" + person.userId;
-    const dmContent = clipped(
-      person.content + (person.locale === "en" ? "\n\nYou receive this private alert because you subscribed to this village or clan." : "\n\nBạn nhận thông báo riêng này vì đã đăng ký theo dõi Làng hoặc Hội."),
-      1950
-    );
-    targets.push({
-      id: dmTargetId,
-      kind: "dm",
-      destinationId: person.userId,
-      content: dmContent,
-      iconUrl: safeIconUrl,
-      state: "pending",
-      attempts: 0,
-      nextAttemptAt: 0,
-      leaseUntil: 0
-    });
-  }
-  if (ownerChannelEnabled && clipped(content, 1950)) {
-    targets.push({
-      id: "owner-channel",
-      kind: "owner_channel",
-      destinationId: selectedChannelId,
-      content: clipped(content, 1950),
-      iconUrl: safeIconUrl,
-      state: "pending",
-      attempts: 0,
-      nextAttemptAt: 0,
-      leaseUntil: 0
-    });
-  }
-  return targets;
-}
-__name(buildTrackingDeliveryTargets, "buildTrackingDeliveryTargets");
+import { buildTrackingDeliveryTargets } from "../src/notifications/delivery_targets.js";
+
+
 async function buildTrackingDeliveryNonce(eventId, targetId) {
   const source = String(eventId || "").slice(0, 64) + "|" + String(targetId || "").slice(0, 120);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
@@ -15166,7 +15098,8 @@ var DiscordGateway = class extends DurableObject {
         guildId,
         kind,
         tag,
-        iconUrl
+        iconUrl,
+        sanitizeIconUrl: safeTrackingIconUrl
       });
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
