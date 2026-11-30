@@ -206,3 +206,12 @@
 - Removed duplicate schema capture of War Log and Capital Raid page responses.
 - Added daily report aggregation/retry integration tests; CI verified 61/61 tests, Worker syntax, local Wrangler dry-run and repository secret scan.
 - **Not a production release:** API/Discord live E2E and v298 SQLite compatibility gates remain open; production Worker remains v298.
+
+## 2026-12-01 — Per-endpoint Clash API observability
+
+- Added normalized endpoint-template counters to daily Clash API metrics; Player/Clan/War Tags are removed from endpoint labels.
+- Aggregated request/success/client-error/server-error/429/timeout/retry/cache-hit counts, latency and HTTP status-code distribution per route.
+- Daily owner digest now lists up to five routes with requests, errors, rate limits, average latency and HTTP status breakdown.
+- Added tests for tag redaction, route aggregation, exact HTTP status buckets and error-rate formatting.
+- CI verified **62/62 tests**, Worker syntax check, Wrangler local dry-run and repository history secret scanning.
+- Live API route coverage, Discord E2E, v298 SQLite compatibility/failure-injection and load/resource measurements remain release gates; production stays v298.
