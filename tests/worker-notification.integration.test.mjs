@@ -687,7 +687,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
     assert.ok(ownerMessages.length > 1);
     assert.ok(ownerMessages.every((message) => message.length <= 1700));
-    assert.ok(ownerMessages.every((message) => /\\(\\d+\\/\\d+\\)/.test(message)));
+    assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     let reconstructed = "";
     for (const message of ownerMessages) {
