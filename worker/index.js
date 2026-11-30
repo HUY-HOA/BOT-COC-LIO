@@ -5269,6 +5269,81 @@ var COLLECTIONS = [
   { key: "labels", vi: "Nhãn người chơi", en: "Player labels" },
   { key: "playerHouse", vi: "Nhà người chơi", en: "Player House elements" }
 ];
+
+function buildUnknownApiFieldInventory(source, handledPaths, maxFields = 160) {
+  const inventory = {};
+  const blockedKey = /(?:^|_)(?:token|secret|password|credential|authorization)(?:$|_)/i;
+  const safeString = (value, maximum = 480) => String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, maximum);
+  const add = (schemaPath, actualPath, type, value) => {
+    if (handledPaths.has(schemaPath) || Object.keys(inventory).length >= maxFields) return;
+    const key = safeString(actualPath, 220);
+    if (!key || Object.prototype.hasOwnProperty.call(inventory, key)) return;
+    inventory[key] = { schemaPath: safeString(schemaPath, 160), type, value: typeof value === "string" ? safeString(value) : value === null ? "null" : String(value) };
+  };
+  const identityFor = (value, index) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return String(index);
+    const name = value.name && typeof value.name === "object" ? value.name.name || value.name.en || value.name.vi : value.name;
+    return safeString(value.tag || value.id || name || index, 42).replace(/[^a-zA-Z0-9#._-]/g, "_") || String(index);
+  };
+  const visit = (value, schemaPath, actualPath, depth) => {
+    if (Object.keys(inventory).length >= maxFields) return;
+    if (depth > 8) { if (!handledPaths.has(schemaPath)) add(schemaPath, actualPath, "object", "[depth limit]"); return; }
+    if (Array.isArray(value)) {
+      if (!value.length) { if (!handledPaths.has(schemaPath)) add(schemaPath, actualPath, "array", "[]"); return; }
+      const visible = value.slice(0, 80);
+      for (let i = 0; i < visible.length && Object.keys(inventory).length < maxFields; i++) visit(visible[i], schemaPath + "[]", actualPath + "[" + identityFor(visible[i], i) + "]", depth + 1);
+      if (value.length > visible.length) add(schemaPath + "[truncated]", actualPath + "[truncated]", "number", value.length - visible.length);
+      return;
+    }
+    if (value && typeof value === "object") {
+      const entries = Object.entries(value).filter(([key]) => !blockedKey.test(key)).sort(([a],[b]) => a.localeCompare(b));
+      if (!entries.length) { if (!handledPaths.has(schemaPath)) add(schemaPath, actualPath, "object", "{}"); return; }
+      for (const [key,child] of entries) {
+        visit(child, schemaPath ? schemaPath + "." + key : key, actualPath ? actualPath + "." + key : key, depth + 1);
+        if (Object.keys(inventory).length >= maxFields) break;
+      }
+      return;
+    }
+    if (handledPaths.has(schemaPath)) return;
+    const type = value === null ? "null" : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "text";
+    add(schemaPath, actualPath, type, value === null ? "null" : type === "text" ? safeString(value) : value);
+  };
+  if (source && typeof source === "object" && !Array.isArray(source)) visit(source, "", "", 0);
+  if (Object.keys(inventory).length >= maxFields) inventory["$inventory.truncated"] = { schemaPath: "$inventory.truncated", type: "text", value: "Additional unmapped fields omitted by the inventory safety limit." };
+  return inventory;
+}
+function diffUnknownApiFieldInventory(previous, current, changes, scope, maxChanges = 1000) {
+  const oldFields = previous && typeof previous === "object" && !Array.isArray(previous) ? previous : {};
+  const newFields = current && typeof current === "object" && !Array.isArray(current) ? current : {};
+  const keys = new Set([...Object.keys(oldFields), ...Object.keys(newFields)]);
+  for (const key of [...keys].sort()) {
+    if (changes.length >= maxChanges) break;
+    const before = oldFields[key], after = newFields[key];
+    if (before && after && before.type === after.type && before.value === after.value) continue;
+    const added = !before, removed = !after, path = String((after || before)?.schemaPath || key).slice(0,150);
+    const type = !removed && after?.type === "number" && (!before || before.type === "number") ? "number" : "text";
+    const beforeValue = added ? "Chưa có" : String(before?.value ?? "—");
+    const afterValue = removed ? "Không còn được API cung cấp" : String(after?.value ?? "—");
+    const beforeEn = added ? "None yet" : beforeValue, afterEn = removed ? "No longer provided by the API" : afterValue;
+    const labelVi = (added ? "Trường API mới chưa ánh xạ" : removed ? "Trường API không còn được cung cấp" : "Trường API chưa ánh xạ thay đổi") + " • " + path;
+    const labelEn = (added ? "New unmapped API field" : removed ? "API field no longer provided" : "Unmapped API field changed") + " • " + path;
+    changes.push({key:"apiField."+scope+"."+key+(added?".added":removed?".removed":".changed"),type,labelVi,labelEn,before:beforeValue,after:afterValue,beforeVi:beforeValue,afterVi:afterValue,beforeEn,afterEn});
+  }
+}
+
+
+var PLAYER_API_HANDLED_PATHS = new Set([
+  ...SCALAR_FIELDS.map((field) => field.key),
+  "tag","role","clan.name","clan.tag","clan.role","league.name","leagueTier.name","leagueTier.id","builderBaseLeague.name",
+  "legendStatistics.currentSeason.id","legendStatistics.currentSeason.rank","legendStatistics.currentSeason.trophies",
+  "legendStatistics.previousSeason.id","legendStatistics.previousSeason.rank","legendStatistics.previousSeason.trophies",
+  "legendStatistics.bestSeason.id","legendStatistics.bestSeason.rank","legendStatistics.bestSeason.trophies",
+  "legendStatistics.previousBuilderBaseSeason.id","legendStatistics.previousBuilderBaseSeason.rank","legendStatistics.previousBuilderBaseSeason.trophies",
+  "legendStatistics.bestBuilderBaseSeason.id","legendStatistics.bestBuilderBaseSeason.rank","legendStatistics.bestBuilderBaseSeason.trophies",
+  "legendStatistics.legendTrophies","playerHouse.elements[].id","playerHouse.elements[].type",
+  ...COLLECTIONS.flatMap((collection)=>["id","name","village","level","maxLevel","value","target","stars","superTroopIsActive"].map((field)=>collection.key+"[]."+field))
+]);
+
 var MAX_TRACKED_PLAYER_HISTORY_ITEMS = 50;
 var TRACKED_PLAYER_HISTORY_RETENTION_MS = 90 * 24 * 60 * 60 * 1e3;
 function pruneTrackedPlayerHistory(history, now = Date.now()) {
@@ -5381,6 +5456,7 @@ function buildTrackedPlayerSnapshot(player) {
       : source[collection.key];
     snapshot[collection.key] = normalizeCollection(collectionValue, collection.key);
   }
+  snapshot.apiFieldInventory = buildUnknownApiFieldInventory(source, PLAYER_API_HANDLED_PATHS);
   return snapshot;
 }
 __name(buildTrackedPlayerSnapshot, "buildTrackedPlayerSnapshot");
@@ -5432,6 +5508,7 @@ function mergeTrackedPlayerSnapshot(previous, current) {
     }
     merged[collection.key] = [...nextByKey.values()].sort((a, b) => itemKey(a).localeCompare(itemKey(b))).slice(0, 200);
   }
+  merged.apiFieldInventory = next.apiFieldInventory && typeof next.apiFieldInventory === "object" ? next.apiFieldInventory : before.apiFieldInventory && typeof before.apiFieldInventory === "object" ? before.apiFieldInventory : {};
   return merged;
 }
 function addChange(changes, change) {
@@ -5574,6 +5651,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
       }
     }
   }
+  diffUnknownApiFieldInventory(before.apiFieldInventory, after.apiFieldInventory, changes, "player", 200);
   return changes;
 }
 function safeDiscordText(value) {
@@ -5944,7 +6022,9 @@ function buildTrackingDeliveryTargets({
   guildId = "",
   kind = "player",
   tag = "",
-  iconUrl = ""
+  iconUrl = "",
+  ownerContent = "",
+  ownerLocale = "vi"
 } = {}) {
   const people = normalizePeople(subscribers);
   const safeIconUrl = safeTrackingIconUrl(iconUrl);
@@ -5976,7 +6056,8 @@ function buildTrackingDeliveryTargets({
       id: "owner-channel",
       kind: "owner_channel",
       destinationId: selectedChannelId,
-      content: clipped(content, 200000),
+      content: clipped(ownerContent || content, 200000),
+      locale: localeValue(ownerLocale),
       iconUrl: safeIconUrl,
       state: "pending",
       attempts: 0,
@@ -6131,9 +6212,18 @@ function mergeTrackedClanMemberLists(previous, current) {
   });
 }
 __name(mergeTrackedClanMemberLists, "mergeTrackedClanMemberLists");
+
+var CLAN_API_HANDLED_PATHS = new Set([
+  ...FIELD_SPECS.map((field)=>field.key),
+  "name","badgeUrls.large","badgeUrls.medium","badgeUrls.small","clanCapital.capitalHallLevel",
+  "clanCapital.districts[].id","clanCapital.districts[].name","clanCapital.districts[].districtHallLevel",
+  "warLeague.name","capitalLeague.name","location.name","location.id","chatLanguage.name","labels[].name",
+  ...["tag","name","role","townHallLevel","expLevel","trophies","builderBaseTrophies","versusTrophies","donations","donationsReceived","clanRank","rank","previousClanRank","previousRank","leagueName","league.name","leagueTier.name","leagueTier.id","builderBaseLeagueName","builderBaseLeague.name","playerHouse.elements[].type","playerHouse.elements[].id"].map((field)=>"memberList[]."+field)
+]);
+
 function buildTrackedClanSnapshot(clan) {
   const source = isRecord14(clan) ? clan : {};
-  return {
+  const snapshot = {
     clanLevel: numberOrNull8(source.clanLevel),
     clanName: textOrNull2(source.name),
     clanBadgeUrl: textOrNull2(source.badgeUrls?.large || source.badgeUrls?.medium || source.badgeUrls?.small),
@@ -6163,6 +6253,8 @@ function buildTrackedClanSnapshot(clan) {
     capitalDistricts: Array.isArray(source.clanCapital?.districts) ? source.clanCapital.districts.slice(0, 20).map((district) => ({ id: numberOrNull8(district?.id), name: textOrNull2(district?.name), level: numberOrNull8(district?.districtHallLevel) })).filter((district) => district.id !== null || district.name).sort((a, b) => String(a.id ?? a.name).localeCompare(String(b.id ?? b.name))) : null,
     memberList: normalizeTrackedClanMemberList(source.memberList, source.members)
   };
+  snapshot.apiFieldInventory = buildUnknownApiFieldInventory(source, CLAN_API_HANDLED_PATHS);
+  return snapshot;
 }
 __name(buildTrackedClanSnapshot, "buildTrackedClanSnapshot");
 function normalizeTrackedWarSide(side) {
@@ -6598,6 +6690,7 @@ function mergeTrackedClanSnapshot(previous, current) {
   const incomingWar = normalizeWarSnapshotForStorage(next.currentWar);
   const previousWar = normalizeWarSnapshotForStorage(before.currentWar);
   if (incomingWar || previousWar) merged.currentWar = incomingWar || previousWar;
+  merged.apiFieldInventory = next.apiFieldInventory && typeof next.apiFieldInventory === "object" ? next.apiFieldInventory : before.apiFieldInventory && typeof before.apiFieldInventory === "object" ? before.apiFieldInventory : {};
   return merged;
 }
 __name(mergeTrackedClanSnapshot, "mergeTrackedClanSnapshot");
@@ -6774,6 +6867,7 @@ function diffTrackedClanSnapshots(previous, current) {
     }
   }
   appendWarChanges(changes, before.currentWar, after.currentWar);
+  diffUnknownApiFieldInventory(before.apiFieldInventory, after.apiFieldInventory, changes, "clan", 1000);
   return changes;
 }
 __name(diffTrackedClanSnapshots, "diffTrackedClanSnapshots");
@@ -15594,10 +15688,14 @@ var DiscordGateway = class extends DurableObject {
       const selectedAccessGuildId = await this.getOwnerAccessGuildId();
       const dmSubscribers = !isSystem && selectedAccessGuildId && selectedAccessGuildId === guildId ? subscribers : [];
       const ownerChannelId = await this.getOwnerNotificationChannel();
+      const configuredOwnerLocale = await this.ctx.storage.get("owner_notification_locale");
+      const ownerLocale = localeValue(input.ownerLocale || (isSystem ? input.locale : configuredOwnerLocale) || input.locale || "vi");
       const targets = buildTrackingDeliveryTargets({
         subscribers: dmSubscribers,
         ownerChannelId,
         content: String(input.content || "").slice(0, 200000),
+        ownerContent: String(input.ownerContent || input.content || "").slice(0, 200000),
+        ownerLocale,
         guildId,
         kind,
         tag,
@@ -15817,7 +15915,8 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
           } else {
             target.destinationId = currentOwnerChannelId;
-            target.content = clipped(item.content || target.content || "", 200000);
+            target.content = clipped(target.content || item.content || "", 200000);
+            target.locale = localeValue(target.locale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
             target.iconUrl = target.iconUrl || item.iconUrl || "";
           }
         } else {
@@ -15855,7 +15954,8 @@ var DiscordGateway = class extends DurableObject {
           }
           destinationId = String(currentChannelId);
           target.destinationId = destinationId;
-          target.content = clipped(item.content || target.content || "", 200000);
+          target.content = clipped(target.content || item.content || "", 200000);
+            target.locale = localeValue(target.locale || await this.ctx.storage.get("owner_notification_locale") || item.locale || "vi");
           target.iconUrl = target.iconUrl || item.iconUrl || "";
         } else if (target.kind !== "dm" || target.ownerBroadcast === true) {
           target.state = "cancelled";
@@ -16342,12 +16442,14 @@ var DiscordGateway = class extends DurableObject {
         if (changes.length) {
           const playerName = player.name || latest.name || tag;
           const baseLocale = subscribers[0]?.locale || latest.locale || "vi";
+          const ownerLocale = localeValue(await this.ctx.storage.get("owner_notification_locale") || "vi");
           const content = buildTrackedPlayerNotificationContent({
             playerName,
             playerTag: tag,
             changes,
             locale: baseLocale
           });
+          const ownerContent = buildTrackedPlayerNotificationContent({ playerName, playerTag: tag, changes, locale: ownerLocale });
           const localizedSubscribers = subscribers.map((subscriber) => {
             const selectedChanges = filterTrackingChangesForSubscriber(changes, subscriber, false);
             return {
@@ -16369,6 +16471,8 @@ var DiscordGateway = class extends DurableObject {
             subscribers: localizedSubscribers,
             locale: baseLocale,
             content,
+            ownerContent,
+            ownerLocale,
             changes,
             previousLastPollAt: entry.record.lastPollAt,
             previousSnapshot: previous,
@@ -16824,12 +16928,14 @@ var DiscordGateway = class extends DurableObject {
         if (changes.length) {
           const clanName = clan.name || currentRecord.name || tag;
           const baseLocale = subscribers[0]?.locale || currentRecord.locale || "vi";
+          const ownerLocale = localeValue(await this.ctx.storage.get("owner_notification_locale") || "vi");
           const content = buildTrackedClanNotificationContent({
             clanName,
             clanTag: tag,
             changes,
             locale: baseLocale
           });
+          const ownerContent = buildTrackedClanNotificationContent({ clanName, clanTag: tag, changes, locale: ownerLocale });
           const localizedSubscribers = subscribers.map((subscriber) => {
             const selectedChanges = filterTrackingChangesForSubscriber(changes, subscriber, true);
             return {
@@ -16851,6 +16957,8 @@ var DiscordGateway = class extends DurableObject {
             subscribers: localizedSubscribers,
             locale: baseLocale,
             content,
+            ownerContent,
+            ownerLocale,
             changes,
             previousLastPollAt: record.lastPollAt,
             previousSnapshot: previous,

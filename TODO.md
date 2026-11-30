@@ -1,5 +1,19 @@
 # TODO — BOT-COC-LIO
 
+## Nhánh thử nghiệm feature/full-api-change-tracking — cập nhật 2026-12-01
+
+- [x] Thêm inventory trường API chưa được ánh xạ cho snapshot Player và Clan, gồm đường dẫn lồng trong object/collection, kiểu dữ liệu và giá trị giới hạn an toàn.
+- [x] Phát hiện trường API mới, thay đổi kiểu/giá trị và trường không còn được API cung cấp; đưa vào luồng lịch sử/thông báo hiện có.
+- [x] Tách ngôn ngữ kênh chủ bot khỏi ngôn ngữ người đăng ký; dựng nội dung riêng theo owner_notification_locale và giữ riêng locale/content ở từng outbox target.
+- [x] Giữ nội dung owner riêng qua retry/outbox; không ghi đè bằng nội dung DM của người đăng ký.
+- [ ] Kiểm thử tự động inventory API: field mới lồng sâu, collection thêm/xóa, null/partial response, field đổi kiểu và giới hạn số field.
+- [ ] Kiểm thử DM tiếng Việt/tiếng Anh đồng thời với kênh chủ bot dùng ngôn ngữ riêng; xác minh chữ ở trên ảnh và phân trang trên Discord thật.
+- [ ] Kiểm thử Discord end-to-end: DM, kênh chủ bot, retry, rate limit, worker restart và chống gửi trùng.
+- [ ] Kiểm thử API thật; xác nhận endpoint không khả dụng/partial payload không tạo biến động giả.
+- [ ] Đo CPU, DO row reads/writes, request count và độ trễ trên cửa sổ dữ liệu tương đương.
+- [ ] Chỉ triển khai production sau khi kiểm thử, đối chiếu bindings/namespace và xác minh an toàn dữ liệu hiện có.
+
+
 ## Tối ưu polling và Durable Object Storage — đã triển khai v298 (2026-11-30)
 
 - [x] Player: chỉ đọc hồ sơ của tối đa 12 record được chọn; không đọc toàn bộ record Player trước khi chọn batch.
