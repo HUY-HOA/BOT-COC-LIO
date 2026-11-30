@@ -322,3 +322,28 @@ Production vẫn v283; không upload hoặc deploy nhánh này.
 - Chỉ các file bot source/tests/docs/config đã được thay đổi. Không có `webapp/` trong danh sách file thay đổi.
 - Không chạy Wrangler deploy, không upload Worker version mới, không tạo/đổi Durable Object namespace, không áp dụng migration, không đổi bindings/secrets, không thay dữ liệu production.
 - Production vẫn chạy Worker v283. Refactor hiện tại chưa đủ điều kiện nghiệm thu end-to-end.
+
+
+## 17. Cloudflare upload validation v284 (2026-11-30)
+
+Đã gửi 6 module ESM từ đúng nhánh phát triển lên Cloudflare bằng endpoint Upload Version (không gọi Create Deployment):
+- Main module: `worker/index.js`.
+- 5 source modules: subscriber, notification filters, delivery targets, delivery policy/event identity, control security.
+- Cloudflare chấp nhận upload: `success: true`, errors rỗng.
+- Version ID: `80a7196b-71a5-4d51-9484-b7546bdc5fa8`.
+- Version number: `284`.
+- Version metadata ghi compatibility date `2026-11-24`, export `DiscordGateway` với `storage: sqlite`, migration tag `v1`.
+- 16 bindings hiện có được bảo toàn theo metadata upload: 7 secret_text, 8 plain_text và BOT_GATEWAY. Giá trị Secret không được đọc hoặc ghi ra repo.
+- Binding `BOT_GATEWAY` tiếp tục trỏ namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+
+### Xác minh không thay đổi production
+- Deployment đang hoạt động vẫn là `c3288ab3-e71b-445f-b06b-886a7c84ca55`.
+- Deployment vẫn gắn version v283 `fbf81352-e42c-4a76-b36b-0fdd3811aaab` ở tỷ lệ 100%.
+- Deployment list không có deployment mới cho v284. Chỉ có version upload; không gọi endpoint tạo deployment.
+- Durable Object namespace vẫn class `DiscordGateway`, script `bot-coc-lio`, SQLite true, cùng namespace ID cũ.
+- Version v284 trả `has_preview: false`; chưa có URL preview để kiểm thử request trực tiếp với v284.
+
+### Ý nghĩa và giới hạn
+- PASS: Cloudflare tiếp nhận module graph, resolve các module đã khai báo và lưu version 284 với metadata/runtime export đúng.
+- NOT TESTED: chạy fetch/interaction thực tế trên v284; end-to-end Discord; các tác vụ Cron/Alarm; request với dữ liệu thật.
+- NOT DONE: triển khai v284. Production vẫn chạy v283.
