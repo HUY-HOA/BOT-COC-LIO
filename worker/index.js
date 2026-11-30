@@ -5466,7 +5466,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
   if (Array.isArray(previous?.battleLog) && Array.isArray(after.battleLog)) {
     const previousBattleKeys = new Set(previous.battleLog.map((battle) => String(battle?.key || [battle?.battleTimestamp, battle?.attack === true ? "A" : battle?.attack === false ? "D" : "?", battle?.opponentPlayerTag || "", battle?.battleType || ""].join("|"))));
     for (const battle of after.battleLog) {
-      if (previousBattleKeys.has(battle.key) || changes.length >= 80) continue;
+      if (previousBattleKeys.has(battle.key) || changes.length >= 499) continue;
       const directionVi = battle.attack === true ? "Tấn công" : battle.attack === false ? "Phòng thủ" : "Trận đấu";
       const directionEn = battle.attack === true ? "Attack" : battle.attack === false ? "Defense" : "Battle";
       const opponent = [battle.opponentName || battle.opponentPlayerTag || "Đối thủ", battle.opponentPlayerTag, battle.opponentTownHallLevel ? "NH" + battle.opponentTownHallLevel : ""].filter(Boolean).join(" • ");
