@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-11-30 — Tối ưu polling và Durable Object Storage (nhánh thử nghiệm, chưa deploy)
+## 2026-11-30 — Tối ưu polling và Durable Object Storage (Worker v298 đã deploy)
 
 - Player poller chỉ tải các record đã được chọn trong batch, thay vì đọc hồ sơ của toàn bộ Player được theo dõi trước khi chọn 12 mục.
 - Đọc dấu thời gian Battle Log/League History và War Log/Raid/CWL theo lô; không thay đổi chu kỳ gọi các endpoint phụ.
@@ -10,8 +10,11 @@
 - Tái sử dụng kết quả đọc cấu hình kênh chủ bot trong cùng lượt gửi outbox.
 - Giữ nguyên Alarm mục tiêu 15 giây, Player batch 12, Clan batch 6, concurrency/rate-limit guard, cơ chế gửi DM riêng và thông báo đầy đủ độc lập tại kênh chủ bot. Không đổi schema/key, namespace hoặc bindings.
 - Kiểm thử mô phỏng: cùng Tag tại 2 Guild chỉ tạo một lần lấy API cho mỗi game object nhưng xử lý đủ hai Guild; kiểm tra subscriber mới phát sinh đồng thời vẫn được giữ.
-- Đã kiểm tra cú pháp JavaScript của bundle sau khi tách câu lệnh import Cloudflare và export module để parser chạy ở chế độ script. Chưa chạy Wrangler build hoặc kiểm thử Discord/Cloudflare thật.
-- **Chỉ nằm trên nhánh `perf/polling-storage-batch`; chưa merge vào `main`, chưa triển khai Cloudflare.** Worker live vẫn là v296 cho đến khi có build, kiểm thử và phê duyệt triển khai.
+- Đã kiểm tra cú pháp JavaScript bundle; Cloudflare API xác thực bundle và tạo version 298. Chưa chạy Wrangler build vì repository không có cấu hình/build manifest Wrangler.
+- Đã triển khai version `66ea1ab6-a473-4b06-868d-e796c1670e19` thành deployment `7869a683-617e-41e6-a314-1eb359793e23`, nhận 100% traffic.
+- Đã xác minh đủ 16 bindings và 7 secret bindings; `DiscordGateway` tiếp tục dùng SQLite, namespace hiện tại và migration tag `v1`. Không đổi key/schema hoặc chạy migration/reset dữ liệu.
+- Durable Object code update dùng chế độ deferred với thời hạn tối đa 300 giây để giảm gián đoạn khi cập nhật code.
+- Giữ version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`) làm mốc hoàn nguyên. Chưa hoàn tất kiểm thử end-to-end trên Discord thật hoặc đo lường tiết kiệm tài nguyên trước/sau.
 
 ## 2026-11-30 — Sửa batch selection Player/Clan trong mã nguồn (chưa deploy)
 
