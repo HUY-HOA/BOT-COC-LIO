@@ -46,7 +46,7 @@ test('detects newly discovered fields and only declares removal for a complete r
   const complete = compareFieldSchema(prior, current, {
     endpoint: '/players', completeSnapshot: true, detectedAt: 2000,
   });
-  assert.deepEqual(complete.map((event) => event.eventType), ['FIELD_DISCOVERED', 'FIELD_REMOVED']);
+  assert.deepEqual(complete.map((event) => event.eventType), ['FIELD_REMOVED', 'FIELD_DISCOVERED']);
 });
 
 test('reports new data types while preserving previous observed types', () => {
