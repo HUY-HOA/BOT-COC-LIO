@@ -108,5 +108,74 @@ Nhánh: `work/complete-bot-spec` (tách từ main v283; main không bị thay đ
 - `tests/contracts.test.mjs`: kiểm thử hợp đồng tĩnh cho bundle v283.
 - `.github/workflows/ci.yml`: quy trình CI ban đầu; hiện bị BLOCKED trước runner, chưa có test result.
 
-Chưa thay đổi `worker/index.js`, `webapp/`, cấu hình Cloudflare, bindings, secrets, Durable Object namespace hoặc dữ liệu đang chạy.
+Đã thay đổi `worker/index.js` trên nhánh phát triển để import các module mới; không chỉnh sửa `webapp/`. Chưa thay đổi Worker production, bindings, secrets, Durable Object namespace hoặc dữ liệu đang chạy.
+
+## 9. Refactor module thực tế trên nhánh phát triển (2026-11-30)
+
+Đã chuyển ba nhóm logic ra khỏi bundle và nối lại bằng import trong `worker/index.js`:
+
+1. `src/tracking/subscribers.js`
+   - 10 DM preference keys.
+   - Chuẩn hóa preference và subscriber.
+   - Upsert subscriber.
+   - Xóa subscriber theo user ID.
+   - Giữ tương thích dữ liệu subscriber cũ chỉ có channel ID.
+
+2. `src/notifications/tracking_filters.js`
+   - Danh mục 10 nhóm thay đổi.
+   - Phân loại thay đổi Player/Clan theo key hoặc nhãn.
+   - Lọc sự kiện theo DM preferences của subscriber.
+
+3. `src/security/control_security.js`
+   - Xác minh shared secret bằng SHA-256.
+   - Giữ giới hạn đầu vào 4096 ký tự.
+   - Giữ constant-time byte comparison khi API hỗ trợ; fallback vẫn so sánh đủ 32 byte.
+
+`worker/index.js` hiện import cả ba module. Các phần code helper tương ứng đã được bỏ khỏi bundle để tránh hai bản định nghĩa cạnh tranh. Đây mới là ba module được tách; phần lớn handler, Durable Object và polling vẫn còn trong bundle lớn.
+
+### Kiểm thử cục bộ
+
+- Node.js được dùng để kiểm thử trực tiếp ba module.
+- Subscriber/DM preferences: 8 bài test đạt.
+- Notification category/filtering: 6 bài test đạt.
+- Shared-secret verification: 5 bài test đạt.
+- Tổng: **19/19 test đạt**.
+- Nội dung ba module dùng để chạy test đã được đối chiếu trùng Git blob SHA của repository.
+- Static scan trên Worker bundle mới: **10/10 hợp đồng** đạt, gồm ba import, không còn helper inline trùng, /coc, Durable Object, storage keys, limits/history, owner notification, poll ceilings và Components V2 v283.
+- Các test cục bộ là kiểm thử module. Chúng không thay thế việc chạy `npm run check` trên toàn repository hoặc kiểm thử Discord thật.
+
+### CI vẫn chưa có runner
+
+GitHub Actions tiếp tục thất bại rất nhanh sau khi được kích hoạt. Job gần nhất có `steps=null`, không có runner/log khả dụng; các lần lấy job logs trả 404. Vì vậy không được đánh dấu GitHub Actions test là PASS. Cần khôi phục runner hoặc xác nhận/cấu hình quyền Actions ở repository trước khi dùng CI làm cổng nghiệm thu.
+
+## 10. Cloudflare runtime được đọc đối chiếu (read-only)
+
+Đã đọc metadata Worker hiện tại, không đọc giá trị Secret:
+
+- Compatibility date: `2026-11-24`.
+- Compatibility flags: rỗng.
+- Usage model: `standard`.
+- Cron: `*/1 * * * *`.
+- Binding `BOT_GATEWAY` vẫn dùng class `DiscordGateway` và namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Tổng binding được đọc thấy: 16, trong đó có 7 binding loại `secret_text`; chỉ đọc tên/loại binding, không đọc giá trị.
+- Chưa tạo `wrangler.jsonc` hoặc migration vì cần xác minh quy trình deploy và migration hiện hữu trước khi khai báo lại DO class. Không được để lần deploy đầu từ GitHub tạo namespace mới ngoài ý muốn.
+
+## 11. Trạng thái sau đợt refactor đầu
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Đặc tả và kiểm kê | PASS |
+| Tách subscriber/DM preferences module | PASS |
+| Tách notification filters module | PASS |
+| Tách shared-secret module | PASS |
+| Kiểm thử module cục bộ | PASS — 19/19 |
+| Static scan Worker bundle | PASS — 10/10 |
+| Node syntax check toàn Worker | NOT TESTED |
+| GitHub Actions runner | BLOCKED |
+| Refactor phần handler/Durable Object/polling còn lại | NOT DONE |
+| Build module graph bằng Wrangler | NOT TESTED |
+| Discord client end-to-end | NOT TESTED |
+| Deploy v284+ | NOT STARTED |
+
+**Kết luận:** Nhánh phát triển hiện có bước refactor module thật đầu tiên và test hành vi cục bộ. Không được xem bot đã hoàn tất hoặc đã triển khai. Production vẫn là v283 cho đến khi toàn bộ module graph được build, kiểm thử, xác minh deployment bindings và nghiệm thu trên Discord thật.
 
