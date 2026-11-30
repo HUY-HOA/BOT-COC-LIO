@@ -292,4 +292,43 @@ describe("BOT-COC-LIO owner controls through the Worker Interaction handler", ()
     expect(messageText(patches[0])).not.toContain("Villages currently tracked by the bot");
   });
 
+  it("allows the verified owner to set a validated global alert channel", async () => {
+    const gateway = env.BOT_GATEWAY.getByName("primary");
+    const selectedChannel = "723456789012345678";
+    const channelLookups = [];
+    const patches = [];
+
+    await gateway.setOwnerNotificationChannel("");
+
+    network.use(
+      http.get("https://discord.com/api/v10/oauth2/applications/@me", () =>
+        HttpResponse.json({ owner: { id: OWNER_ID } })
+      ),
+      http.get("https://discord.com/api/v10/channels/:channelId", ({ params }) => {
+        channelLookups.push(String(params.channelId));
+        return HttpResponse.json({
+          id: String(params.channelId),
+          guild_id: "523456789012345678",
+          type: 0,
+          name: "coc-alerts"
+        });
+      }),
+      http.patch(
+        "https://discord.com/api/v10/webhooks/:applicationId/:token/messages/@original",
+        async ({ request }) => {
+          patches.push(await request.json());
+          return HttpResponse.json({ id: "923456789012345678" });
+        }
+      )
+    );
+
+    await callInteraction(OWNER_ID, "coc_owner_alert_channel_select", [selectedChannel]);
+
+    expect(await gateway.getOwnerNotificationChannel()).toBe(selectedChannel);
+    expect(channelLookups).toContain(selectedChannel);
+    expect(patches).toHaveLength(1);
+    expect(messageText(patches[0])).toContain("coc-alerts");
+    expect(messageText(patches[0])).not.toContain("Only the bot owner can change the global alert channel.");
+  });
+
 });
