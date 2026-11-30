@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 — Discord bot v283: sửa lỗi cập nhật Components V2
+
+- Khắc phục lỗi Discord API 400 `MESSAGE_CANNOT_USE_LEGACY_FIELDS_WITH_COMPONENTS_V2` khi một nút trên tin nhắn Components V2 tạo phản hồi dạng embed/nội dung cũ.
+- Khi cập nhật tin nhắn gốc đã có cờ Components V2, bot chuyển nội dung/embed cũ thành Text Display/Components V2, giữ các nút thao tác và giới hạn thành phần/ký tự trước khi gửi PATCH.
+- Với tin nhắn không phải Components V2, giữ nguyên luồng phản hồi cũ; không ép mọi phản hồi sang giao diện V2.
+- Xác minh phiên bản v283 có đủ 16 bindings; giữ nguyên 7 secret bindings trên Cloudflare, SQLite Durable Object `DiscordGateway`, namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1` và Cron `*/1 * * * *`.
+- Cloudflare Worker v283: `fbf81352-e42c-4a76-b36b-0fdd3811aaab`; deployment `c3288ab3-e71b-445f-b06b-886a7c84ca55`; traffic 100%.
+- Đồng bộ bundle live v283 vào `worker/index.js` trên GitHub; không đưa Secret values hoặc dữ liệu Durable Object vào repository.
+- Chưa kiểm thử end-to-end bằng Discord client thật sau triển khai; cần thử /coc, các nút danh sách/theo dõi và luồng quản trị trên Discord.
+
 ## 2026-11-30 — Discord bot v282: owner alerts independent from DM preferences
 
 - v281 tách kênh thông báo của chủ bot thành một đích gửi độc lập: mỗi thay đổi chỉ tạo một thông báo đầy đủ cho kênh này; bộ lọc từng loại thông báo của người đăng ký chỉ tác động đến DM riêng của người đó.
