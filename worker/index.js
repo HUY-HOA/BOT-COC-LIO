@@ -5349,9 +5349,9 @@ function buildTrackedPlayerSnapshot(player) {
   const snapshot = {};
   for (const field2 of SCALAR_FIELDS) {
     let value;
-    if (field2.key === "clanName") value = clan ? localizedName3(clan.name) : clanPresent ? "Kh\xF4ng thu\u1ED9c H\u1ED9i" : null;
-    else if (field2.key === "clanTag") value = clan ? textOrNull(clan.tag, 20) : clanPresent ? "\u2014" : null;
-    else if (field2.key === "clanRole") value = textOrNull(source.role || clan?.role, 30) || (clanPresent ? "\u2014" : null);
+    if (field2.key === "clanName") value = clan ? localizedName3(clan.name) : "Không thuộc Hội";;
+    else if (field2.key === "clanTag") value = clan ? textOrNull(clan.tag, 20) : "—";;
+    else if (field2.key === "clanRole") value = textOrNull(source.role || clan?.role, 30) || "—";;
     else if (field2.key === "league") value = localizedName3(source.league?.name);
     else if (field2.key === "leagueTier") value = localizedName3(source.leagueTier?.name);
     else if (field2.key === "leagueTierId") value = numberOrNull6(source.leagueTier?.id);
@@ -5406,7 +5406,8 @@ function mergeTrackedPlayerSnapshot(previous, current) {
   for (const field2 of SCALAR_FIELDS) {
     const oldValue = field2.type === "number" ? numberOrNull6(before[field2.key]) : field2.type === "boolean" ? booleanOrNull(before[field2.key]) : textOrNull(before[field2.key], 100);
     const newValue = field2.type === "number" ? numberOrNull6(next[field2.key]) : field2.type === "boolean" ? booleanOrNull(next[field2.key]) : textOrNull(next[field2.key], 100);
-    merged[field2.key] = newValue === null ? oldValue : newValue;
+    const membershipField = ["clanTag", "clanName", "clanRole"].includes(field2.key);
+    merged[field2.key] = membershipField && Object.prototype.hasOwnProperty.call(next, field2.key) ? newValue : newValue === null ? oldValue : newValue;
   }
   merged.battleLog = Array.isArray(next.battleLog) && next.battleLog.length ? next.battleLog.slice(0, 30) : Array.isArray(before.battleLog) ? before.battleLog.slice(0, 30) : Array.isArray(next.battleLog) ? [] : null;
   merged.leagueHistory = Array.isArray(next.leagueHistory) && next.leagueHistory.length ? next.leagueHistory.slice(0, 30) : Array.isArray(before.leagueHistory) ? before.leagueHistory.slice(0, 30) : Array.isArray(next.leagueHistory) ? [] : null;
@@ -5441,8 +5442,8 @@ function diffTrackedPlayerSnapshots(previous, current) {
   const before = mergeTrackedPlayerSnapshot({}, previous);
   const after = mergeTrackedPlayerSnapshot({}, current);
   const changes = [];
-  const previousClanKnown = before.clanTag !== null && before.clanTag !== void 0;
-  const currentClanKnown = after.clanTag !== null && after.clanTag !== void 0;
+  const previousClanKnown = Object.prototype.hasOwnProperty.call(previous || {}, "clanTag");
+  const currentClanKnown = Object.prototype.hasOwnProperty.call(current || {}, "clanTag");
   const previousClanTag = normalizePlayerTag(before.clanTag);
   const currentClanTag = normalizePlayerTag(after.clanTag);
   const clanMembershipChanged = previousClanKnown && currentClanKnown && previousClanTag !== currentClanTag;
@@ -16804,13 +16805,13 @@ var DiscordGateway = class extends DurableObject {
         const changes = diffTrackedClanSnapshots(previous, snapshot);
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
-        const departureChanges = changes.filter((change) => /^clan\\.member\\.#[0289PYLQGRJCUV]{3,15}\\.left$/.test(String(change.key || "")));
+        const departureChanges = changes.filter((change) => { const parts = String(change.key || "").split("."); return parts[0] === "clan" && parts[1] === "member" && parts[parts.length - 1] === "left" && Boolean(normalizePlayerTag(parts[2])); });
         if (departureChanges.length) {
           const departureQueueKey = "coc_clan_departure_queue";
           const existingDepartureQueue = await this.ctx.storage.get(departureQueueKey);
           const departureQueue = Array.isArray(existingDepartureQueue) ? existingDepartureQueue : [];
           for (const departure of departureChanges) {
-            const playerTag = String(departure.key).match(/clan\\.member\\.(#[0289PYLQGRJCUV]{3,15})\\.left/)?.[1];
+            const playerTag = String(departure.key).split(".")[2];
             if (!playerTag || departureQueue.some((entry) => entry.guildId === guildId && entry.fromClanTag === tag && entry.playerTag === playerTag && entry.status !== "done")) continue;
             departureQueue.push({ guildId, fromClanTag: tag, fromClanName: String(clan.name || currentRecord.name || tag), playerTag, playerName: String(departure.before || playerTag), detectedAt: Date.now(), attempts: 0, nextAttemptAt: Date.now() + 5000, status: "pending" });
           }
