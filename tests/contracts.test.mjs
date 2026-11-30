@@ -271,3 +271,9 @@ test("Worker imports delivery policy helpers and no longer keeps duplicate imple
   assert.doesNotMatch(workerSource, /async function buildTrackingDeliveryNonce\s*\(/);
 });
 
+test("Worker delegates event identity hashing to the shared delivery policy module", () => {
+  assert.match(workerSource, /buildChangeNotificationEventId,/);
+  assert.match(workerSource, /return buildChangeNotificationEventId\(input\)/);
+  assert.doesNotMatch(workerSource, /async changeNotificationEventId\(input\)\s*\{\s*const payload\s*=/);
+});
+
