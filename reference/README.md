@@ -16,3 +16,10 @@ node --test tests/*.test.mjs
 ```
 
 This branch is not wired into Worker v298. It does not change or deploy the live bot.
+
+
+## Recovered Worker integration prototype
+
+The branch now also patches the audited worker/index.js bundle: complete Player/Clan notification text, fail-closed diff limits, full-content event persistence, pending v2-target migration, and numbered part delivery with a durable cursor. See notification-outbox-integration.md for details and production gates.
+
+GitHub Actions syntax-checks worker/index.js and runs the 31 helper tests. This is a recovered bundle, not the original modular source/build system, and is not ready to deploy. Production v298 remains unchanged.
