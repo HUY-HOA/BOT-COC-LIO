@@ -17108,8 +17108,8 @@ var DiscordGateway = class extends DurableObject {
         const pagingStates = await this.ctx.storage.get([warLogPagingKey, raidPagingKey]);
         const warLogPaging = pagingStates.get(warLogPagingKey);
         const raidPaging = pagingStates.get(raidPagingKey);
-        const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
-        const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
+        const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000 && now >= Number(warLogPaging?.retryAt || 0);
+        const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000 && now >= Number(raidPaging?.retryAt || 0);
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
         const warLogAfter = String(warLogPaging?.after || "");
         const raidAfter = String(raidPaging?.after || "");
@@ -17157,8 +17157,8 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Clan War Log page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
+              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
             if (nextAfter && nextAfter === warLogAfter) throw new Error("Clan War Log pagination cursor did not advance; refusing an infinite page loop.");
             cached.warLog = response;
             cached.warLogPage = { endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"), response };
@@ -17168,8 +17168,20 @@ var DiscordGateway = class extends DurableObject {
               [warLogPagingKey]: nextPaging,
               [warLogKey]: now
             });
-          } else if (warLogResult?.reason?.code !== "COC_RATE_LIMITED") {
-            await this.ctx.storage.put(warLogKey, now);
+          } else {
+            const attempts = Math.min(10, Number(warLogPaging?.attempts || 0) + 1);
+            const retryAfterMs = Number(warLogResult?.reason?.retryAfterMs || 0);
+            const delayMs = retryAfterMs > 0
+              ? Math.min(6 * 60 * 60 * 1000, Math.max(1000, retryAfterMs))
+              : Math.min(60 * 60 * 1000, 30 * 1000 * Math.pow(2, Math.min(7, attempts - 1)));
+            await this.ctx.storage.put(warLogPagingKey, {
+              ...(warLogPaging || {}),
+              after: warLogAfter,
+              pageIndex: Math.max(0, Math.floor(Number(warLogPaging?.pageIndex || 0))),
+              attempts,
+              retryAt: now + delayMs,
+              lastErrorCode: String(warLogResult?.reason?.code || warLogResult?.reason?.status || "UNKNOWN")
+            });
           }
         }
         if (pollRaid) {
@@ -17182,8 +17194,8 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Capital Raid seasons page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
+              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
             if (nextAfter && nextAfter === raidAfter) throw new Error("Capital Raid pagination cursor did not advance; refusing an infinite page loop.");
             cached.capitalRaidSeason = response;
             cached.capitalRaidPage = { endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"), response };
@@ -17193,8 +17205,20 @@ var DiscordGateway = class extends DurableObject {
               [raidPagingKey]: nextPaging,
               [raidKey]: now
             });
-          } else if (raidResult?.reason?.code !== "COC_RATE_LIMITED") {
-            await this.ctx.storage.put(raidKey, now);
+          } else {
+            const attempts = Math.min(10, Number(raidPaging?.attempts || 0) + 1);
+            const retryAfterMs = Number(raidResult?.reason?.retryAfterMs || 0);
+            const delayMs = retryAfterMs > 0
+              ? Math.min(6 * 60 * 60 * 1000, Math.max(1000, retryAfterMs))
+              : Math.min(60 * 60 * 1000, 30 * 1000 * Math.pow(2, Math.min(7, attempts - 1)));
+            await this.ctx.storage.put(raidPagingKey, {
+              ...(raidPaging || {}),
+              after: raidAfter,
+              pageIndex: Math.max(0, Math.floor(Number(raidPaging?.pageIndex || 0))),
+              attempts,
+              retryAt: now + delayMs,
+              lastErrorCode: String(raidResult?.reason?.code || raidResult?.reason?.status || "UNKNOWN")
+            });
           }
         }
         const cwlGroupDataKey = "coc_extra_clan_cwl_group:" + tag;
