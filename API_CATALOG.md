@@ -15,7 +15,7 @@ Where the developer portal and a secondary reference disagree, the live Supercel
 
 ## 2. Complete documented v1 route inventory
 
-The route catalogue below contains 35 operations. Except for Player token verification, the operations are GET requests. Path tags must be URL-encoded; for example, #TAG becomes %23TAG. List endpoints must preserve and process API paging cursors; do not assume the first page is the whole collection.
+The route catalogue below contains 35 documented operations in the structured route reference. The Supercell developer portal is authoritative; this count and route names should be rechecked against the portal and live responses when the API changes. Except for Player token verification, the operations are GET requests. Path tags must be URL-encoded; for example, #TAG becomes %23TAG. List endpoints must preserve and process API paging cursors; do not assume the first page is the whole collection.
 
 ### 2.1 Player (4)
 
@@ -112,7 +112,7 @@ The system must not use a hard-coded allowlist as the sole definition of “all 
 | Gold Pass season | Every returned property, including season identifier/name and start/end timestamps |
 | Player/Clan Labels | Every returned ID, name, icon URL and any future property |
 
-A dot-star path means **all nested keys**, not only the examples shown.
+A dot-star path means **all nested keys**, not only the examples shown. The field list above is the documented schema baseline; any field not in that schema is an optional runtime-discovered field and must be retained only when actually present in a successful API response. For reference, see the published [Player model](https://github.com/MasiaAntoine/clash-of-clan-api-doc-official/blob/en/MODELES/players/player.md), [BattleLogEntry model](https://github.com/MasiaAntoine/clash-of-clan-api-doc-official/blob/en/MODELES/players/battle-log-entry.md), [Clan model](https://github.com/MasiaAntoine/clash-of-clan-api-doc-official/blob/en/MODELES/clans/clan.md), [ClanWar model](https://github.com/MasiaAntoine/clash-of-clan-api-doc-official/blob/en/MODELES/wars/clan-war.md), and [Capital Raid model](https://github.com/MasiaAntoine/clash-of-clan-api-doc-official/blob/en/MODELES/capital/clan-capital-raid-season.md). The model repository is a structured secondary copy; the live Supercell Developer Portal remains authoritative.
 
 ## 4. Dynamic schema discovery — mandatory behavior
 
