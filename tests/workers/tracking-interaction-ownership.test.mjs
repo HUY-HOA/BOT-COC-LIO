@@ -345,4 +345,44 @@ describe("BOT-COC-LIO Discord tracking interaction ownership", () => {
     expect(result.immediatePayload.data.flags).toBe(64);
     expect(patches).toHaveLength(1);
   });
+
+  it("fails closed before personal read-before-write actions when the Discord user ID is missing or invalid", async () => {
+    await seedSharedTracking();
+    const scenarios = [
+      ["coc_tracked_players_remove:0", [PLAYER_TAG]],
+      ["coc_tracked_players_remove_confirm:0:" + PLAYER_TAG, []],
+      ["coc_tracked_history:0", [CLAN_TAG]],
+      ["coc_tracked_remove:0", [CLAN_TAG]],
+      ["coc_tracked_remove_confirm:0:" + CLAN_TAG, []],
+      ["coc_npref_toggle:player:" + PLAYER_TAG + ":heroes", []],
+      ["coc_npref_all:player:" + PLAYER_TAG + ":0", []]
+    ];
+
+    for (const invalidUserId of ["", "not-a-discord-snowflake"]) {
+      for (const [customId, values] of scenarios) {
+        const patches = [];
+        installDiscordPresentationHandlers(patches);
+        const result = await callInteraction(invalidUserId, customId, values);
+        expect(result.response.status).toBe(200);
+        expect(result.immediatePayload.type).toBe(5);
+        expect(result.immediatePayload.data.flags).toBe(64);
+        expect(patches).toHaveLength(1);
+        const visible = payloadText(patches[0]);
+        expect(visible).toContain("Could not identify your Discord account");
+        expect(visible).not.toContain("Shared Player");
+        expect(visible).not.toContain("Shared Clan");
+        expect(visible).not.toContain("private-channel-one");
+        expect(visible).not.toContain("private-channel-two");
+      }
+    }
+
+    const gateway = env.BOT_GATEWAY.getByName("primary");
+    const players = await gateway.getTrackedPlayers(GUILD_ID);
+    const clans = await gateway.getTrackedClans(GUILD_ID);
+    expect(players).toHaveLength(2);
+    expect(clans).toHaveLength(2);
+    expect(players.every(item => item.subscriber.userId === USER_ONE || item.subscriber.userId === USER_TWO)).toBe(true);
+    expect(clans.every(item => item.subscriber.userId === USER_ONE || item.subscriber.userId === USER_TWO)).toBe(true);
+  });
+
 });

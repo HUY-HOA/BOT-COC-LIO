@@ -10352,6 +10352,7 @@ async function handleComponentInteraction(interaction, env, ctx) {
     const tag = String(parts[2] || "");
     const category = String(parts[3] || "");
     if (!type || !TRACKING_PREFERENCE_KEYS.includes(category)) return responseMessage(tr(interaction, "Lựa chọn thông báo không hợp lệ.", "Invalid notification preference."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
     const userId = interactionUserId(interaction);
     const gateway = env.BOT_GATEWAY.getByName("primary");
     const records = type === "clan" ? await gateway.getTrackedClans(interaction.guild_id, userId) : await gateway.getTrackedPlayers(interaction.guild_id, userId);
@@ -10369,10 +10370,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
     const tag = String(parts[2] || "");
     const enabled = parts[3] === "1";
     if (!type) return responseMessage(tr(interaction, "Loại theo dõi không hợp lệ.", "Invalid tracking type."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const gateway = env.BOT_GATEWAY.getByName("primary");
-    const records = type === "clan" ? await gateway.getTrackedClans(interaction.guild_id, interactionUserId(interaction)) : await gateway.getTrackedPlayers(interaction.guild_id, interactionUserId(interaction));
+    const records = type === "clan" ? await gateway.getTrackedClans(interaction.guild_id, userId) : await gateway.getTrackedPlayers(interaction.guild_id, userId);
     if (!records.some((record) => record.tag === tag)) return responseMessage(tr(interaction, "Bạn không có quyền thay đổi đăng ký này.", "You cannot change this subscription."), void 0, interaction);
-    const result = await gateway.updateTrackingNotificationPreference(interaction.guild_id, type, tag, interactionUserId(interaction), "all", enabled);
+    const result = await gateway.updateTrackingNotificationPreference(interaction.guild_id, type, tag, userId, "all", enabled);
     if (!result.updated) return responseMessage(tr(interaction, "Không lưu được cài đặt thông báo.", "Could not save notification settings."), void 0, interaction);
     return renderTrackingNotificationPreferences(interaction, env, type, tag, 0,
       enabled ? tr(interaction, "Đã bật tất cả nhóm thông báo cho DM của bạn.", "All DM notification categories are enabled.") : tr(interaction, "Đã tắt tất cả nhóm thông báo cho DM của bạn.", "All DM notification categories are disabled."));
@@ -10391,9 +10394,11 @@ async function handleComponentInteraction(interaction, env, ctx) {
   }
   if (customId.startsWith("coc_tracked_players_remove:")) {
     if (!interaction.guild_id) return responseMessage(tr(interaction, "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracked players are only available in a Discord server."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const tag = normalizePlayerTag(interaction.data?.values?.[0]);
     const page = Math.max(0, Number(customId.split(":")[1]) || 0);
-    const record = (await env.BOT_GATEWAY.getByName("primary").getTrackedPlayers(interaction.guild_id, interactionUserId(interaction))).find((item) => item.tag === tag);
+    const record = (await env.BOT_GATEWAY.getByName("primary").getTrackedPlayers(interaction.guild_id, userId)).find((item) => item.tag === tag);
     if (!record) return renderTrackedPlayers(interaction, env, page, tr(interaction, "Ng\u01B0\u1EDDi ch\u01A1i kh\xF4ng c\xF2n trong danh s\xE1ch theo d\xF5i.", "This player is no longer tracked."));
     return responseUpdateEmbeds(interaction, [makeEmbed(
       interaction,
@@ -10407,10 +10412,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
   }
   if (customId.startsWith("coc_tracked_players_remove_confirm:")) {
     if (!interaction.guild_id) return responseMessage(tr(interaction, "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracked players are only available in a Discord server."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const parts = customId.split(":");
     const page = Math.max(0, Number(parts[1]) || 0);
     const tag = normalizePlayerTag(parts[2]);
-    const removed = tag ? await env.BOT_GATEWAY.getByName("primary").untrackPlayer(interaction.guild_id, tag, interactionUserId(interaction)) : false;
+    const removed = tag ? await env.BOT_GATEWAY.getByName("primary").untrackPlayer(interaction.guild_id, tag, userId) : false;
     return renderTrackedPlayers(interaction, env, page, removed ? tr(interaction, "\u0110\xE3 d\u1EEBng theo d\xF5i. L\u1ECBch s\u1EED thay \u0111\u1ED5i \u0111\u01B0\u1EE3c gi\u1EEF l\u1EA1i.", "Tracking stopped. Change history was retained.") : tr(interaction, "Kh\xF4ng th\u1EC3 d\u1EEBng theo d\xF5i.", "Could not unfollow the player."));
   }
   if (customId.startsWith("coc_tracked_players_remove_cancel:")) return renderTrackedPlayers(interaction, env, Math.max(0, Number(customId.split(":")[1]) || 0), tr(interaction, "\u0110\xE3 gi\u1EEF nguy\xEAn danh s\xE1ch theo d\xF5i.", "Tracking list unchanged."));
@@ -10418,9 +10425,11 @@ async function handleComponentInteraction(interaction, env, ctx) {
   if (customId.startsWith("coc_tracked_players_page:")) return renderTrackedPlayers(interaction, env, Math.max(0, Number(customId.split(":")[1]) || 0));
   if (customId.startsWith("coc_tracked_history:")) {
     if (!interaction.guild_id) return responseMessage(tr(interaction, "L\u1ECBch s\u1EED theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracking history is only available in a Discord server."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const tag = String(interaction.data?.values?.[0] || "").toUpperCase();
     const page = Math.max(0, Number(customId.split(":")[1]) || 0);
-    const tracked = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, interactionUserId(interaction));
+    const tracked = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, userId);
     if (!tracked.some((record) => record.tag === tag)) {
       return renderTrackedClans(
         interaction,
@@ -10440,10 +10449,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
   }
   if (customId.startsWith("coc_tracked_remove:")) {
     if (!interaction.guild_id) return responseMessage(tr(interaction, "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracked clans are only available inside a Discord server."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const tag = String(interaction.data?.values?.[0] || "").toUpperCase();
     const page = Math.max(0, Number(customId.split(":")[1]) || 0);
     if (!/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)) return responseMessage(tr(interaction, "Clan Tag kh\xF4ng h\u1EE3p l\u1EC7.", "Invalid Clan Tag."), void 0, interaction);
-    const record = (await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, interactionUserId(interaction))).find((item) => item.tag === tag);
+    const record = (await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, userId)).find((item) => item.tag === tag);
     if (!record) return renderTrackedClans(
       interaction,
       env,
@@ -10476,18 +10487,20 @@ async function handleComponentInteraction(interaction, env, ctx) {
   }
   if (customId.startsWith("coc_tracked_remove_confirm:")) {
     if (!interaction.guild_id) return responseMessage(tr(interaction, "Danh s\xE1ch theo d\xF5i ch\u1EC9 c\xF3 trong m\xE1y ch\u1EE7 Discord.", "Tracked clans are only available inside a Discord server."), void 0, interaction);
+    if (!hasValidTrackingInteractionIdentity(interaction)) return invalidTrackingIdentityResponse(interaction);
+    const userId = interactionUserId(interaction);
     const parts = customId.split(":");
     const page = Math.max(0, Number(parts[1]) || 0);
     const tag = String(parts[2] || "").toUpperCase();
     if (!/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)) return responseMessage(tr(interaction, "Clan Tag kh\xF4ng h\u1EE3p l\u1EC7.", "Invalid Clan Tag."), void 0, interaction);
-    const tracked = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, interactionUserId(interaction));
+    const tracked = await env.BOT_GATEWAY.getByName("primary").getTrackedClans(interaction.guild_id, userId);
     if (!tracked.some((record) => record.tag === tag)) return renderTrackedClans(
       interaction,
       env,
       page,
       tr(interaction, "H\u1ED9i n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c g\u1EE1 kh\u1ECFi danh s\xE1ch ho\u1EB7c kh\xF4ng c\xF2n \u0111\u01B0\u1EE3c theo d\xF5i.", "This clan has already been removed or is no longer tracked.")
     );
-    const removed = await env.BOT_GATEWAY.getByName("primary").untrackClan(interaction.guild_id, tag, interactionUserId(interaction));
+    const removed = await env.BOT_GATEWAY.getByName("primary").untrackClan(interaction.guild_id, tag, userId);
     return renderTrackedClans(interaction, env, page, removed ? tr(interaction, "\u0110\xE3 d\u1EEBng theo d\xF5i h\u1ED9i \u0111\u01B0\u1EE3c ch\u1ECDn.", "The selected clan is no longer followed.") : tr(interaction, "Kh\xF4ng th\u1EC3 d\u1EEBng theo d\xF5i h\u1ED9i n\xE0y. Danh s\xE1ch \u0111\xE3 \u0111\u01B0\u1EE3c l\xE0m m\u1EDBi.", "Could not unfollow this clan. The list has been refreshed."));
   }
   if (customId.startsWith("coc_tracked_remove_cancel:")) {
@@ -11596,6 +11609,21 @@ function interactionUserId(interaction) {
   return String(interaction?.user?.id || interaction?.member?.user?.id || "");
 }
 __name(interactionUserId, "interactionUserId");
+
+function hasValidTrackingInteractionIdentity(interaction) {
+  return /^\d{16,22}$/.test(String(interaction?.guild_id || "")) &&
+    /^\d{16,22}$/.test(interactionUserId(interaction));
+}
+__name(hasValidTrackingInteractionIdentity, "hasValidTrackingInteractionIdentity");
+
+function invalidTrackingIdentityResponse(interaction) {
+  return responseMessage(tr(
+    interaction,
+    "Không xác định được tài khoản Discord trong máy chủ này.",
+    "Could not identify your Discord account in this server."
+  ), void 0, interaction);
+}
+__name(invalidTrackingIdentityResponse, "invalidTrackingIdentityResponse");
 function trackingActorFromInteraction(interaction) {
   const user = interaction?.user || interaction?.member?.user || {};
   const userId = interactionUserId(interaction);
