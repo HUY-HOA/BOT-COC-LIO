@@ -1,5 +1,14 @@
 # CHANGELOG — BOT-COC-LIO
 
+## 2026-12-01 — Canonical BOT-COC-LIO specification v1.1 (29 chapters)
+
+- Hợp nhất nguyên vẹn 20 chương đặc tả người dùng cung cấp với 9 chương bổ sung về kiến trúc Discord/Guild, owner/DM isolation, song ngữ và bố cục ảnh, field registry đệ quy, stable identity, paging/error handling, scheduler/budget, event store/outbox, AI độc lập, bảo mật, trạng thái và release gates.
+- BOT_SPEC.md trở thành tài liệu chuẩn duy nhất; README và TODO đã được đồng bộ.
+- Làm rõ inventory 35 route là danh mục kiểm kê tham chiếu; Supercell Developer Portal và response API thực tế có quyền ưu tiên khi xác nhận endpoint.
+- Ghi rõ locale riêng cho owner channel, Durable Object compatibility và Discord E2E vẫn là các hạng mục chưa nghiệm thu.
+- Chỉ cập nhật tài liệu trên GitHub main; không sửa Worker production, secrets, bindings, Durable Object namespace/data, Cron hoặc Alarm.
+
+
 ## 2026-12-01 — BOT-COC-LIO specification consolidated
 
 - Bổ sung BOT_SPEC.md làm tài liệu chuẩn hợp nhất: kiến trúc, quyền Guild, theo dõi API chính thức, phát hiện schema, lịch sử, thông báo không mất dữ liệu, song ngữ, bảo mật, AI service độc lập và tiêu chí phát hành.
