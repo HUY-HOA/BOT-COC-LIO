@@ -11,9 +11,10 @@
 - Giữ nguyên Alarm mục tiêu 15 giây, Player batch 12, Clan batch 6, concurrency/rate-limit guard, cơ chế gửi DM riêng và thông báo đầy đủ độc lập tại kênh chủ bot. Không đổi schema/key, namespace hoặc bindings.
 - Kiểm thử mô phỏng: cùng Tag tại 2 Guild chỉ tạo một lần lấy API cho mỗi game object nhưng xử lý đủ hai Guild; kiểm tra subscriber mới phát sinh đồng thời vẫn được giữ.
 - Đã kiểm tra cú pháp JavaScript bundle; Cloudflare API xác thực bundle và tạo version 298. Chưa chạy Wrangler build vì repository không có cấu hình/build manifest Wrangler.
-- Đã triển khai version `66ea1ab6-a473-4b06-868d-e796c1670e19` thành deployment `7869a683-617e-41e6-a314-1eb359793e23`, nhận 100% traffic.
+- Đã triển khai version `66ea1ab6-a473-4b06-868d-e796c1670e19` thành deployment `7869a683-617e-41e6-a314-1eb359793e23`, nhận 100% traffic; sau khi thấy DO đang hoạt động liên tục với mã v296, redeploy cùng version ở chế độ `immediate` thành deployment hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58` để nạp mã mới ngay.
 - Đã xác minh đủ 16 bindings và 7 secret bindings; `DiscordGateway` tiếp tục dùng SQLite, namespace hiện tại và migration tag `v1`. Không đổi key/schema hoặc chạy migration/reset dữ liệu.
-- Durable Object code update dùng chế độ deferred với thời hạn tối đa 300 giây để giảm gián đoạn khi cập nhật code.
+- Lượt deploy đầu dùng chế độ deferred tối đa 300 giây; sau đó redeploy cùng version ở chế độ `immediate`. Không đổi class, SQLite namespace, storage schema hoặc migration tag.
+- Telemetry sau cập nhật ghi nhận RPC và alarm của version 298 với outcome `ok`; không thấy runtime error trong cửa sổ kiểm tra 3 phút. Cron `*/1 * * * *` vẫn được giữ.
 - Giữ version 296 (`8e7338da-f6d7-4fe0-ad0f-43b583a87eb9`) làm mốc hoàn nguyên. Chưa hoàn tất kiểm thử end-to-end trên Discord thật hoặc đo lường tiết kiệm tài nguyên trước/sau.
 
 ## 2026-11-30 — Sửa batch selection Player/Clan trong mã nguồn (chưa deploy)
