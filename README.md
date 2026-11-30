@@ -48,6 +48,9 @@ Binding Durable Object `BOT_GATEWAY`, các biến cấu hình thường và Cron
 
 - Giữ slash command `/coc` làm điểm vào duy nhất của bot Discord.
 - Bot Discord chỉ phục vụ theo dõi Player/Clan, danh sách, lịch sử thay đổi và cài đặt thông báo DM.
+- Chủ bot chọn một Discord server (Guild) làm máy chủ dùng chung trong Quản trị bot. Người dùng thường chỉ được gọi /coc và thao tác các nút/menu/form trong Guild này; Worker kiểm tra quyền phía máy chủ. Chủ bot vẫn dùng bot ở mọi Guild và DM.
+- Kênh thông báo thay đổi chung chỉ được cấu hình trong Guild đã chọn. Khi đổi Guild, kênh thông báo cũ được xóa và phải chọn lại trong Guild mới.
+- DM cá nhân chỉ được gửi từ các đăng ký thuộc Guild được chọn; DM đang chờ từ Guild khác sẽ bị hủy.
 - Kênh thông báo của chủ bot nhận một thông báo đầy đủ cho mỗi thay đổi, độc lập với bộ lọc DM của từng người.
 - Tra cứu dữ liệu Clash of Clans nằm trong web app riêng, không đăng ký thành lệnh tra cứu trong bot Discord.
 - Không xóa hoặc thay namespace Durable Object và dữ liệu vận hành khi chỉ sửa giao diện hay logic không liên quan.
