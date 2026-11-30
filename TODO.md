@@ -1,5 +1,16 @@
 # TODO — BOT-COC-LIO
 
+## Sửa mã nguồn — batch tracking Player/Clan (2026-11-30)
+
+- [x] Sửa batch Player: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
+- [x] Sửa batch Clan: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
+- [x] Sửa cursor để tiến đúng số record đã chọn, kể cả khi cursor đi vòng về đầu danh sách.
+- [x] Giữ nguyên Durable Object, namespace, schema, dữ liệu, giới hạn theo dõi, cài đặt DM và thông báo kênh chủ bot.
+- [ ] Build/kiểm tra cú pháp Worker hoàn chỉnh sau thay đổi.
+- [ ] Kiểm thử integration với nhiều Guild cùng theo dõi một Player/Clan.
+- [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, thông báo kênh chung, hủy theo dõi và chuyển Guild.
+- [ ] Chỉ triển khai Cloudflare sau khi các kiểm thử bắt buộc đạt; giữ nguyên Durable Object namespace hiện tại.
+
 ## Discord bot — quyền truy cập Guild và phản hồi quản trị v296
 
 - [x] v294: Chủ bot chỉ cần chọn kênh thông báo chung; Worker tự lấy Guild ID từ kênh làm máy chủ được phép.
