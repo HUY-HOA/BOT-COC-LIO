@@ -1,0 +1,37 @@
+name: BOT-COC-LIO prototype tests
+
+on:
+  push:
+    branches:
+      - feature/notification-chunking-safe
+      - work/spec-completion-final
+      - work/spec-completion-main-reconciled
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "reference/**"
+      - "tests/**"
+      - "package.json"
+      - "worker/index.js"
+      - ".github/workflows/prototype-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check recovered Worker bundle
+        run: node --check worker/index.js
+      - name: Run standalone regression tests
+        run: node --test tests/*.test.mjs
+      - name: Compile isolated Worker with Wrangler dry-run
+        run: npm run build:local

@@ -1,3 +1,22 @@
+## Implementation branch status — 2026-12-01
+
+- [x] Tích hợp recursive API snapshot/schema registry theo endpoint, phân biệt missing/null, collection identity và response chưa hoàn tất.
+- [x] Bổ sung collector catalogue toàn cục và ranking theo cấu hình chủ bot; chỉ công bố snapshot catalogue khi phân trang hoàn tất.
+- [x] Bổ sung hàng đợi CWL theo tất cả các vòng và War Tag, xử lý từng đợt có retry.
+- [x] Bổ sung phân trang War Log và Capital Raid; lưu trạng thái cursor theo endpoint và tránh báo xóa từ trang chưa hoàn tất.
+- [x] Bổ sung event history theo từng sự kiện và outbox v3 chia nhiều phần, lưu cursor, retry cùng nonce và tiếp tục sau restart.
+- [x] Giữ nội dung/ngôn ngữ owner channel độc lập với DM; migration outbox v298 đang chờ gửi giữ nguyên nội dung cũ như một phần.
+- [x] Sửa Player collection semantics: mảng rỗng là dữ liệu có thẩm quyền; trường collection bị thiếu không tự tạo sự kiện xóa.
+- [x] Giữ Battle Log kể cả khi API không cung cấp timestamp; duy trì khóa cũ cho dữ liệu đã có timestamp và giữ Available Loot.
+- [x] CI nhánh thử nghiệm: 59/59 tests đạt; Worker syntax check đạt; Wrangler 4.169.1 dry-run đạt trên cấu hình local SQLite/placeholder riêng.
+- [ ] Kiểm thử bằng Clash of Clans API thật cho mọi endpoint đang được cấu hình; xác minh 403, 404, 429, 5xx, timeout và partial payload.
+- [ ] Kiểm thử Cloudflare Durable Object SQLite trên môi trường cô lập với fixtures tương đương record v298; kiểm tra restart, failure injection, storage batch, retry/outbox migration và rollback.
+- [ ] Kiểm thử Discord thật: DM VI/EN, owner channel locale riêng, chia trang, rate limit, retry, worker restart, duplicate nonce và quyền Guild.
+- [ ] Đo CPU, DO read/write units, số request API, độ trễ và dung lượng snapshot/outbox.
+- [ ] Chỉ hợp nhất production sau khi các cổng trên đạt và có xác nhận triển khai riêng.
+
+**Trạng thái phát hành:** các mục [x] là mã và kiểm thử trên nhánh thử nghiệm, không phải bản đã triển khai. Worker production vẫn v298; không đổi namespace, dữ liệu SQLite, secrets, bindings, Cron hoặc Alarm.
+
 # TODO — BOT-COC-LIO
 
 ## Đặc tả tổng thể BOT-COC-LIO — hợp nhất 29 chương, 2026-12-01

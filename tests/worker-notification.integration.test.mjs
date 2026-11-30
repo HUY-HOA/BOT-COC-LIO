@@ -1,0 +1,778 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { readFile, writeFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+globalThis.crypto ??= webcrypto;
+globalThis.DurableObject ??= class DurableObject {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+};
+
+const workerSource = await readFile(new URL("../worker/index.js", import.meta.url), "utf8");
+const cloudflareImport = 'import { DurableObject } from "cloudflare:workers";';
+assert.ok(workerSource.includes(cloudflareImport), "Worker bundle should declare its Cloudflare DurableObject import.");
+const tempWorkerPath = join(tmpdir(), "bot-coc-lio-worker-test-" + process.pid + ".mjs");
+await writeFile(tempWorkerPath, workerSource.replace(cloudflareImport, "const DurableObject = globalThis.DurableObject;"), "utf8");
+const { DiscordGateway } = await import(pathToFileURL(tempWorkerPath).href);
+await unlink(tempWorkerPath);
+
+
+if (DiscordGateway) {
+const GUILD = "123456789012345678";
+const SUBSCRIBER = "234567890123456789";
+const SUBSCRIBER_CHANNEL = "345678901234567890";
+const OWNER_CHANNEL = "456789012345678901";
+const DM_CHANNEL = "567890123456789012";
+const PLAYER_TAG = "#2PP";
+
+class MemoryStorage {
+  constructor(seed = {}) {
+    this.values = new Map(Object.entries(seed));
+  }
+  async get(key) {
+    if (Array.isArray(key)) {
+      const result = new Map();
+      for (const name of key) if (this.values.has(name)) result.set(name, this.values.get(name));
+      return result;
+    }
+    return this.values.get(key);
+  }
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      for (const [name, item] of Object.entries(key)) this.values.set(name, item);
+      return;
+    }
+    this.values.set(key, value);
+  }
+  async delete(keys) {
+    if (Array.isArray(keys)) {
+      let deleted = false;
+      for (const key of keys) deleted = this.values.delete(key) || deleted;
+      return deleted;
+    }
+    return this.values.delete(keys);
+  }
+  async list(options = {}) {
+    const prefix = String(options.prefix || "");
+    const startAfter = String(options.startAfter || "");
+    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : Number.MAX_SAFE_INTEGER;
+    const rows = [...this.values.entries()]
+      .filter(([key]) => key.startsWith(prefix) && (!startAfter || key > startAfter))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, limit);
+    return new Map(rows);
+  }
+}
+
+function makeContext(storage) {
+  let ready = Promise.resolve();
+  const ctx = {
+    storage,
+    blockConcurrencyWhile(operation) {
+      ready = Promise.resolve().then(operation);
+      return ready;
+    }
+  };
+  return { ctx, ready: () => ready };
+}
+
+async function instantiateGateway(storage, extraEnv = {}) {
+  const { ctx, ready } = makeContext(storage);
+  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY", ...extraEnv });
+  await ready();
+  return gateway;
+}
+
+function installDiscordMock(fetchPlan = []) {
+  const calls = [];
+  const plan = [...fetchPlan];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const method = String(init.method || "GET").toUpperCase();
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+    if (url.pathname.endsWith("/users/@me/channels") && method === "POST") {
+      return Response.json({ id: DM_CHANNEL }, { status: 200 });
+    }
+    const match = url.pathname.match(/\/channels\/(\d{16,22})\/messages$/);
+    if (match && method === "POST") {
+      calls.push({ channelId: match[1], body });
+      const status = plan.length ? plan.shift() : 200;
+      if (status >= 400) return Response.json({ message: "mock Discord failure" }, { status });
+      return Response.json({ id: String(900000000000000000 + calls.length) }, { status: 200 });
+    }
+    throw new Error("Unexpected mocked Discord request: " + method + " " + url.pathname);
+  };
+  return {
+    calls,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+class FailingAtomicStorage extends MemoryStorage {
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      const names = Object.keys(key);
+      if (names.some((name) => name.startsWith("change_alert_outbox:")) &&
+          names.some((name) => name.startsWith("tracked_player_history") || name.startsWith("tracked_clan_history"))) {
+        throw new Error("simulated atomic commit failure");
+      }
+    }
+    return super.put(key, value);
+  }
+}
+
+function installCocCatalogueMock() {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, after: url.searchParams.get("after") || "" });
+    if (url.pathname === "/v1/leagues") {
+      if (!url.searchParams.get("after")) {
+        return Response.json({
+          items: [{ id: 29000022, name: "Legend League", iconUrls: { small: "https://example.test/legend.png" } }],
+          paging: { cursors: { after: "PAGE_TWO_CURSOR" } }
+        }, { status: 200 });
+      }
+      if (url.searchParams.get("after") === "PAGE_TWO_CURSOR") {
+        return Response.json({
+          items: [{ id: 29000023, name: "Master League", customRuntimeField: false }],
+          paging: { cursors: {} }
+        }, { status: 200 });
+      }
+    }
+    throw new Error("Unexpected mocked Clash API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+function installCocRankingMock() {
+  const requests = [];
+  let version = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, query: url.search });
+    if (url.pathname === "/v1/locations/global/rankings/players") {
+      version += 1;
+      const rank = version === 1 ? 5 : 2;
+      return Response.json({
+        items: [{
+          tag: PLAYER_TAG,
+          name: "Ranking Player",
+          rank,
+          previousRank: version === 1 ? 6 : 5,
+          expLevel: 120,
+          trophies: 5800
+        }],
+        paging: { cursors: {} }
+      }, { status: 200 });
+    }
+    throw new Error("Unexpected mocked ranking API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+function installCocStatusMock(status, headers = {}) {
+  let calls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ message: "mock API status " + status }, { status, headers });
+  };
+  return {
+    get calls() { return calls; },
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+async function configureOwner(gateway, locale = "en") {
+  await gateway.setOwnerAccessGuildId(GUILD);
+  await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
+  await gateway.setOwnerNotificationLocale(locale);
+}
+
+function messageText(messageBody) {
+  const result = [];
+  const walk = (component) => {
+    if (!component || typeof component !== "object") return;
+    if (component.type === 10 && typeof component.content === "string") result.push(component.content);
+    for (const child of Array.isArray(component.components) ? component.components : []) walk(child);
+  };
+  for (const component of Array.isArray(messageBody?.components) ? messageBody.components : []) walk(component);
+  return result.join("\n");
+}
+
+function makeChanges(count, valueSize = 86) {
+  const oldValue = "old-" + "x".repeat(valueSize);
+  const newValue = "new-" + "y".repeat(valueSize);
+  return Array.from({ length: count }, (_, index) => ({
+    key: "test.field." + index,
+    type: "text",
+    labelVi: "Trường kiểm thử " + String(index).padStart(3, "0"),
+    labelEn: "Test field " + String(index).padStart(3, "0"),
+    before: oldValue + "-" + index,
+    after: newValue + "-" + index
+  }));
+}
+
+function makeSubscriberContent(count) {
+  return [
+    "🔔 **Báo cáo người đăng ký**",
+    ...Array.from({ length: count }, (_, index) =>
+      "• DM_FIELD_" + String(index).padStart(3, "0") + ": trước-" + "a".repeat(70) + " → sau-" + "b".repeat(70)
+    )
+  ].join("\n");
+}
+
+async function queuePlayerEvent(gateway, storage, changes, subscriberCount = changes.length) {
+  const subscriber = {
+    userId: SUBSCRIBER,
+    username: "subscriber",
+    displayName: "Subscriber",
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    preferences: {},
+    content: makeSubscriberContent(subscriberCount)
+  };
+  await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    subscribers: [{
+      userId: SUBSCRIBER,
+      username: "subscriber",
+      displayName: "Subscriber",
+      channelId: SUBSCRIBER_CHANNEL,
+      locale: "vi",
+      preferences: {},
+      addedAt: Date.now()
+    }]
+  });
+  return gateway.queueChangeNotification({
+    kind: "player",
+    guildId: GUILD,
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    entityName: "Test Player",
+    subscribers: [subscriber],
+    locale: "vi",
+    content: subscriber.content,
+    changes,
+    previousLastPollAt: 1000,
+    previousSnapshot: { version: 1 },
+    nextSnapshot: { version: 2 },
+    batchIndex: 0,
+    batchCount: 1
+  });
+}
+
+async function drainOutbox(storage, gateway, maxRestarts = 20) {
+  let current = gateway;
+  for (let turn = 0; turn < maxRestarts; turn += 1) {
+    await current.flushChangeNotificationOutbox();
+    const pending = await storage.list({ prefix: "change_alert_outbox:" });
+    if (pending.size === 0) return;
+    current = await instantiateGateway(storage);
+  }
+  assert.fail("Outbox did not drain within the bounded restart test window.");
+}
+
+function messagesFor(calls, channelId) {
+  return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
+}
+
+test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await queuePlayerEvent(gateway, storage, makeChanges(250, 8), 250);
+
+    const outbox = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(outbox.size, 1);
+    const item = [...outbox.values()][0];
+    const dm = item.targets.find((target) => target.kind === "dm");
+    const owner = item.targets.find((target) => target.kind === "owner_channel");
+    assert.ok(dm);
+    assert.ok(owner);
+    assert.match(dm.content, /Báo cáo người đăng ký/);
+    assert.match(dm.content, /Bạn nhận thông báo riêng/);
+    assert.equal(owner.locale, "en");
+    assert.match(owner.content, /Player data changed/);
+    assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
+
+    await gateway.flushChangeNotificationOutbox();
+    const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(pendingEntries.size, 1, "the dispatcher must checkpoint the large report when its per-pass send budget is reached");
+    const [pendingKey, afterFirstPass] = [...pendingEntries.entries()][0];
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
+    const restarted = await instantiateGateway(storage);
+    await drainOutbox(storage, restarted);
+
+    const dmMessages = messagesFor(mock.calls, DM_CHANNEL);
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
+    assert.ok(dmMessages.length > 5, "DM report should be split into more than five parts");
+    assert.ok(ownerMessages.length > 5, "owner report should be split into more than five parts");
+    assert.ok(dmMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
+    assert.ok(ownerMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
+
+    const allDmText = dmMessages.join("\n");
+    const allOwnerText = ownerMessages.join("\n");
+    for (let index = 0; index < 120; index += 1) {
+      assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
+      assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
+    }
+    assert.ok(dmMessages.every((text) => text.includes("Dữ liệu người chơi thay đổi")));
+    assert.ok(ownerMessages.every((text) => text.includes("Player data changed")));
+    assert.ok(!allDmText.includes("Test field "));
+    assert.ok(!allOwnerText.includes("Trường kiểm thử "));
+    assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Worker retries the same failed part with the same nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Retry Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Báo cáo nền",
+      changes: makeChanges(2),
+      previousLastPollAt: 2000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    let entries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(entries.size, 1);
+    let [key, item] = [...entries.entries()][0];
+    let target = item.targets.find((value) => value.kind === "owner_channel");
+    assert.equal(target.partIndex, 0);
+    const failedNonce = target.nonce;
+    assert.ok(failedNonce);
+    target.nextAttemptAt = 0;
+    item.nextAttemptAt = 0;
+    item.targets = item.targets.map((value) => value.id === target.id ? target : value);
+    await storage.put(key, item);
+
+    const restarted = await instantiateGateway(storage);
+    await restarted.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("event history and outbox do not partially commit when the atomic write fails", async () => {
+  const storage = new FailingAtomicStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    await assert.rejects(gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Atomic Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Atomic test event",
+      changes: makeChanges(2),
+      previousLastPollAt: 3000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    }), /simulated atomic commit failure/);
+    assert.equal(await storage.get(historyKey), undefined);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("sharded Player history retains more than the legacy 50-event mirror for 90 days", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const total = 60;
+    for (let index = 0; index < total; index += 1) {
+      await gateway.queueChangeNotification({
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        channelId: SUBSCRIBER_CHANNEL,
+        entityName: "History Player",
+        subscribers: [],
+        locale: "vi",
+        content: "🔔 History event " + index,
+        changes: makeChanges(1).map((change) => ({ ...change, key: change.key + "." + index })),
+        previousLastPollAt: 4000 + index,
+        previousSnapshot: { revision: index },
+        nextSnapshot: { revision: index + 1 },
+        batchIndex: 0,
+        batchCount: 1
+      });
+    }
+    const legacyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const legacyMirror = await storage.get(legacyKey);
+    assert.equal(legacyMirror.length, 50, "legacy history remains a bounded compatibility mirror");
+    const eventRows = await storage.list({
+      prefix: "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":"
+    });
+    assert.equal(eventRows.size, total);
+    const history = await gateway.getTrackedPlayerHistory(GUILD, PLAYER_TAG);
+    assert.equal(history.length, total, "new history reader must combine all per-event rows and the legacy mirror");
+    assert.deepEqual(history.map((event) => event.detectedAt), [...history.map((event) => event.detectedAt)].sort((a, b) => a - b));
+    assert.equal(new Set(history.map((event) => event.eventId)).size, total);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("pending v298 legacy target migrates as one exact part without re-rendering", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    const eventId = "0123456789abcdef01234567";
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
+    const legacyContent = "🔔 Legacy v298 content\n• This exact already-rendered line must not be changed.";
+    await storage.put(historyKey, [{
+      eventId,
+      outboxKey,
+      detectedAt: Date.now(),
+      content: legacyContent,
+      changes: [],
+      deliveryStatus: "pending"
+    }]);
+    await storage.put(outboxKey, {
+      version: 2,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      content: legacyContent,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: legacyContent,
+        state: "pending",
+        attempts: 2,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }],
+      historyKey,
+      createdAt: Date.now(),
+      attempts: 2,
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 1);
+    assert.equal(messageText(mock.calls[0].body), legacyContent);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+    const history = await storage.get(historyKey);
+    assert.equal(history[0].deliveryStatus, "delivered");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+test("global catalogue collector resumes a paged scan after restart and publishes only complete snapshots", async () => {
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+  const mock = installCocCatalogueMock();
+  try {
+    const firstGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const first = await firstGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(first.state, "partial");
+    assert.equal(first.checkedPages, 1);
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].after, "");
+    assert.equal(await storage.get("coc_api_snapshot:global:leagues:head"), undefined);
+
+    const savedState = await storage.get("global_api_catalogue_state");
+    assert.equal(savedState.jobs.leagues.progress.pages.length, 1);
+    assert.equal(savedState.jobs.leagues.progress.cursor, "PAGE_TWO_CURSOR");
+    assert.ok((await storage.list({ prefix: "global_api_page:leagues:" })).size > 0);
+
+    const restartedGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const second = await restartedGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(second.state, "complete");
+    assert.equal(second.pageCount, 2);
+    assert.equal(mock.requests.length, 2);
+    assert.equal(mock.requests[1].after, "PAGE_TWO_CURSOR");
+
+    const head = await storage.get("coc_api_snapshot:global:leagues:head");
+    assert.ok(head);
+    assert.equal(head.complete, true);
+    const keys = Array.from({ length: head.chunkCount }, (_, index) =>
+      "coc_api_snapshot:global:leagues:v:" + head.currentVersion + ":" + String(index).padStart(3, "0")
+    );
+    const chunks = await storage.get(keys);
+    const snapshot = JSON.parse(keys.map((key) => chunks.get(key)).join(""));
+    assert.equal(snapshot.complete, true);
+    assert.equal(snapshot.pageCount, 2);
+    assert.deepEqual(snapshot.items.map((item) => item.id), [29000022, 29000023]);
+    assert.equal(snapshot.items[1].customRuntimeField, false);
+    assert.equal(snapshot.pageMetadata.length, 2);
+
+    const registry = await storage.get("coc_api_snapshot:global:leagues:fields");
+    assert.ok(registry.some((row) => row.path === "items[].customRuntimeField" && row.types.includes("boolean")));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_detail_29000022"));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_seasons_29000022"));
+    assert.equal((await storage.list({ prefix: "global_api_page:leagues:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
+test("owner-configured rankings poll only selected routes and emit RANK_CHANGED events", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{
+        key: "leagues",
+        path: "/leagues?limit=50",
+        intervalMs: 7 * 24 * 60 * 60 * 1000,
+        expand: "leagues"
+      }],
+      jobs: {
+        leagues: { nextPollAt: now + 24 * 60 * 60 * 1000 }
+      }
+    }
+  });
+  const mock = installCocRankingMock();
+  try {
+    const gateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const saved = await gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 12
+    }]);
+    assert.deepEqual(saved, [{ locationId: "global", rankingType: "players", intervalHours: 12, enabled: true }]);
+    assert.deepEqual(await gateway.getOwnerRankingConfigurations(), saved);
+    await assert.rejects(gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 2
+    }]), /interval/);
+
+    const baseline = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(baseline.state, "complete");
+    assert.equal(baseline.endpoint, "rank_p_global");
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].path, "/v1/locations/global/rankings/players");
+    const firstState = await storage.get("global_api_catalogue_state");
+    assert.ok(firstState.definitions.some((item) => item.key === "rank_p_global"));
+    assert.ok(!firstState.definitions.some((item) => item.key === "rank_c_global"));
+
+    firstState.jobs.rank_p_global.nextPollAt = 0;
+    await storage.put("global_api_catalogue_state", firstState);
+    const changed = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(changed.state, "complete");
+    assert.equal(mock.requests.length, 2);
+
+    const pending = await storage.get("coc_api_snapshot:global:rank_p_global:pending_schema");
+    const rankEvent = pending.find((event) => event.eventType === "RANK_CHANGED");
+    assert.ok(rankEvent);
+    assert.equal(rankEvent.beforeValue, "5");
+    assert.equal(rankEvent.afterValue, "2");
+    assert.match(rankEvent.path, /\.rank$/);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Worker delivers an oversized single API field across continuation parts without losing Unicode", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const fullValue = "START-" + "🧙".repeat(1200) + "-END";
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Long Field Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Placeholder",
+      changes: [{
+        key: "test.extended_field",
+        type: "text",
+        labelVi: "Trường dữ liệu dài",
+        labelEn: "Long API field",
+        before: "old",
+        after: fullValue
+      }],
+      previousLastPollAt: 9000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    const queued = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
+    assert.ok(queued, "the long-field event must be stored in the outbox");
+    const queuedOwner = queued.targets.find((target) => target.kind === "owner_channel");
+    const queuedVisibleContent = String(queuedOwner?.content || "").replaceAll("\\-", "-");
+    assert.ok(queuedVisibleContent.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
+    assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
+    assert.ok(ownerMessages.every((message) => message.length <= 1700));
+    assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
+
+    const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("→ "));
+    assert.ok(firstValueLine, "the first message must include the field label and value");
+    const fragments = [
+      firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
+      ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
+    ];
+    const reconstructed = fragments.join("").replaceAll("\\-", "-");
+    assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
+    assert.ok(reconstructed.endsWith("-END"));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
+
+test("global collector blocks terminal 403 and respects Retry-After on 429", async () => {
+  const makeState = () => new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+
+  const forbiddenStorage = makeState();
+  const forbiddenMock = installCocStatusMock(403);
+  try {
+    const gateway = await instantiateGateway(forbiddenStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "blocked");
+    assert.equal(forbiddenMock.calls, 1);
+    const state = await forbiddenStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 23 * 60 * 60 * 1000);
+    assert.equal(await forbiddenStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    forbiddenMock.restoreFetch();
+  }
+
+  const limitedStorage = makeState();
+  const limitedMock = installCocStatusMock(429, { "Retry-After": "300" });
+  try {
+    const gateway = await instantiateGateway(limitedStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "retry");
+    assert.equal(limitedMock.calls, 1);
+    const state = await limitedStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 295000);
+    assert.equal(await limitedStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    limitedMock.restoreFetch();
+  }
+});
+
+test("Worker schema snapshots use stable identity for War Tags and typed Player House elements", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const firstWar = { rounds: [{ warTags: ["#2PP", "#8VV"] }] };
+  const nextWar = { rounds: [{ warTags: ["#8VV", "#2PP"] }] };
+  const firstProfile = {
+    playerHouseElements: [
+      { type: "roof", id: 7, name: "Decoration", level: 1 },
+      { type: "ground", id: 7, name: "Decoration", level: 2 }
+    ]
+  };
+  const nextProfile = {
+    playerHouseElements: [
+      { type: "ground", id: 7, name: "Decoration", level: 2 },
+      { type: "roof", id: 7, name: "Decoration", level: 1 }
+    ]
+  };
+
+  await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", firstWar, true);
+  await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", firstProfile, true);
+  const warChanges = await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", nextWar, true);
+  const playerChanges = await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", nextProfile, true);
+
+  assert.equal(warChanges.length, 0, "War Tag ordering is not a data change");
+  assert.equal(playerChanges.length, 0, "Player House elements use (type, id), not array position or name alone");
+});
+
+
+
+}

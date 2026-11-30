@@ -74,3 +74,12 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 ## Quy chuẩn tài sản hình ảnh dùng chung
 
 BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tài sản hình ảnh và thương hiệu](https://github.com/HUY-HOA/COC-LIO/blob/main/docs/QUY_CHUAN_NGUON_TAI_SAN_HINH_ANH.md). Với tài sản Clash of Clans, chỉ dùng nguồn Supercell chính thức trong phạm vi Fan Content Policy; không dùng ảnh lấy từ nguồn cộng đồng hoặc nguồn re-upload không xác minh.
+
+
+## Bản triển khai thử nghiệm — theo dõi API và thông báo không mất dữ liệu
+
+- Nhánh kiểm thử riêng: `work/spec-completion-main-reconciled`.
+- Worker thử nghiệm bổ sung snapshot JSON đệ quy theo endpoint, catalogue toàn cục, ranking cấu hình, thu thập các vòng CWL/War Tag, phân trang War Log/Capital Raid và outbox chia phần có thể tiếp tục sau restart.
+- Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
+- GitHub Actions trên nhánh thử nghiệm: **59/59 tests đạt** và Wrangler local dry-run thành công. Đây không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
+- Worker production vẫn là **v298**; nhánh này chưa được triển khai.

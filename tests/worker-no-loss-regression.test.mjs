@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
+
+function functionBody(sourceText, startMarker, endMarker) {
+  const start = sourceText.indexOf(startMarker);
+  assert.notEqual(start, -1, 'Missing source start marker: ' + startMarker);
+  const end = sourceText.indexOf(endMarker, start + startMarker.length);
+  assert.notEqual(end, -1, 'Missing source end marker: ' + endMarker);
+  return sourceText.slice(start, end);
+}
+
+test('tracking diff generation has no 499-change cap or Battle Log skip', () => {
+  assert.ok(source.includes('function addChange(changes, change) {'));
+  assert.ok(!source.includes('changes.length >= 499'));
+  assert.ok(!source.includes('previousBattleKeys.has(battle.key) || changes.length >='));
+  const clanDiff = functionBody(
+    source,
+    'function diffTrackedClanSnapshots(previous, current) {',
+    '__name(diffTrackedClanSnapshots, "diffTrackedClanSnapshots");',
+  );
+  assert.ok(!clanDiff.includes('changes.length >= 499'));
+  assert.ok(!clanDiff.includes('changes.length < 499'));
+});
+
+test('Capital Raid log diff does not stop at 80 changes', () => {
+  const body = functionBody(
+    source,
+    'function appendCapitalRaidLogChanges(changes, beforeLog, afterLog, kind) {',
+    '__name(appendCapitalRaidLogChanges, "appendCapitalRaidLogChanges");',
+  );
+  assert.ok(!body.includes('changes.length >= 80'));
+  assert.ok(!body.includes('changes.length < 80'));
+});
+
+test('Player and Clan pollers persist deterministic change batches', () => {
+  assert.ok(source.includes('function splitTrackingChangesIntoBatches(changes, batchSize = 100)'));
+  for (const [start, end] of [
+    ['async pollTrackedPlayersBatch(batchSize = 12) {', '  async trackClan('],
+    ['async pollTrackedBatch(batchSize = 6) {', '  async getCocApiCheck()'],
+  ]) {
+    const body = functionBody(source, start, end);
+    assert.ok(body.includes('splitTrackingChangesIntoBatches(changes, 100)'));
+    assert.ok(body.includes('batchIndex,'));
+    assert.ok(body.includes('batchCount: changeBatches.length'));
+  }
+  assert.ok(source.includes('batchIndex: Number.isInteger(Number(input.batchIndex))'));
+});
+
+test('Components V2 renderer does not slice notification text and puts media after text', () => {
+  const body = functionBody(
+    source,
+    "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {",
+    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');",
+  );
+  assert.ok(body.includes('buildCocTextDisplay(raw)'));
+  assert.ok(body.includes('children.push({'));
+  assert.ok(body.includes('MEDIA_GALLERY'));
+  assert.ok(!body.includes('.slice(0,'));
+  assert.ok(body.includes('Notification part is empty'));
+});
+
+test('tracked text values are escaped without length truncation', () => {
+  const helper = functionBody(
+    source,
+    'function escapeTrackingFieldText(value) {',
+    '__name(escapeTrackingFieldText, "escapeTrackingFieldText");',
+  );
+  assert.ok(!helper.includes('.slice('));
+  assert.ok(source.includes('return escapeTrackingFieldText(raw)'));
+  const clanRenderer = functionBody(
+    source,
+    'function buildTrackedClanNotificationContent(',
+    '__name(buildTrackedClanNotificationContent, "buildTrackedClanNotificationContent");',
+  );
+  assert.ok(clanRenderer.includes('escapeTrackingFieldText(beforeValue)'));
+  assert.ok(clanRenderer.includes('escapeTrackingFieldText(afterValue)'));
+});
+
+test('Player Battle Log retains Available Loot in normalized events', () => {
+  const normalizer = functionBody(
+    source,
+    'function normalizeTrackedPlayerBattleLog(response) {',
+    '__name(normalizeTrackedPlayerBattleLog, "normalizeTrackedPlayerBattleLog");',
+  );
+  assert.ok(normalizer.includes('availableLoot: normalizeResources(entry?.availableLoot)'));
+  const diff = functionBody(
+    source,
+    'function diffTrackedPlayerSnapshots(previous, current) {',
+    '__name(diffTrackedPlayerSnapshots, "diffTrackedPlayerSnapshots");',
+  );
+  assert.ok(diff.includes('battle.availableLoot'));
+});
+
+test('War snapshots retain Clan Level, Exp Earned and opponent defense details', () => {
+  const side = functionBody(
+    source,
+    'function normalizeTrackedWarSide(side) {',
+    '__name(normalizeTrackedWarSide, "normalizeTrackedWarSide");',
+  );
+  for (const field of ['clanLevel', 'expEarned', 'opponentAttacks', 'bestOpponentAttack']) {
+    assert.ok(side.includes(field));
+  }
+});
+
+test('Clan member collector fails closed when the roster response is incomplete', () => {
+  assert.ok(source.includes('/members?limit=50'));
+  assert.ok(source.includes('memberItems.length === Number(profileResult.value?.members)'));
+  assert.ok(source.includes('memberList: memberListComplete ? memberItems : null'));
+});
+
+test('recursive API snapshot capture stores raw versions and fail-closes on budget errors', () => {
+  const body = functionBody(
+    source,
+    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {',
+    'async acknowledgeApiSchemaChanges(',
+  );
+  for (const field of ['crypto.subtle.digest("SHA-256"', 'currentVersion', 'FIELD_DISCOVERED', 'FIELD_REMOVED', 'FIELD_TYPE_CHANGED', 'if (!complete) return', '512 KiB per-response safety budget', 'pending-event queue exceeds its safe budget']) {
+    assert.ok(body.includes(field), 'Missing snapshot invariant: ' + field);
+  }
+  assert.ok(!body.includes('nextPending = [...pendingById.values()].slice('));
+});
+
+test('CWL collector enumerates all rounds and persists per-WarTag queue state', () => {
+  assert.ok(source.includes('for (let roundIndex = 0; roundIndex < cached.cwlGroup.rounds.length; roundIndex++)'));
+  assert.ok(source.includes('coc_extra_cwl_war:'));
+  assert.ok(source.includes('const warBudget = 2'));
+  assert.ok(source.includes('roundIndexes'));
+  assert.ok(source.includes('status: notFound ? "unavailable" : "retry"'));
+  const snapshot = functionBody(
+    source,
+    'function buildTrackedClanCwlGroupSnapshot(response, warEntries = [], clanTag = "") {',
+    '__name(buildTrackedClanCwlGroupSnapshot, "buildTrackedClanCwlGroupSnapshot");',
+  );
+  assert.ok(!snapshot.includes('warTags : []).slice(0, 8)'));
+  assert.ok(!snapshot.includes('warEntries : []).slice(0, 8)'));
+});
+
+test('owner channel language and content are stored independently of DM language', () => {
+  for (const field of [
+    'async getOwnerNotificationLocale()',
+    'async setOwnerNotificationLocale(locale)',
+    'ownerContent',
+    'ownerLocale',
+    'coc_owner_alert_channel_locale_vi',
+    'coc_owner_alert_channel_locale_en'
+  ]) assert.ok(source.includes(field));
+});
+
+test('War Log and Capital Raid collectors persist and advance separate pagination cursors', () => {
+  const poller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    'async getCocApiCheck()',
+  );
+  for (const token of [
+    'coc_extra_clan_warlog_paging:',
+    'coc_extra_clan_raid_paging:',
+    'response?.paging?.cursors?.after',
+    'encodeURIComponent(warLogAfter)',
+    'encodeURIComponent(raidAfter)',
+    'coc_extra_clan_warlog_page:',
+    'coc_extra_clan_raid_page:',
+    'warlog_page_',
+    'capitalraid_page_',
+    'complete: true'
+  ]) assert.ok(poller.includes(token), 'Missing pagination invariant: ' + token);
+  assert.ok(poller.includes('retryAt: now + delayMs'));
+  assert.ok(poller.includes('retryAfterMs'));
+  assert.ok(poller.includes('did not advance; refusing an infinite page loop'));
+});
+
+test('War Log and Capital Raid page snapshots are marked rolling/incomplete for deletion semantics', () => {
+  const capture = functionBody(
+    source,
+    'const captureClanEndpoint = async',
+    'const discoveredSchemaChanges = [];',
+  );
+  assert.ok(capture.includes('this.captureApiResponseSnapshot("clan"'));
+  const poller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    'async getCocApiCheck()',
+  );
+  assert.ok(poller.includes('captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false)'));
+  assert.ok(poller.includes('captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false)'));
+});
+
+test('recursive schema diff uses endpoint-aware stable identities for API arrays', () => {
+  const body = functionBody(
+    source,
+    'async captureApiResponseSnapshot(',
+    'async acknowledgeApiSchemaChanges(',
+  );
+  for (const token of [
+    'const identityValue = (item, field) => {',
+    'const value = field === "$value" ? item : getPath(item, field);',
+    'if (field === "warTags" && Array.isArray(value) && value.every((entry) => typeof entry === "string")) return [...value].sort();',
+    'arrayIdentityFields = (items, path = "")',
+    'playerhouseelements',
+    'wartags|war_tags',
+    'members',
+    'battlelog',
+    'capitalraid',
+    'ranking',
+    'if (fields) {'
+  ]) assert.ok(body.includes(token), 'Missing stable identity rule: ' + token);
+});

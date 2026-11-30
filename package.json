@@ -1,0 +1,12 @@
+{
+  "name": "bot-coc-lio-local-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:helpers": "node --test tests/*.test.mjs",
+    "check:bundle": "node --check worker/index.js",
+    "check": "npm run check:bundle && npm run check:helpers",
+    "build:local": "npx --yes wrangler@latest deploy --dry-run --config wrangler.local.jsonc",
+    "dev:local": "npx --yes wrangler@latest dev --config wrangler.local.jsonc"
+  }
+}

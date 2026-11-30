@@ -1,3 +1,11 @@
+## 2026-12-01 — API tracking and no-loss notification integration (feature branch only)
+
+- Tích hợp recursive endpoint snapshots/schema registry, global catalogue và configured ranking collector, CWL round/War Tag queue, War Log/Capital Raid pagination cùng outbox v3 chia phần có checkpoint.
+- Sửa semantics collection Player để không giữ mục đã bị xóa và không suy ra xóa từ collection bị thiếu trong partial response.
+- Sửa Battle Log để không bỏ entry thiếu timestamp; giữ khóa nhận diện tương thích cho record cũ và Available Loot.
+- GitHub Actions: 59/59 test pass, Worker syntax check pass, Wrangler 4.169.1 local dry-run pass.
+- Chỉ nằm trên nhánh `work/spec-completion-main-reconciled`; chưa triển khai Cloudflare. Discord E2E, API thật, Durable Object SQLite compatibility/failure injection và resource measurement vẫn còn.
+
 # CHANGELOG — BOT-COC-LIO
 
 ## 2026-12-01 — Canonical BOT-COC-LIO specification v1.1 (29 chapters)
