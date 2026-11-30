@@ -9629,6 +9629,22 @@ var MODAL_ACTIONS = {
     max: 20,
     vi: { title: "D\u1EEBng theo d\xF5i ng\u01B0\u1EDDi ch\u01A1i", label: "M\xE3 ng\u01B0\u1EDDi ch\u01A1i", placeholder: "V\xED d\u1EE5: #2PP" },
     en: { title: "Unfollow a player", label: "Player Tag", placeholder: "Example: #2PP" }
+  },
+  player_lookup: {
+    command: "tra_cuu_id_clash",
+    option: "ma",
+    min: 3,
+    max: 20,
+    vi: { title: "Tra cứu người chơi", label: "Player Tag", placeholder: "Ví dụ: #2PP" },
+    en: { title: "Find a player", label: "Player Tag", placeholder: "Example: #2PP" }
+  },
+  clan_lookup: {
+    command: "tra_cuu_id_clash",
+    option: "ma",
+    min: 3,
+    max: 80,
+    vi: { title: "Tra cứu bang hội", label: "Clan Tag hoặc tên bang hội", placeholder: "Ví dụ: #2PP hoặc tên bang hội" },
+    en: { title: "Find a clan", label: "Clan Tag or clan name", placeholder: "Example: #2PP or clan name" }
   }
 };
 var MENU_ACTIONS2 = [
@@ -9673,38 +9689,31 @@ function cocMenuGroups(interaction, showDiagnostics = false) {
 __name(cocMenuGroups, "cocMenuGroups");
 function dashboardComponents(interaction, includeOwnerControls = false) {
   const vi = isVietnamese4(interaction);
-  const groups = cocMenuGroups(interaction, false);
-  const buttons = groups.map((group) => ({
-    type: 2,
-    style: 1,
-    custom_id: "coc_group:" + group.id,
-    label: group.buttonLabel || group.label
-  }));
-  const rows = [];
-  for (let index = 0; index < buttons.length; index += 2) {
-    rows.push({ type: 1, components: buttons.slice(index, index + 2) });
-  }
-  const controls = [
-    { type: 2, style: 2, custom_id: "coc_help", label: vi ? "C\xE1ch ho\u1EA1t \u0111\u1ED9ng" : "How it works" },
-    { type: 2, style: 2, custom_id: "coc_home", label: vi ? "L\xE0m m\u1EDBi" : "Refresh" }
+  const rows = [
+    { type: 1, components: [
+      { type: 2, style: 1, custom_id: "coc_lookup_player", label: vi ? "Tra cứu người chơi" : "Find player" },
+      { type: 2, style: 1, custom_id: "coc_lookup_clan", label: vi ? "Tra cứu bang hội" : "Find clan" }
+    ] },
+    { type: 1, components: [
+      { type: 2, style: 3, custom_id: "coc_track_player", label: vi ? "Theo dõi người chơi" : "Follow player" },
+      { type: 2, style: 3, custom_id: "coc_track_clan", label: vi ? "Theo dõi bang hội" : "Follow clan" }
+    ] },
+    { type: 1, components: [
+      { type: 2, style: 2, custom_id: "coc_tracked_players_open", label: vi ? "Danh sách người chơi" : "Player list" },
+      { type: 2, style: 2, custom_id: "coc_tracked_clans_open", label: vi ? "Danh sách bang hội" : "Clan list" }
+    ] },
+    { type: 1, components: [
+      { type: 2, style: 2, custom_id: "coc_npref_home", label: vi ? "Thông báo DM" : "DM alerts", emoji: { name: "🔔" } },
+      { type: 2, style: 2, custom_id: "coc_home", label: vi ? "Làm mới" : "Refresh" }
+    ] }
   ];
-  rows.push({ type: 1, components: controls });
-  rows.push({ type: 1, components: [{
+  if (includeOwnerControls) rows.push({ type: 1, components: [{
     type: 2,
-    style: 3,
-    custom_id: "coc_npref_home",
-    label: vi ? "CÀI ĐẶT THÔNG BÁO DM" : "MY DM ALERT SETTINGS",
-    emoji: { name: "🔔" }
+    style: 4,
+    custom_id: "coc_owner_dashboard_open",
+    label: vi ? "Quản trị bot" : "Bot admin",
+    emoji: { name: "🛠️" }
   }] });
-  if (includeOwnerControls) {
-    rows.push({ type: 1, components: [{
-      type: 2,
-      style: 4,
-      custom_id: "coc_owner_dashboard_open",
-      label: vi ? "QU\u1EA2N TR\u1ECA CH\u1EE6 BOT" : "OWNER CONTROL PANEL",
-      emoji: { name: "\u{1F6E0}\uFE0F" }
-    }] });
-  }
   return rows;
 }
 __name(dashboardComponents, "dashboardComponents");
@@ -9712,21 +9721,12 @@ var COC_LATEST_APP_ICON = "https://play-lh.googleusercontent.com/sFmWfYbYp_2ea7V
 var COC_APP_ICON2 = COC_LATEST_APP_ICON;
 function dashboardEmbeds(interaction) {
   const vi = isVietnamese4(interaction);
-  const language = vi ? "vi" : "en";
-  return cocMenuGroups(interaction, false).map((group, index) => {
-    const embed = makeEmbed(interaction, group.label, group.description, {
-      thumbnail: getCocIconUrl(group.iconDataId, { language, level: group.iconLevel }),
-      color: 14067791,
-      ...index === 0 ? {
-        author: {
-          name: "BOT-COC-LIO \u2022 " + (vi ? "TRUNG T\xC2M \u0110I\u1EC0U KHI\u1EC2N" : "CONTROL CENTER"),
-          icon_url: COC_APP_ICON2
-        }
-      } : {}
-    });
-    if (index > 0) delete embed.footer;
-    return embed;
-  });
+  return [makeEmbed(
+    interaction,
+    vi ? "BOT-COC-LIO • BẢNG ĐIỀU KHIỂN" : "BOT-COC-LIO • DASHBOARD",
+    vi ? "Tra cứu và theo dõi Clash of Clans." : "Clash of Clans lookup and monitoring.",
+    { thumbnail: COC_APP_ICON2, color: 65280 }
+  )];
 }
 __name(dashboardEmbeds, "dashboardEmbeds");
 async function dashboardMessage(interaction, env, update = false) {
@@ -10095,6 +10095,8 @@ function isDeferredComponentInteraction(interaction) {
     "coc_history_lookup_back",
     "coc_gold_pass_refresh",
     "coc_league_catalogue_back"
+    "coc_tracked_players_open",
+    "coc_tracked_clans_open"
   ]);
   if (exactIds.has(customId)) return true;
   return [
@@ -10668,7 +10670,7 @@ __name(renderSystemDiagnostics, "renderSystemDiagnostics");
 
 async function handleComponentInteraction(interaction, env, ctx) {
   const customId = String(interaction.data?.custom_id || "");
-  const allowedComponent = customId === "coc_help" || customId === "coc_home" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
+  const allowedComponent = ["coc_lookup_player", "coc_lookup_clan", "coc_track_player", "coc_track_clan", "coc_tracked_players_open", "coc_tracked_clans_open"].includes(customId) || customId === "coc_help" || customId === "coc_home" || customId === "coc_group:lookup" || customId === "coc_group:clans" || customId === "coc_menu:lookup" || customId === "coc_menu:clans" || customId.startsWith("coc_group_page:") || customId.startsWith("coc_tracked_history:") || customId.startsWith("coc_tracked_remove:") || customId.startsWith("coc_tracked_remove_confirm:") || customId.startsWith("coc_tracked_remove_cancel:") || customId.startsWith("coc_tracked_refresh:") || customId.startsWith("coc_tracked_page:") || customId.startsWith("coc_tracked_clan_history_page:") || customId.startsWith("coc_tracked_players_history:") || customId.startsWith("coc_tracked_players_history_page:") || customId.startsWith("coc_tracked_players_remove:") || customId.startsWith("coc_tracked_players_remove_confirm:") || customId.startsWith("coc_tracked_players_remove_cancel:") || customId.startsWith("coc_tracked_players_refresh:") || customId.startsWith("coc_tracked_players_page:") || customId.startsWith("coc_npref_") || customId === "coc_system_check" || customId.startsWith("coc_owner_dashboard_") || customId.startsWith("coc_owner_alert_channel_") || customId.startsWith("coc_owner_tracking_") || customId.startsWith("coc_quick:") || customId === "coc_owner_users_open" || customId === "coc_owner_users_refresh" || customId.startsWith("coc_owner_users_page:") || customId.startsWith("coc_owner_user_select:");
   if (!allowedComponent) {
     return responseMessage(tr(
       interaction,
@@ -10676,6 +10678,12 @@ async function handleComponentInteraction(interaction, env, ctx) {
       "The bot now supports tracking controls and notification history only. Open /coc."
     ), void 0, interaction);
   }
+  if (customId === "coc_lookup_player") return modalForAction("player_lookup", interaction);
+  if (customId === "coc_lookup_clan") return modalForAction("clan_lookup", interaction);
+  if (customId === "coc_track_player") return modalForAction("player_track", interaction);
+  if (customId === "coc_track_clan") return modalForAction("clan_track", interaction);
+  if (customId === "coc_tracked_players_open") return renderTrackedPlayers(interaction, env, 0);
+  if (customId === "coc_tracked_clans_open") return renderTrackedClans(interaction, env, 0);
   if (customId.startsWith("coc_group_page:")) {
     const [, group, rawPage] = customId.split(":");
     const page = Number(rawPage);
@@ -11795,7 +11803,9 @@ async function handleModalSubmit(interaction, env, ctx) {
     "player_track",
     "player_untrack",
     "clan_track",
-    "clan_untrack"
+    "clan_untrack",
+    "player_lookup",
+    "clan_lookup"
   ]);
   if (!allowedActions.has(action)) {
     return responseMessage(tr(
@@ -11807,6 +11817,13 @@ async function handleModalSubmit(interaction, env, ctx) {
   if (!config) return responseMessage(tr(interaction, "Bi\u1EC3u m\u1EABu kh\xF4ng h\u1EE3p l\u1EC7. H\xE3y m\u1EDF l\u1EA1i /coc.", "Invalid form. Reopen /coc and try again."), void 0, interaction);
   if (value.length < config.min || value.length > config.max) {
     return responseMessage(tr(interaction, "D\u1EEF li\u1EC7u nh\u1EADp kh\xF4ng h\u1EE3p l\u1EC7. H\xE3y ki\u1EC3m tra l\u1EA1i r\u1ED3i th\u1EED l\u1EA1i.", "The entered value is invalid. Check it and try again."), void 0, interaction);
+  }
+  if (action === "player_lookup" || action === "clan_lookup") {
+    return handleCommand({
+      ...interaction,
+      lookupKind: action === "player_lookup" ? "player" : "clan",
+      data: { name: "tra_cuu_id_clash", options: [{ name: "ma", value }] }
+    }, env, ctx);
   }
   return handleCommand({
     ...interaction,
@@ -14131,7 +14148,7 @@ async function handleCommand(i, env, ctx, internal = false) {
   const vi = isVietnamese4(i);
   const reply = /* @__PURE__ */ __name((text) => responseMessage(text, void 0, i), "reply");
   if (name === "coc") return dashboardMessage(i, env);
-  if (!["theo_doi_nguoi_choi", "bo_theo_doi_nguoi_choi", "theo_doi_bang_hoi", "bo_theo_doi_bang_hoi"].includes(name)) {
+  if (!["theo_doi_nguoi_choi", "bo_theo_doi_nguoi_choi", "theo_doi_bang_hoi", "bo_theo_doi_bang_hoi", "tra_cuu_id_clash"].includes(name)) {
     return reply(tr(
       i,
       "Bot hi\u1EC7n ch\u1EC9 d\xF9ng \u0111\u1EC3 theo d\xF5i d\u1EEF li\u1EC7u Clash of Clans v\xE0 g\u1EEDi th\xF4ng b\xE1o khi ph\xE1t hi\u1EC7n thay \u0111\u1ED5i. M\u1EDF /coc \u0111\u1EC3 qu\u1EA3n l\xFD danh s\xE1ch theo d\xF5i.",
