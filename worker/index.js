@@ -15544,15 +15544,16 @@ var DiscordGateway = class extends DurableObject {
     const tag = String(input.tag || "");
     const channelId = String(input.channelId || "");
     const iconUrl = safeTrackingIconUrl(input.iconUrl);
-    const historyKey = kind === "player" ? "tracked_player_history:" + guildId + ":" + tag : "tracked_clan_history:" + guildId + ":" + tag;
-    if (!["player", "clan"].includes(kind) || !/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(channelId) || (kind === "player" ? !normalizePlayerTag(tag) : !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag))) {
+    const isSystem = kind === "system";
+    const historyKey = isSystem ? "tracked_system_history:" + guildId : kind === "player" ? "tracked_player_history:" + guildId + ":" + tag : "tracked_clan_history:" + guildId + ":" + tag;
+    if (!["player", "clan", "system"].includes(kind) || !/^\d{16,22}$/.test(guildId) || !/^\d{16,22}$/.test(channelId) || (!isSystem && (kind === "player" ? !normalizePlayerTag(tag) : !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)))) {
       throw new Error("Invalid change-notification subscription.");
     }
     const now = Date.now();
     const eventId = await this.changeNotificationEventId(input);
     const outboxPrefix = "change_alert_outbox:";
     const storedHistory = await this.ctx.storage.get(historyKey);
-    const history = kind === "player" ? pruneTrackedPlayerHistory(storedHistory, now) : pruneTrackedClanHistory(storedHistory, now);
+    const history = isSystem ? (Array.isArray(storedHistory) ? storedHistory : []) : kind === "player" ? pruneTrackedPlayerHistory(storedHistory, now) : pruneTrackedClanHistory(storedHistory, now);
     const previousEvent = history.find((item) => item?.eventId === eventId) || null;
     if (["delivered", "partial", "failed", "cancelled"].includes(String(previousEvent?.deliveryStatus || ""))) {
       return { queued: false, eventId };
@@ -15572,14 +15573,14 @@ var DiscordGateway = class extends DurableObject {
     if (!previousEvent) history.push(event);
     await this.ctx.storage.put(
       historyKey,
-      history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
+      history.slice(-(isSystem ? 100 : kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
     );
     const pending = await this.ctx.storage.get(outboxKey);
     let hasDeliveryTargets = false;
     if (!pending) {
       const subscribers = Array.isArray(input.subscribers) ? input.subscribers : [];
       const selectedAccessGuildId = await this.getOwnerAccessGuildId();
-      const dmSubscribers = selectedAccessGuildId && selectedAccessGuildId === guildId ? subscribers : [];
+      const dmSubscribers = !isSystem && selectedAccessGuildId && selectedAccessGuildId === guildId ? subscribers : [];
       const ownerChannelId = await this.getOwnerNotificationChannel();
       const targets = buildTrackingDeliveryTargets({
         subscribers: dmSubscribers,
@@ -15616,7 +15617,7 @@ var DiscordGateway = class extends DurableObject {
         event.deliveryStatus = "cancelled";
         await this.ctx.storage.put(
           historyKey,
-          history.slice(-(kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
+          history.slice(-(isSystem ? 100 : kind === "player" ? MAX_TRACKED_PLAYER_HISTORY_ITEMS : MAX_TRACKED_CLAN_HISTORY_ITEMS))
         );
       }
     }
@@ -15684,27 +15685,27 @@ var DiscordGateway = class extends DurableObject {
       if (Number(item.nextAttemptAt || 0) > now || item.state === "sending" && Number(item.leaseUntil || 0) > now) continue;
       const guildId = String(item.guildId || "");
       const tag = String(item.tag || "");
-      if (!/^\d{16,22}$/.test(guildId) || (item.kind === "player" ? !normalizePlayerTag(tag) : !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag))) {
+      if (!/^\d{16,22}$/.test(guildId) || (item.kind !== "system" && (item.kind === "player" ? !normalizePlayerTag(tag) : !/^#[0289PYLQGRJCUV]{3,15}$/.test(tag)))) {
         failed++;
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
         continue;
       }
       let activeSubscription = null;
-      if (item.kind === "player") {
-        activeSubscription = await this.ctx.storage.get("tracked_player:" + guildId + ":" + tag);
-      } else {
+      if (item.kind === "system") activeSubscription = { name: "Global API" };
+      else if (item.kind === "player") activeSubscription = await this.ctx.storage.get("tracked_player:" + guildId + ":" + tag);
+      else {
         const tracked = await this.ctx.storage.get("tracked_clans") || {};
         activeSubscription = tracked[guildId]?.[tag] || null;
       }
-      const activeSubscribers = normalizeTrackingSubscribers(activeSubscription);
+      const activeSubscribers = item.kind === "system" ? [] : normalizeTrackingSubscribers(activeSubscription);
       let notificationChanges = Array.isArray(item.changes) ? item.changes : [];
       if (!notificationChanges.length && item.historyKey) {
         const savedHistory = await this.ctx.storage.get(item.historyKey);
         const savedEvent = Array.isArray(savedHistory) ? savedHistory.find((entry) => entry?.eventId === item.eventId) : null;
         notificationChanges = Array.isArray(savedEvent?.changes) ? savedEvent.changes : [];
       }
-      if (!activeSubscription || !activeSubscribers.length) {
+      if (item.kind !== "system" && (!activeSubscription || !activeSubscribers.length)) {
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
         cancelled++;
