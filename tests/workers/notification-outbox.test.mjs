@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { http, HttpResponse } from "msw";
+import { network } from "./network.js";
 import { env } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 
@@ -194,6 +196,81 @@ describe("BOT-COC-LIO Durable Object notification outbox", () => {
     expect(state.status.delivery.state).toBe("ok");
     expect(state.status.delivery.result.checked).toBe(0);
     expect(state.nextAlarmAt).toBeGreaterThan(Date.now());
+  });
+
+
+  it("polls a Player API snapshot, detects a change and automatically queues the outbox", async () => {
+    const stub = await createGateway("outbox-player-poll");
+    await stub.setOwnerNotificationChannel(CHANNEL_ID);
+    const now = Date.now();
+
+    await runInDurableObject(stub, async (instance, durableState) => {
+      instance.env.COC_API_TOKEN = "mock-coc-api-token";
+      await durableState.storage.put("tracked_player_tags:" + GUILD_ID, [PLAYER_TAG]);
+      await durableState.storage.put("tracked_player:" + GUILD_ID + ":" + PLAYER_TAG, {
+        tag: PLAYER_TAG,
+        name: "Tracked Player",
+        channelId: TRACKING_CHANNEL_ID,
+        locale: "vi",
+        addedAt: now - 60_000,
+        lastPollAt: now - 60_000,
+        snapshot: {
+          name: "Tracked Player",
+          expLevel: 100,
+          trophies: 5000,
+          townHallLevel: 17
+        },
+        subscribers: [{
+          userId: "123456789012345678",
+          channelId: TRACKING_CHANNEL_ID,
+          username: "poll-subscriber",
+          displayName: "Poll Subscriber",
+          locale: "vi",
+          addedAt: now - 60_000,
+          preferences: { village: true }
+        }]
+      });
+      await durableState.storage.put("coc_extra_player_poll:" + PLAYER_TAG + ":battlelog", now);
+      await durableState.storage.put("coc_extra_player_poll:" + PLAYER_TAG + ":leaguehistory", now);
+    });
+
+    let apiRequests = 0;
+    network.use(
+      http.get("https://cocproxy.royaleapi.dev/v1/players/:playerTag", async ({ request }) => {
+        apiRequests++;
+        expect(request.headers.get("Authorization")).toBe("Bearer mock-coc-api-token");
+        return HttpResponse.json({
+          tag: PLAYER_TAG,
+          name: "Tracked Player",
+          expLevel: 101,
+          trophies: 5000,
+          townHallLevel: 17
+        });
+      })
+    );
+
+    const result = await stub.pollTrackedPlayersBatch(12);
+    const historyKey = "tracked_player_history:" + GUILD_ID + ":" + PLAYER_TAG;
+    const state = await runInDurableObject(stub, async (_instance, durableState) => ({
+      record: await durableState.storage.get("tracked_player:" + GUILD_ID + ":" + PLAYER_TAG),
+      outbox: await durableState.storage.list({ prefix: "change_alert_outbox:" }),
+      history: await durableState.storage.get(historyKey)
+    }));
+
+    expect(apiRequests).toBe(1);
+    expect(result.checked).toBe(1);
+    expect(result.notified).toBe(1);
+    expect(state.record.snapshot.expLevel).toBe(101);
+    expect(state.outbox.size).toBe(1);
+    expect(state.history).toHaveLength(1);
+    expect(state.history[0].changes.some(change =>
+      change.key === "expLevel" && change.before === 100 && change.after === 101
+    )).toBe(true);
+
+    const [outboxItem] = [...state.outbox.values()];
+    expect(outboxItem.eventId).toBe(state.history[0].eventId);
+    expect(outboxItem.targets.some(target => target.kind === "owner_channel" && target.content.includes("101"))).toBe(true);
+    expect(outboxItem.targets.some(target => target.kind === "dm" && target.content.includes("101"))).toBe(true);
   });
 
 });
