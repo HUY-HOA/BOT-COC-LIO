@@ -18408,7 +18408,7 @@ var DiscordGateway = class extends DurableObject {
           : "Endpoint Clash API nổi bật (yêu cầu / lỗi / 429 / ms trung bình):");
         for (const row of endpointMetricRows) {
           const statusSummary = Object.entries(row.statusCodes)
-            .filter(([status, count]) => /^\\d{3}$/.test(status) && Number(count) > 0)
+            .filter(([status, count]) => /^[0-9]{3}$/.test(status) && Number(count) > 0)
             .sort((left, right) => Number(left[0]) - Number(right[0]))
             .map(([status, count]) => status + "=" + count)
             .join(",");
