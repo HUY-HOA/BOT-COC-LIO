@@ -26,7 +26,9 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 được ghi nhận trong route catalogue, quy định thu thập mọi trường JSON, phát hiện schema mới, so sánh snapshot, xử lý phân trang, giới hạn phạm vi và 30 kiểm thử bổ sung.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
-- Đây là đặc tả và ma trận nghiệm thu, **không phải bằng chứng các collector API-wide đã được triển khai**. Worker v298 hiện được ghi nhận là baseline Player/Clan.
+- [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
+- Prototype no-loss notification và recursive schema diff có 27 test đạt ở nhánh [feature/notification-chunking-safe](https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notification-chunking-safe); prototype chưa tích hợp vào Worker production.
+- Đây là đặc tả/audit/prototype, **không phải bằng chứng collector API-wide đã được triển khai**. Worker v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
