@@ -356,6 +356,47 @@ test("event history and outbox do not partially commit when the atomic write fai
   }
 });
 
+test("sharded Player history retains more than the legacy 50-event mirror for 90 days", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const total = 60;
+    for (let index = 0; index < total; index += 1) {
+      await gateway.queueChangeNotification({
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        channelId: SUBSCRIBER_CHANNEL,
+        entityName: "History Player",
+        subscribers: [],
+        locale: "vi",
+        content: "🔔 History event " + index,
+        changes: makeChanges(1).map((change) => ({ ...change, key: change.key + "." + index })),
+        previousLastPollAt: 4000 + index,
+        previousSnapshot: { revision: index },
+        nextSnapshot: { revision: index + 1 },
+        batchIndex: 0,
+        batchCount: 1
+      });
+    }
+    const legacyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const legacyMirror = await storage.get(legacyKey);
+    assert.equal(legacyMirror.length, 50, "legacy history remains a bounded compatibility mirror");
+    const eventRows = await storage.list({
+      prefix: "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":"
+    });
+    assert.equal(eventRows.size, total);
+    const history = await gateway.getTrackedPlayerHistory(GUILD, PLAYER_TAG);
+    assert.equal(history.length, total, "new history reader must combine all per-event rows and the legacy mirror");
+    assert.deepEqual(history.map((event) => event.detectedAt), [...history.map((event) => event.detectedAt)].sort((a, b) => a - b));
+    assert.equal(new Set(history.map((event) => event.eventId)).size, total);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 test("pending v298 legacy target migrates as one exact part without re-rendering", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
