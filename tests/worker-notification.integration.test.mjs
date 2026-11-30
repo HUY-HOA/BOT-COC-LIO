@@ -1,0 +1,365 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+
+globalThis.crypto ??= webcrypto;
+globalThis.DurableObject ??= class DurableObject {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+};
+
+const { DiscordGateway } = await import("../worker/index.js");
+
+const GUILD = "123456789012345678";
+const SUBSCRIBER = "234567890123456789";
+const SUBSCRIBER_CHANNEL = "345678901234567890";
+const OWNER_CHANNEL = "456789012345678901";
+const DM_CHANNEL = "567890123456789012";
+const PLAYER_TAG = "#2PP";
+
+class MemoryStorage {
+  constructor(seed = {}) {
+    this.values = new Map(Object.entries(seed));
+  }
+
+  async get(key) {
+    if (Array.isArray(key)) {
+      const result = new Map();
+      for (const name of key) {
+        if (this.values.has(name)) result.set(name, this.values.get(name));
+      }
+      return result;
+    }
+    return this.values.get(key);
+  }
+
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      for (const [name, item] of Object.entries(key)) this.values.set(name, item);
+      return;
+    }
+    this.values.set(key, value);
+  }
+
+  async delete(keys) {
+    if (Array.isArray(keys)) {
+      let deleted = false;
+      for (const key of keys) deleted = this.values.delete(key) || deleted;
+      return deleted;
+    }
+    return this.values.delete(keys);
+  }
+
+  async list(options = {}) {
+    const prefix = String(options.prefix || "");
+    const startAfter = String(options.startAfter || "");
+    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : Number.MAX_SAFE_INTEGER;
+    const rows = [...this.values.entries()]
+      .filter(([key]) => key.startsWith(prefix) && (!startAfter || key > startAfter))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, limit);
+    return new Map(rows);
+  }
+}
+
+function makeContext(storage) {
+  let ready = Promise.resolve();
+  const ctx = {
+    storage,
+    blockConcurrencyWhile(operation) {
+      ready = Promise.resolve().then(operation);
+      return ready;
+    }
+  };
+  return { ctx, ready: () => ready };
+}
+
+async function makeGateway(storage, fetchPlan = []) {
+  const calls = [];
+  const plan = [...fetchPlan];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const method = String(init.method || "GET").toUpperCase();
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+
+    if (url.pathname.endsWith("/users/@me/channels") && method === "POST") {
+      return Response.json({ id: DM_CHANNEL }, { status: 200 });
+    }
+
+    const messageMatch = url.pathname.match(/\/channels\/(\d{16,22})\/messages$/);
+    if (messageMatch && method === "POST") {
+      const channelId = messageMatch[1];
+      calls.push({ channelId, body });
+      const status = plan.length ? plan.shift() : 200;
+      if (status >= 400) {
+        return Response.json({ message: "mock Discord failure" }, { status });
+      }
+      return Response.json({ id: String(900000000000000000 + calls.length) }, { status: 200 });
+    }
+
+    throw new Error("Unexpected mocked Discord request: " + method + " " + url.pathname);
+  };
+
+  const { ctx, ready } = makeContext(storage);
+  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY" });
+  await ready();
+  return {
+    gateway,
+    calls,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+async function configureOwner(gateway, locale = "en") {
+  await gateway.setOwnerAccessGuildId(GUILD);
+  await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
+  await gateway.setOwnerNotificationLocale(locale);
+}
+
+function messageText(messageBody) {
+  const result = [];
+  const walk = (component) => {
+    if (!component || typeof component !== "object") return;
+    if (component.type === 10 && typeof component.content === "string") result.push(component.content);
+    for (const child of Array.isArray(component.components) ? component.components : []) walk(child);
+  };
+  for (const component of Array.isArray(messageBody?.components) ? messageBody.components : []) walk(component);
+  return result.join("\n");
+}
+
+function makeChanges(count, valueSize = 86) {
+  const oldValue = "old-" + "x".repeat(valueSize);
+  const newValue = "new-" + "y".repeat(valueSize);
+  return Array.from({ length: count }, (_, index) => ({
+    key: "test.field." + index,
+    type: "text",
+    labelVi: "Trường kiểm thử " + String(index).padStart(3, "0"),
+    labelEn: "Test field " + String(index).padStart(3, "0"),
+    before: oldValue + "-" + index,
+    after: newValue + "-" + index
+  }));
+}
+
+function makeSubscriberContent(count) {
+  return [
+    "🔔 **Báo cáo người đăng ký**",
+    ...Array.from({ length: count }, (_, index) =>
+      "• DM_FIELD_" + String(index).padStart(3, "0") + ": trước-" + "a".repeat(70) + " → sau-" + "b".repeat(70)
+    )
+  ].join("\n");
+}
+
+async function queuePlayerEvent(gateway, storage, changes, subscriberCount = changes.length) {
+  const subscriber = {
+    userId: SUBSCRIBER,
+    username: "subscriber",
+    displayName: "Subscriber",
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    preferences: {},
+    content: makeSubscriberContent(subscriberCount)
+  };
+  await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    subscribers: [{
+      userId: SUBSCRIBER,
+      username: "subscriber",
+      displayName: "Subscriber",
+      channelId: SUBSCRIBER_CHANNEL,
+      locale: "vi",
+      preferences: {},
+      addedAt: Date.now()
+    }]
+  });
+  const result = await gateway.queueChangeNotification({
+    kind: "player",
+    guildId: GUILD,
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    entityName: "Test Player",
+    subscribers: [subscriber],
+    locale: "vi",
+    content: subscriber.content,
+    changes,
+    previousLastPollAt: 1000,
+    previousSnapshot: { version: 1 },
+    nextSnapshot: { version: 2 },
+    batchIndex: 0,
+    batchCount: 1
+  });
+  return result;
+}
+
+async function drainOutbox(storage, gateway, calls, maxRestarts = 20) {
+  let current = gateway;
+  for (let turn = 0; turn < maxRestarts; turn += 1) {
+    await current.flushChangeNotificationOutbox();
+    const pending = await storage.list({ prefix: "change_alert_outbox:" });
+    if (pending.size === 0) return;
+    current = (await makeGateway(storage)).gateway;
+  }
+  assert.fail("Outbox did not drain within the bounded restart test window.");
+}
+
+function messagesFor(calls, channelId) {
+  return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
+}
+
+test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
+  const storage = new MemoryStorage();
+  const setup = await makeGateway(storage);
+  try {
+    const { gateway, calls } = setup;
+    await configureOwner(gateway, "en");
+    const changes = makeChanges(90);
+    await queuePlayerEvent(gateway, storage, changes, 90);
+
+    const outbox = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(outbox.size, 1);
+    const item = [...outbox.values()][0];
+    const dm = item.targets.find((target) => target.kind === "dm");
+    const owner = item.targets.find((target) => target.kind === "owner_channel");
+    assert.ok(dm);
+    assert.ok(owner);
+    assert.match(dm.content, /Báo cáo người đăng ký/);
+    assert.match(dm.content, /Bạn nhận thông báo riêng/);
+    assert.equal(owner.locale, "en");
+    assert.match(owner.content, /Player data changed/);
+    assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
+
+    await gateway.flushChangeNotificationOutbox();
+    const afterFirstPass = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
+
+    const restarted = (await makeGateway(storage)).gateway;
+    await drainOutbox(storage, restarted, calls);
+
+    const dmMessages = messagesFor(calls, DM_CHANNEL);
+    const ownerMessages = messagesFor(calls, OWNER_CHANNEL);
+    assert.ok(dmMessages.length > 5, "DM report should be split into more than five parts");
+    assert.ok(ownerMessages.length > 5, "owner report should be split into more than five parts");
+    assert.ok(dmMessages.every((text) => /\\(\d+\/\d+\\)/.test(text)));
+    assert.ok(ownerMessages.every((text) => /\\(\d+\/\d+\\)/.test(text)));
+
+    const allDmText = dmMessages.join("\n");
+    const allOwnerText = ownerMessages.join("\n");
+    for (let index = 0; index < 90; index += 1) {
+      assert.ok(allDmText.includes("DM_FIELD_" + String(index).padStart(3, "0")));
+      assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
+    }
+    assert.ok(ownerMessages.every((text) => !text.includes("Trước:") && !text.includes("Sau:")));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    setup.restoreFetch();
+  }
+});
+
+test("Worker retries the same failed part with the same nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const setup = await makeGateway(storage, [500, 200]);
+  try {
+    const { gateway, calls } = setup;
+    await configureOwner(gateway, "en");
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Retry Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Báo cáo nền",
+      changes: makeChanges(2),
+      previousLastPollAt: 2000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    let entries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(entries.size, 1);
+    let [key, item] = [...entries.entries()][0];
+    let target = item.targets.find((value) => value.kind === "owner_channel");
+    assert.equal(target.partIndex, 0);
+    const failedNonce = target.nonce;
+    assert.ok(failedNonce);
+    target.nextAttemptAt = 0;
+    item.nextAttemptAt = 0;
+    item.targets = item.targets.map((value) => value.id === target.id ? target : value);
+    await storage.put(key, item);
+
+    const restarted = (await makeGateway(storage)).gateway;
+    await restarted.flushChangeNotificationOutbox();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].body.nonce, failedNonce);
+    assert.equal(calls[1].body.nonce, failedNonce);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    setup.restoreFetch();
+  }
+});
+
+test("pending v298 legacy target migrates as one exact part without re-rendering", async () => {
+  const storage = new MemoryStorage();
+  const setup = await makeGateway(storage);
+  try {
+    const { gateway, calls } = setup;
+    await configureOwner(gateway, "vi");
+    const eventId = "0123456789abcdef01234567";
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
+    const legacyContent = "🔔 Legacy v298 content\n• This exact already-rendered line must not be changed.";
+    await storage.put(historyKey, [{
+      eventId,
+      outboxKey,
+      detectedAt: Date.now(),
+      content: legacyContent,
+      changes: [],
+      deliveryStatus: "pending"
+    }]);
+    await storage.put(outboxKey, {
+      version: 2,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      content: legacyContent,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: legacyContent,
+        state: "pending",
+        attempts: 2,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }],
+      historyKey,
+      createdAt: Date.now(),
+      attempts: 2,
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(calls.length, 1);
+    assert.equal(messageText(calls[0].body), legacyContent);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+    const history = await storage.get(historyKey);
+    assert.equal(history[0].deliveryStatus, "delivered");
+  } finally {
+    setup.restoreFetch();
+  }
+});
