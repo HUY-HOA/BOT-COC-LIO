@@ -48,3 +48,23 @@ export async function buildTrackingDeliveryNonce(eventId, targetId) {
     .map((value) => value.toString(16).padStart(2, "0"))
     .join("");
 }
+
+/**
+ * Stable event identity derived only from the monitored snapshot transition.
+ * Re-running the same poll result therefore reuses the same outbox event ID.
+ */
+export async function buildChangeNotificationEventId(input) {
+  const payload = JSON.stringify({
+    kind: String(input.kind || ""),
+    guildId: String(input.guildId || ""),
+    tag: String(input.tag || ""),
+    previousLastPollAt: Number(input.previousLastPollAt || 0),
+    previousSnapshot: input.previousSnapshot || {},
+    nextSnapshot: input.nextSnapshot || {}
+  });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 12)
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+}
