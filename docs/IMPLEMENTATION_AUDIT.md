@@ -386,3 +386,32 @@ Rà soát module graph phát hiện `worker/index.js` còn import `src/security/
 - Đã thêm module vào `package.json` syntax-check và thêm contract test để bảo vệ import.
 - Manifest module hiện gồm 7 file (Worker entrypoint + 6 source modules). Rà soát toàn bộ import path: **8/8 import được phân giải**, không còn module nội bộ bị thiếu; import platform duy nhất là `cloudflare:workers`.
 - Test của module Ed25519 chưa được xác nhận chạy bởi GitHub Actions vì runner vẫn failure trước khi có steps. Không đánh dấu test mới là PASS cho đến khi Node test thực thi.
+
+
+## 19. Cloudflare module validation v287 (2026-11-30)
+
+Đã upload module graph mới nhất từ nhánh `work/complete-bot-spec` lên Cloudflare qua API Upload Version, không gọi Create Deployment:
+
+- Version: `287`.
+- Version ID: `b48aa688-89a1-49fe-b988-d277ffc7256b`.
+- Commit annotation: `79d0ac38fd309c7fd6bff19b218b9ccc1fc5609d`.
+- 7 file ESM: `worker/index.js` và 6 module source.
+- API kết quả: `success: true`, `errors: []`.
+- `has_preview: false`.
+- Runtime compatibility date: `2026-11-24`.
+- Export `DiscordGateway`: `{ type: durable-object, storage: sqlite }`.
+- Migration tag ghi nhận: `v1`.
+- 16 bindings được giữ: các `plain_text`, `secret_text` và `BOT_GATEWAY` trỏ namespace cũ.
+
+### Xác minh traffic production sau v287 upload
+- Deployment hiện tại vẫn là `c3288ab3-e71b-445f-b06b-886a7c84ca55`.
+- Deployment đó vẫn nhận version v283 `fbf81352-e42c-4a76-b36b-0fdd3811aaab` ở tỷ lệ 100%.
+- Deployment list không chứa version v287; upload chỉ tạo version, không tạo deployment.
+- Namespace hiện tại vẫn `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, script `bot-coc-lio`, `use_sqlite: true`.
+- Không có Secret value nào được đọc/ghi ra GitHub; chỉ dùng cơ chế giữ binding theo type.
+
+### Kết luận kiểm chứng
+- PASS: Cloudflare chấp nhận module graph 7 file và metadata runtime/DO/bindings.
+- PASS: v283 vẫn phục vụ 100% production traffic.
+- NOT TESTED: thực thi HTTP/Discord interaction trực tiếp trên v287 vì metadata không cung cấp preview.
+- NOT DONE: deploy v287; không áp dụng migration; không thay đổi dữ liệu.
