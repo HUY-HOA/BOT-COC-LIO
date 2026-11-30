@@ -309,7 +309,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
-    await queuePlayerEvent(gateway, storage, makeChanges(120), 120);
+    await queuePlayerEvent(gateway, storage, makeChanges(250, 8), 250);
 
     const outbox = await storage.list({ prefix: "change_alert_outbox:" });
     assert.equal(outbox.size, 1);
@@ -677,9 +677,13 @@ test("Worker delivers an oversized single API field across continuation parts wi
       batchCount: 1
     });
 
+    const queued = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
+    assert.ok(queued, "the long-field event must be stored in the outbox");
+    const queuedOwner = queued.targets.find((target) => target.kind === "owner_channel");
+    assert.ok(queuedOwner?.content.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
     await gateway.flushChangeNotificationOutbox();
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
-    assert.ok(ownerMessages.length > 1);
+    assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
     assert.ok(ownerMessages.every((message) => message.length <= 1700));
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
