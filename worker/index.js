@@ -17182,6 +17182,57 @@ var DiscordGateway = class extends DurableObject {
       }
       await this.ctx.storage.put(storageKey, snapshot);
     }
+    const leagueSeasonPollKey = "coc_global_api_last_season_poll";
+    const lastLeagueSeasonPoll = Number(await this.ctx.storage.get(leagueSeasonPollKey)) || 0;
+    if (now - lastLeagueSeasonPoll >= 24 * 60 * 60 * 1000) {
+      const leagueSnapshot = await this.ctx.storage.get("coc_global_api_snapshot:leagues");
+      const leagueItems = Array.isArray(leagueSnapshot?.items) ? leagueSnapshot.items.filter((item) => item?.id !== undefined && item?.id !== null).slice(0, 12) : [];
+      const seasonResults = await Promise.allSettled(leagueItems.map((league) => this.cocTrackingRequest("/leagues/" + encodeURIComponent(String(league.id)) + "/seasons?limit=10")));
+      const detailRequests = [];
+      for (let index = 0; index < leagueItems.length; index++) {
+        const result = seasonResults[index];
+        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+        const league = leagueItems[index];
+        const seasonItems = result.value.items.slice(0, 10);
+        const storageKey = "coc_global_api_snapshot:league_seasons:" + league.id;
+        const previous = await this.ctx.storage.get(storageKey);
+        if (Array.isArray(previous?.items)) {
+          const oldMap = new Map(previous.items.map((item, i) => [getIdentity(item, i), item]));
+          const newMap = new Map(seasonItems.map((item, i) => [getIdentity(item, i), item]));
+          for (const [identity, oldSeason] of oldMap) if (!newMap.has(identity)) add("league.season." + league.id + ".removed." + identity, "Mùa giải không còn trong danh sách • " + (league.name || league.id), "Season no longer listed • " + (league.name || league.id), describe(oldSeason), noListText);
+          for (const [identity, newSeason] of newMap) {
+            const oldSeason = oldMap.get(identity);
+            if (!oldSeason) add("league.season." + league.id + ".added." + identity, "Mùa giải mới • " + (league.name || league.id), "New league season • " + (league.name || league.id), noneText, describe(newSeason));
+            else for (const field of ["id", "startTime", "endTime", "name"]) if (oldSeason[field] !== undefined && newSeason[field] !== undefined && JSON.stringify(oldSeason[field]) !== JSON.stringify(newSeason[field])) add("league.season." + league.id + "." + identity + "." + field, "Thay đổi mùa giải • " + (league.name || league.id), "League season changed • " + (league.name || league.id), String(oldSeason[field]), String(newSeason[field]));
+          }
+        }
+        await this.ctx.storage.put(storageKey, { checkedAt: now, items: seasonItems });
+        const latestSeason = seasonItems[0];
+        const seasonId = latestSeason?.id ?? latestSeason?.seasonId;
+        if (seasonId !== undefined && seasonId !== null && detailRequests.length < 3) detailRequests.push({ league, seasonId, promise: this.cocTrackingRequest("/leagues/" + encodeURIComponent(String(league.id)) + "/seasons/" + encodeURIComponent(String(seasonId)) + "?limit=200") });
+      }
+      const detailResults = await Promise.allSettled(detailRequests.map((entry) => entry.promise));
+      for (let index = 0; index < detailRequests.length; index++) {
+        const result = detailResults[index];
+        if (result.status !== "fulfilled" || !Array.isArray(result.value?.items)) continue;
+        const { league, seasonId } = detailRequests[index];
+        const storageKey = "coc_global_api_snapshot:league_season_rankings:" + league.id + ":" + seasonId;
+        const previous = await this.ctx.storage.get(storageKey);
+        const seasonItems = result.value.items.slice(0, 200);
+        if (Array.isArray(previous?.items)) {
+          const oldMap = new Map(previous.items.map((item, i) => [getIdentity(item, i), item]));
+          const newMap = new Map(seasonItems.map((item, i) => [getIdentity(item, i), item]));
+          for (const [identity, oldEntry] of oldMap) if (!newMap.has(identity)) add("league.season.rank.left." + league.id + "." + seasonId + "." + identity, "Rời bảng xếp hạng mùa • " + (oldEntry.name || identity), "Left seasonal leaderboard • " + (oldEntry.name || identity), describe(oldEntry), noListText);
+          for (const [identity, newEntry] of newMap) {
+            const oldEntry = oldMap.get(identity);
+            if (!oldEntry) add("league.season.rank.entered." + league.id + "." + seasonId + "." + identity, "Vào bảng xếp hạng mùa • " + (newEntry.name || identity), "Entered seasonal leaderboard • " + (newEntry.name || identity), noneText, describe(newEntry));
+            else if (oldEntry.rank !== newEntry.rank) add("league.season.rank.changed." + league.id + "." + seasonId + "." + identity, "Đổi thứ hạng mùa • " + (newEntry.name || identity), "Season rank changed • " + (newEntry.name || identity), oldEntry.rank ?? "—", newEntry.rank ?? "—", "number");
+          }
+        }
+        await this.ctx.storage.put(storageKey, { checkedAt: now, items: seasonItems });
+      }
+      if (seasonResults.some((result) => result.status === "fulfilled")) await this.ctx.storage.put(leagueSeasonPollKey, now);
+    }
     const locations = await this.ctx.storage.get("coc_global_api_snapshot:locations");
     const locationItems = Array.isArray(locations?.items) ? locations.items : [];
     const globalLocation = locationItems.find((item) => String(item?.name || item?.localizedName || "").toLowerCase() === "global");
