@@ -25,6 +25,8 @@
 - [x] Đồng bộ bundle Worker live v283 vào `worker/index.js` trên GitHub; không đưa secret hoặc dữ liệu Durable Object vào repo.
 - [ ] Kiểm thử thật trên Discord: một thay đổi có nhiều người theo dõi chỉ tạo một tin ở kênh chủ bot; các DM vẫn tuân theo từng bộ lọc riêng.
 - [ ] Kiểm thử thật trên Discord: người dùng thêm/xóa theo dõi Player/Clan, xem danh sách, xem lịch sử, bật/tắt từng nhóm DM.
+- [ ] Kiểm thử quyền Guild trên Discord thật: thành viên gọi /coc được trong Guild đã chọn nhưng bị chặn ở Guild khác/DM; chủ bot vẫn dùng được ở mọi nơi.
+- [ ] Kiểm thử chuyển Guild: kênh thông báo chung cũ bị xóa, chọn lại kênh ở Guild mới; các DM đang chờ từ Guild cũ không được gửi.
 - [ ] Kiểm thử quyền chủ bot: đổi/xóa kênh thông báo chung, mở trang người dùng, xem chẩn đoán; tài khoản thường không truy cập được chức năng quản trị.
 - [ ] Kiểm thử gửi lỗi: DM bị chặn, bot thiếu quyền ở kênh, Discord 429/5xx; xác nhận retry, trạng thái thất bại và không gửi trùng.
 - [ ] Kiểm thử poll với API Clash of Clans: tag sai/không tồn tại, rate limit 429, API 5xx, timeout và phục hồi sau khi API hoạt động lại.
