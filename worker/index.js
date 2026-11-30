@@ -17097,7 +17097,9 @@ var DiscordGateway = class extends DurableObject {
         const lastCwlPoll = clanExtraPollStates.get(cwlKey);
         const warLogPagingKey = "coc_extra_clan_warlog_paging:" + tag;
         const raidPagingKey = "coc_extra_clan_raid_paging:" + tag;
-        const [warLogPaging, raidPaging] = await this.ctx.storage.get([warLogPagingKey, raidPagingKey]);
+        const pagingStates = await this.ctx.storage.get([warLogPagingKey, raidPagingKey]);
+        const warLogPaging = pagingStates.get(warLogPagingKey);
+        const raidPaging = pagingStates.get(raidPagingKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000;
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000;
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
