@@ -9,7 +9,26 @@ function extractFunction(name) {
   const start = source.indexOf(marker);
   assert.notEqual(start, -1, `Missing function: ${name}`);
   const functionStart = source.slice(0, start).endsWith("async ") ? start - 6 : start;
-  const brace = source.indexOf("{", start);
+  const parameterOpen = source.indexOf("(", start + marker.length - 1);
+  let parameterDepth = 0;
+  let parameterClose = -1;
+  let parameterQuote = null;
+  let parameterEscaped = false;
+  for (let i = parameterOpen; i < source.length; i++) {
+    const ch = source[i], next = source[i + 1];
+    if (parameterQuote) {
+      if (parameterEscaped) { parameterEscaped = false; continue; }
+      if (ch === "\\\\") { parameterEscaped = true; continue; }
+      if (ch === parameterQuote) parameterQuote = null;
+      continue;
+    }
+    if (ch === "\\\"" || ch === "'" || ch === "`") { parameterQuote = ch; continue; }
+    if (ch === "(") parameterDepth++;
+    if (ch === ")" && --parameterDepth === 0) { parameterClose = i; break; }
+  }
+  assert.notEqual(parameterClose, -1, `Unclosed parameter list: ${name}`);
+  const brace = source.indexOf("{", parameterClose + 1);
+  assert.notEqual(brace, -1, `Missing function body: ${name}`);
   let depth = 0;
   let quote = null;
   let escaped = false;
