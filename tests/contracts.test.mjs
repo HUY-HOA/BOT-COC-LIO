@@ -212,3 +212,41 @@ test("Components V2 deferred-update regression guards remain in the bundle", () 
   assert.match(workerSource, /sourceMessageUsesComponentsV2/);
   assert.match(workerSource, /mustUseComponentsV2/);
 });
+
+test("Wrangler production config preserves the current Worker and Durable Object contract", async () => {
+  const configUrl = new URL("../wrangler.jsonc", import.meta.url);
+  const config = JSON.parse(await readFile(configUrl, "utf8"));
+
+  assert.equal(config.name, "bot-coc-lio");
+  assert.equal(config.main, "./worker/index.js");
+  assert.equal(config.account_id, "fda6e40282fa15f49f9aa321ffbb2f57");
+  assert.equal(config.compatibility_date, "2026-11-24");
+  assert.equal(config.workers_dev, true);
+  assert.equal(config.preview_urls, true);
+  assert.equal(config.keep_vars, true);
+  assert.equal(config.usage_model, "standard");
+
+  assert.deepEqual(config.durable_objects.bindings, [
+    { name: "BOT_GATEWAY", class_name: "DiscordGateway" }
+  ]);
+  assert.deepEqual(config.migrations, [
+    { tag: "v1", new_sqlite_classes: ["DiscordGateway"] }
+  ]);
+  assert.deepEqual(config.triggers.crons, ["*/1 * * * *"]);
+
+  assert.equal(config.observability.enabled, true);
+  assert.equal(config.observability.head_sampling_rate, 0.25);
+  assert.equal(config.observability.redact_query_string, true);
+  assert.equal(config.observability.logs.enabled, true);
+  assert.equal(config.observability.logs.head_sampling_rate, 0.25);
+  assert.equal(config.observability.logs.persist, true);
+  assert.equal(config.observability.logs.invocation_logs, true);
+  assert.equal(config.observability.traces.enabled, true);
+  assert.equal(config.observability.traces.persist, true);
+  assert.equal(config.observability.traces.head_sampling_rate, 0.05);
+
+  assert.equal("vars" in config, false, "dashboard vars must be preserved, not copied into Git");
+  assert.equal("secrets" in config, false, "secret values/names must not be declared in source config");
+  assert.equal("exports" in config, false, "retain the existing v1 migration flow in this first Wrangler config");
+});
+
