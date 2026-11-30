@@ -1,5 +1,20 @@
 # TODO — BOT-COC-LIO
 
+## Audit production v298 — 2026-12-01
+
+- [x] Xác minh Worker bot-coc-lio hiện nhận 100% traffic bằng version v298 và deployment hiện tại.
+- [x] Đọc bundle live từ Cloudflare, kiểm tra route, snapshot, diff, notification outbox và ngưỡng nội dung.
+- [x] Ghi kết quả trong V298_AUDIT.md.
+- [x] Xác định blocker P0: Player notification chỉ dựng tối đa 35 thay đổi; message có thể bị cắt theo độ dài; outbox giữ tối đa 80 change item; chưa có chunk delivery đầy đủ.
+- [x] Xác định snapshot hiện dùng whitelist/normalizer, chưa có recursive field discovery tổng quát.
+- [ ] P0: Sửa pipeline notification theo change item và chunk 1/N; bảo đảm không mất nội dung khi vượt 35 dòng/giới hạn message; lưu trạng thái từng phần và retry sau restart.
+- [ ] P1: Thêm recursive field registry/schema fingerprint/recursive diff với semantics riêng cho missing, null và collection completeness.
+- [ ] P2: Hoàn thiện collectors cho global catalogues, ranking windows và backfill lịch sử War/CWL/Capital Raid.
+- [ ] P3: Hoàn thiện báo cáo ngày/mùa/đối tượng và kiểm thử Discord thật trên mobile/desktop.
+- [ ] Chưa triển khai thay đổi Worker cho đến khi có source/build/test project đáng tin cậy và migration tương thích Durable Object được kiểm chứng.
+
+**Production safety:** Giữ nguyên v298, DO namespace, SQLite data, bindings, secrets, Cron và Alarm. Audit này không thay đổi production.
+
 ## API-wide monitoring — tài liệu và phạm vi đã kiểm kê (2026-12-01)
 
 - [x] Tạo API_CATALOG.md với inventory 35 operations API v1 theo nhóm Player, Clan, War/CWL, League, Location/Ranking, Gold Pass và Labels.
