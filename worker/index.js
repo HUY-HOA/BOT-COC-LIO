@@ -16388,7 +16388,11 @@ var DiscordGateway = class extends DurableObject {
     const jsonType = (value) => value === MISSING ? "missing" : value === null ? "null" : Array.isArray(value) ? "array" : isObject(value) ? "object" : typeof value === "number" ? Number.isInteger(value) ? "integer" : "number" : typeof value;
     const valueText = (value) => value === MISSING ? "Không có trường" : value === null ? "null" : typeof value === "object" ? JSON.stringify(value) : String(value);
     const getPath = (value, path) => path.split(".").reduce((current, key) => current && typeof current === "object" ? current[key] : undefined, value);
-    const identityValue = (item, field) => field === "$value" ? item : getPath(item, field);
+    const identityValue = (item, field) => {
+      const value = field === "$value" ? item : getPath(item, field);
+      if (field === "warTags" && Array.isArray(value) && value.every((entry) => typeof entry === "string")) return [...value].sort();
+      return value;
+    };
     const identityKey = (item, fields) => JSON.stringify(fields.map((field) => identityValue(item, field)));
     const arrayIdentityFields = (items, path = "") => {
       if (!Array.isArray(items) || !items.length) return null;
@@ -16397,18 +16401,21 @@ var DiscordGateway = class extends DurableObject {
         return new Set(items).size === items.length ? ["$value"] : null;
       }
       if (!items.every(isObject)) return null;
+
       const preferred = [];
       if (/playerhouseelements/.test(schemaPath)) preferred.push(["type", "id"]);
-      if (/(?:^|\\.)(?:attacks)(?:\\[\\])?$/.test(schemaPath)) preferred.push(["order", "attackerTag", "defenderTag"]);
-      if (/districts(?:\\[\\])?$/.test(schemaPath)) preferred.push(["id"], ["name"]);
-      if (/(?:memberlist|members)(?:\\[\\])?$/.test(schemaPath) || /(?:members|memberlist)\\.items\\[\\]$/.test(schemaPath)) preferred.push(["tag"]);
-      if (/(?:battlelog|battles)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["battleTimestamp", "attack", "opponentPlayerTag", "battleType"]);
-      if (/(?:warlog|capitalraid|raid|warhistory|seasons)(?:\\.items)?\\[\\]?$/.test(schemaPath)) {
+      if (/(?:^|\.)(?:attacks)(?:\[\])?$/.test(schemaPath)) preferred.push(["order", "attackerTag", "defenderTag"]);
+      if (/districts(?:\[\])?$/.test(schemaPath)) preferred.push(["id"], ["name"]);
+      if (/(?:memberlist|members)(?:\.items)?\[\]?$/.test(schemaPath)) preferred.push(["tag"]);
+      if (/cwlgroup.*rounds(?:\[\])?$/.test(schemaPath)) preferred.push(["roundNumber"], ["round"], ["warTags"]);
+      if (/(?:battlelog|battles)(?:\.items)?\[\]?$/.test(schemaPath)) preferred.push(["battleTimestamp", "attack", "opponentPlayerTag", "battleType"]);
+      if (/(?:warlog|capitalraid|raid|warhistory|seasons)(?:\.items)?\[\]?$/.test(schemaPath)) {
         preferred.push(["startTime", "endTime"], ["endTime", "clan.tag", "opponent.tag"], ["startTime", "endTime", "clan.tag", "opponent.tag"]);
       }
-      if (/(?:troops|heroes|spells|pets|siege|equipment|achievements)(?:\\[\\])?$/.test(schemaPath)) preferred.push(["village", "name"], ["id"], ["name"]);
-      if (/(?:rank|ranking)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["locationId", "tag"], ["tag"], ["id"]);
-      if (/(?:league|location|labels?|tiers)(?:\\.items)?\\[\\]?$/.test(schemaPath)) preferred.push(["id"]);
+      if (/(?:troops|heroes|spells|pets|siege|equipment|achievements)(?:\[\])?$/.test(schemaPath)) preferred.push(["village", "name"], ["id"], ["name"]);
+      if (/(?:rank_[a-z0-9_]+|ranking)(?:\.items)?\[\]?$/.test(schemaPath)) preferred.push(["locationId", "tag"], ["tag"], ["id"]);
+      if (/(?:league|location|labels?|tiers)(?:\.items)?\[\]?$/.test(schemaPath)) preferred.push(["id"]);
+
       const candidates = [
         ...preferred,
         ["order", "attackerTag", "defenderTag"],
