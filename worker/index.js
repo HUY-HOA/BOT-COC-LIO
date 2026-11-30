@@ -18379,6 +18379,32 @@ var DiscordGateway = class extends DurableObject {
           : (isEnglish ? "Clash API request metrics: no data recorded for this day."
             : "Số liệu yêu cầu Clash API: không có dữ liệu được ghi nhận trong ngày này.")
       ];
+      const endpointMetricRows = Object.entries(
+        isRecord17(apiMetricsRecord?.services?.coc?.endpointMetrics)
+          ? apiMetricsRecord.services.coc.endpointMetrics
+          : {}
+      ).filter(([endpoint, metric]) => endpoint !== "__other__" && isRecord17(metric) && Number(metric.requests || 0) > 0)
+        .map(([endpoint, metric]) => ({
+          endpoint,
+          requests: Number(metric.requests || 0),
+          errors: Number(metric.clientErrors || 0) + Number(metric.serverErrors || 0) +
+            Number(metric.transportErrors || 0) + Number(metric.invalidPayloads || 0),
+          rateLimited: Number(metric.rateLimited || 0),
+          averageLatencyMs: Number(metric.requests || 0) > 0
+            ? Number(metric.latencyTotalMs || 0) / Number(metric.requests)
+            : 0
+        }))
+        .sort((left, right) => right.errors - left.errors || right.requests - left.requests || left.endpoint.localeCompare(right.endpoint))
+        .slice(0, 5);
+      if (endpointMetricRows.length) {
+        lines.push("");
+        lines.push(isEnglish ? "Top Clash API endpoints (requests / errors / 429 / avg ms):"
+          : "Endpoint Clash API nổi bật (yêu cầu / lỗi / 429 / ms trung bình):");
+        for (const row of endpointMetricRows) {
+          lines.push("- " + row.endpoint + ": " + row.requests + " / " + row.errors + " / " +
+            row.rateLimited + " / " + Math.round(row.averageLatencyMs));
+        }
+      }
       if (!collected.length) {
         lines.push("");
         lines.push(isEnglish ? "No tracked changes were recorded for this Vietnam-time day."
