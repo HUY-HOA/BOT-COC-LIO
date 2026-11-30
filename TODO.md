@@ -5,6 +5,7 @@
 - [x] Sửa batch Player: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
 - [x] Sửa batch Clan: chọn chính xác từng record theo cặp `Guild ID + Tag`; giữ dedupe API request theo Tag.
 - [x] Sửa cursor để tiến đúng số record đã chọn, kể cả khi cursor đi vòng về đầu danh sách.
+- [x] Sửa nhãn nút quay về trong danh sách Player, lịch sử Player và danh sách Clan thành “Bảng chính”; không khôi phục chức năng tra cứu.
 - [x] Giữ nguyên Durable Object, namespace, schema, dữ liệu, giới hạn theo dõi, cài đặt DM và thông báo kênh chủ bot.
 - [ ] Build/kiểm tra cú pháp Worker hoàn chỉnh sau thay đổi.
 - [ ] Kiểm thử integration với nhiều Guild cùng theo dõi một Player/Clan.
