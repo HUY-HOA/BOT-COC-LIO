@@ -2,6 +2,10 @@
 
 ## Prototype sửa mất thông báo và schema diff — nhánh riêng (2026-12-01)
 
+- [x] Trên nhánh `feature/notification-chunking-safe`, tạo local harness `wrangler.local.jsonc` với Worker name riêng `bot-coc-lio-local-test`, DO SQLite cục bộ, migration v1, Cron/observability theo settings đã đọc; không tham chiếu production DO namespace.
+- [x] Thêm package scripts, secret placeholders và .gitignore cho .dev.vars/.wrangler; JSON config/package parse hợp lệ.
+- [ ] Chưa chạy Wrangler dry-run vì Wrangler chưa được cài và môi trường hiện không truy cập npm; chưa xác nhận Worker bundle build qua Wrangler.
+
 - [x] Tạo nhánh `feature/notification-chunking-safe`; giữ riêng khỏi `main` và production.
 - [x] Viết bộ chia thông báo theo dòng, đánh số từng phần và từ chối cắt nội dung.
 - [x] Viết state helper cho outbox nhiều phần: cursor bền vững, retry đúng phần, tiếp tục sau restart, chặn acknowledgement cũ.
