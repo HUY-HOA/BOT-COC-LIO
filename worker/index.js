@@ -16157,7 +16157,8 @@ var DiscordGateway = class extends DurableObject {
     for (const row of byPath.values()) nextRegistry.push(row);
     nextRegistry.sort((left, right) => left.path.localeCompare(right.path));
     if (nextRegistry.length > 5000) throw new RangeError("API field registry exceeds its 5000-path budget.");
-    const nextPending = [...pendingById.values()].slice(-1000);
+    const nextPending = [...pendingById.values()];
+    if (nextPending.length > 5000) throw new RangeError("API schema pending-event queue exceeds its safe budget; events were not discarded.");
     await this.ctx.storage.put({
       [registryKey]: nextRegistry,
       [pendingKey]: nextPending
@@ -16279,13 +16280,24 @@ var DiscordGateway = class extends DurableObject {
           const battleLogResult = pollBattleLog ? results[resultIndex++] : null;
           const leagueHistoryResult = pollLeagueHistory ? results[resultIndex++] : null;
           if (profileResult.status !== "fulfilled") throw profileResult.reason;
-          const cached = { player: profileResult.value };
+          const cached = {
+            player: profileResult.value,
+            apiResponses: { profile: profileResult.value }
+          };
           if (pollBattleLog) {
-            if (battleLogResult?.status === "fulfilled") { cached.battleLog = battleLogResult.value; await this.ctx.storage.put(battleLogKey, Date.now()); }
+            if (battleLogResult?.status === "fulfilled") {
+              cached.battleLog = battleLogResult.value;
+              cached.apiResponses.battlelog = battleLogResult.value;
+              await this.ctx.storage.put(battleLogKey, Date.now());
+            }
             else if (battleLogResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(battleLogKey, Date.now());
           }
           if (pollLeagueHistory) {
-            if (leagueHistoryResult?.status === "fulfilled") { cached.leagueHistory = leagueHistoryResult.value; await this.ctx.storage.put(leagueHistoryKey, Date.now()); }
+            if (leagueHistoryResult?.status === "fulfilled") {
+              cached.leagueHistory = leagueHistoryResult.value;
+              cached.apiResponses.leaguehistory = leagueHistoryResult.value;
+              await this.ctx.storage.put(leagueHistoryKey, Date.now());
+            }
             else if (leagueHistoryResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(leagueHistoryKey, Date.now());
           }
           playerApiCache.set(tag, cached);
@@ -16318,9 +16330,9 @@ var DiscordGateway = class extends DurableObject {
           }
         };
         const discoveredSchemaChanges = [];
-        discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", player, true));
-        if (cachedPlayer.battleLog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.battleLog, false));
-        if (cachedPlayer.leagueHistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.leagueHistory, false));
+        discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", cachedPlayer.apiResponses?.profile || player, true));
+        if (cachedPlayer.apiResponses?.battlelog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false));
+        if (cachedPlayer.apiResponses?.leaguehistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false));
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
         if (Array.isArray(cachedPlayer.battleLog) || (cachedPlayer.battleLog && typeof cachedPlayer.battleLog === "object")) freshPlayerSnapshot.battleLog = normalizeTrackedPlayerBattleLog(cachedPlayer.battleLog);
         if (Array.isArray(cachedPlayer.leagueHistory) || (cachedPlayer.leagueHistory && typeof cachedPlayer.leagueHistory === "object")) freshPlayerSnapshot.leagueHistory = normalizeTrackedPlayerLeagueHistory(cachedPlayer.leagueHistory);
@@ -16702,23 +16714,29 @@ var DiscordGateway = class extends DurableObject {
         const memberListComplete = Array.isArray(memberItems) && memberItems.length === Number(profileResult.value?.members);
         const cached = {
           clan: profileResult.value,
+          apiResponses: {
+            profile: profileResult.value,
+            currentwar: warResult.status === "fulfilled" ? warResult.value : null
+          },
           memberList: memberListComplete ? memberItems : null,
+          memberResponse: memberResult?.status === "fulfilled" ? memberResult.value : null,
           memberListComplete,
           memberError: memberResult?.status === "rejected" ? memberResult.reason : null,
           war: warResult.status === 'fulfilled' ? warResult.value : null,
           warError: warResult.status === 'rejected' ? warResult.reason : null
         };
         if (pollWarLog) {
-          if (warLogResult?.status === 'fulfilled') { cached.warLog = warLogResult.value; await this.ctx.storage.put(warLogKey, now); }
+          if (warLogResult?.status === 'fulfilled') { cached.warLog = warLogResult.value; cached.apiResponses.warlog = warLogResult.value; await this.ctx.storage.put(warLogKey, now); }
           else if (warLogResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(warLogKey, now);
         }
         if (pollRaid) {
-          if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; await this.ctx.storage.put(raidKey, now); }
+          if (raidResult?.status === 'fulfilled') { cached.capitalRaidSeason = raidResult.value; cached.apiResponses.capitalraid = raidResult.value; await this.ctx.storage.put(raidKey, now); }
           else if (raidResult?.reason?.code !== 'COC_RATE_LIMITED') await this.ctx.storage.put(raidKey, now);
         }
         if (pollCwl) {
           if (cwlResult?.status === 'fulfilled') {
             cached.cwlGroup = cwlResult.value;
+            cached.apiResponses.cwlgroup = cwlResult.value;
             await this.ctx.storage.put(cwlKey, now);
             const rounds = Array.isArray(cached.cwlGroup?.rounds) ? cached.cwlGroup.rounds : [];
             let latestKnownRound = null;
@@ -16783,12 +16801,12 @@ var DiscordGateway = class extends DurableObject {
           }
         };
         const discoveredSchemaChanges = [];
-        discoveredSchemaChanges.push(...await captureClanEndpoint("profile", clan, true));
-        if (cachedClan.memberList) discoveredSchemaChanges.push(...await captureClanEndpoint("members", { items: cachedClan.memberList }, cachedClan.memberListComplete === true));
-        if (cachedClan.war) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.war, true));
-        if (cachedClan.warLog) discoveredSchemaChanges.push(...await captureClanEndpoint("warlog", cachedClan.warLog, false));
-        if (cachedClan.capitalRaidSeason) discoveredSchemaChanges.push(...await captureClanEndpoint("capitalraid", cachedClan.capitalRaidSeason, false));
-        if (cachedClan.cwlGroup) discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.cwlGroup, false));
+        discoveredSchemaChanges.push(...await captureClanEndpoint("profile", cachedClan.apiResponses?.profile || clan, true));
+        if (cachedClan.memberResponse) discoveredSchemaChanges.push(...await captureClanEndpoint("members", cachedClan.memberResponse, cachedClan.memberListComplete === true));
+        if (cachedClan.apiResponses?.currentwar) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.apiResponses.currentwar, true));
+        if (cachedClan.apiResponses?.warlog) discoveredSchemaChanges.push(...await captureClanEndpoint("warlog", cachedClan.apiResponses.warlog, false));
+        if (cachedClan.apiResponses?.capitalraid) discoveredSchemaChanges.push(...await captureClanEndpoint("capitalraid", cachedClan.apiResponses.capitalraid, false));
+        if (cachedClan.apiResponses?.cwlgroup) discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, false));
         for (const cwlWar of Array.isArray(cachedClan.cwlWars) ? cachedClan.cwlWars : []) {
           if (cwlWar?.war) {
             const endpoint = "cwlwar_" + String(cwlWar.warTag || "").replace(/^#/, "").toLowerCase();
