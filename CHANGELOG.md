@@ -1,13 +1,15 @@
 # Changelog
 
-## 2026-11-30 — Discord Guild access policy
+## 2026-11-30 — Discord bot v284: owner-selected Guild access
 
-- Chủ bot có thể chọn máy chủ dùng chung bằng nút **Chọn máy chủ này cho người dùng** trong Quản trị bot khi mở /coc tại Guild mục tiêu.
-- Người dùng thường chỉ được gọi /coc và dùng các nút, menu chọn, biểu mẫu theo dõi/cài đặt DM trong Guild được chọn. Kiểm tra được áp dụng ở Worker cho slash command, component interaction và modal; người dùng không được phép ở DM hoặc Guild khác.
-- Chủ bot được miễn giới hạn Guild và vẫn dùng /coc ở bất kỳ Guild hoặc DM nào.
-- Kênh thông báo chung được ràng buộc với Guild được chọn; thay đổi Guild sẽ xóa cấu hình kênh cũ và yêu cầu chọn kênh mới trong Guild mới.
-- DM cá nhân chỉ được tạo cho đăng ký từ Guild được chọn; hàng đợi DM chưa gửi từ Guild khác bị hủy khi xử lý.
-- Không thay thế Durable Object namespace, SQLite storage hoặc bindings; cần kiểm thử thật trên Discord sau khi triển khai.
+- Thêm cấu hình Guild được chủ bot chọn. Trong máy chủ mục tiêu, chủ bot mở /coc → Quản trị bot → **Chọn máy chủ này cho người dùng**.
+- Người dùng thường chỉ được sử dụng /coc và các component/modal bên trong Guild đã chọn; mọi lệnh, nút, menu và biểu mẫu đều được kiểm tra tại Worker. DM hoặc Guild khác bị từ chối.
+- Chủ bot được miễn giới hạn Guild và vẫn sử dụng bot ở mọi Guild/DM.
+- Kênh thông báo chung chỉ chọn được trong Guild đã chọn. Khi chuyển sang Guild khác, kênh cũ được xóa để chủ bot chọn lại trong Guild mới.
+- DM cá nhân chỉ được tạo cho đăng ký trong Guild đã chọn; DM còn chờ từ Guild khác bị hủy trước khi gửi.
+- Deployment: version `28e2957e-97ef-4338-8c64-c6a9acc4fd79`; deployment `5b5c4473-afc0-4b22-ad1a-15d87857246e`; traffic 100%.
+- Xác minh giữ nguyên 16 bindings, 7 secret bindings và SQLite Durable Object namespace `0dfe7b03a3824d6eb0bcee830927b57d`.
+- Chưa kiểm thử end-to-end bằng thao tác người dùng trên Discord thật; cần chủ bot chọn Guild rồi thử tài khoản thường ở Guild được chọn và Guild khác.
 
 ## 2026-11-30 — Discord bot v283: sửa lỗi cập nhật Components V2
 
