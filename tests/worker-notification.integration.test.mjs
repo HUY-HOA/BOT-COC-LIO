@@ -2993,4 +2993,27 @@ test("pre-epoch outbox notifications are cancelled while history remains availab
   }
 });
 
+
+test("historical API snapshot differences are silently rebased and only later live differences are returned", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const first = await gateway.captureApiResponseSnapshot(
+    "global", "", "", "rank_p_global", { revision: 10 }, true
+  );
+  assert.equal(first.length, 0);
+
+  const baseline = await gateway.captureApiResponseSnapshot(
+    "global", "", "", "rank_p_global", { revision: 5 }, true,
+    { suppressChanges: true }
+  );
+  assert.equal(baseline.length, 0, "the first successful response after the live epoch is a silent current-data baseline");
+
+  const live = await gateway.captureApiResponseSnapshot(
+    "global", "", "", "rank_p_global", { revision: 4 }, true
+  );
+  assert.equal(live.length, 1, "a change after the baseline must be reported");
+  assert.equal(live[0].before, 5, "compare against the current baseline, not the stale historical value");
+  assert.equal(live[0].after, 4);
+});
+
 }
