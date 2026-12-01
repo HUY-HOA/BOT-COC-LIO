@@ -15452,6 +15452,10 @@ var DiscordGateway = class extends DurableObject {
     this.waitAck = false;
     this.workerMetricsPromise = null;
     this.storageMetricsPromise = null;
+    this.trackingCursorState = new Map();
+    this.lastAlarmStatusPersistAt = 0;
+    this.lastGatewayAckPersistAt = 0;
+    this.lastGatewaySessionPersistAt = 0;
     this.status = { state: "starting", online: false, guildCount: 0 };
     ctx.blockConcurrencyWhile(async () => {
       this.status = await ctx.storage.get("status") || this.status;
@@ -15909,7 +15913,16 @@ var DiscordGateway = class extends DurableObject {
     }
     if (p.op === 11) {
       this.waitAck = false;
-      await this.save({ lastAckAt: Date.now() });
+      const now = Date.now();
+      this.status = { ...this.status, lastAckAt: now };
+      if (!this.lastGatewayAckPersistAt || now - this.lastGatewayAckPersistAt >= 5 * 60 * 1000) {
+        try {
+          await this.save({ lastAckAt: now });
+        } catch (error) {
+          console.warn("BOT-COC-LIO Gateway ACK checkpoint deferred:", String(error?.message || error).slice(0, 120));
+        }
+        this.lastGatewayAckPersistAt = now;
+      }
       return;
     }
     if (p.op === 7) {
@@ -15923,6 +15936,7 @@ var DiscordGateway = class extends DurableObject {
       if (!p.d) {
         this.session = null;
         this.seq = null;
+        this.lastGatewaySessionPersistAt = 0;
         await this.ctx.storage.delete("session");
       }
       try {
@@ -15935,25 +15949,40 @@ var DiscordGateway = class extends DurableObject {
     if (p.t === "READY") {
       this.session = { id: p.d.session_id, resume_url: p.d.resume_gateway_url || GATEWAY, seq: this.seq };
       this.guilds = new Set((p.d.guilds || []).map((g) => g.id));
-      await this.ctx.storage.put("session", this.session);
-      await this.ctx.storage.put("guilds", [...this.guilds]);
-      await this.save({ state: "online", online: true, username: p.d.user?.username, guildCount: this.guilds.size, lastReadyAt: Date.now() });
+      const now = Date.now();
+      await this.ctx.storage.put({ session: this.session, guilds: [...this.guilds] });
+      this.lastGatewaySessionPersistAt = now;
+      await this.save({ state: "online", online: true, username: p.d.user?.username, guildCount: this.guilds.size, lastReadyAt: now });
       this.setLocalizedPresence();
     } else if (p.t === "RESUMED") {
       await this.save({ state: "online", online: true });
       this.setLocalizedPresence();
     } else if (p.t === "GUILD_CREATE") {
-      if (p.d?.id) this.guilds.add(p.d.id);
-      await this.ctx.storage.put("guilds", [...this.guilds]);
-      await this.save({ guildCount: this.guilds.size });
+      const guildId = p.d?.id;
+      if (guildId && !this.guilds.has(guildId)) {
+        this.guilds.add(guildId);
+        await this.ctx.storage.put("guilds", [...this.guilds]);
+        await this.save({ guildCount: this.guilds.size });
+      }
     } else if (p.t === "GUILD_DELETE") {
-      if (p.d?.id && !p.d.unavailable) this.guilds.delete(p.d.id);
-      await this.ctx.storage.put("guilds", [...this.guilds]);
-      await this.save({ guildCount: this.guilds.size });
+      const guildId = p.d?.id;
+      if (guildId && !p.d.unavailable && this.guilds.has(guildId)) {
+        this.guilds.delete(guildId);
+        await this.ctx.storage.put("guilds", [...this.guilds]);
+        await this.save({ guildCount: this.guilds.size });
+      }
     }
     if (this.session) {
       this.session = { ...this.session, seq: this.seq };
-      await this.ctx.storage.put("session", this.session);
+      const now = Date.now();
+      if (now - this.lastGatewaySessionPersistAt >= 60 * 1000) {
+        try {
+          await this.ctx.storage.put("session", this.session);
+        } catch (error) {
+          console.warn("BOT-COC-LIO Gateway session checkpoint deferred:", String(error?.message || error).slice(0, 120));
+        }
+        this.lastGatewaySessionPersistAt = now;
+      }
     }
   }
   async onClose(ws, code, reason) {
@@ -17553,7 +17582,9 @@ var DiscordGateway = class extends DurableObject {
         const value = job.progress ? Number(job.nextAttemptAt || 0) : Number(job.nextPollAt || 0);
         return value > 0 ? value : now + Number(definition.intervalMs);
       }));
-      await this.ctx.storage.put(stateKey, state);
+      if (JSON.stringify(state) !== JSON.stringify(saved)) {
+        await this.ctx.storage.put(stateKey, state);
+      }
       return { state: "idle", endpoint: "", checkedPages: 0, nextDueAt, totalJobs: definitions.length };
     }
 
@@ -17795,6 +17826,38 @@ var DiscordGateway = class extends DurableObject {
       };
     }
   }
+  async readTrackingCursor(key) {
+    let state = this.trackingCursorState.get(key);
+    if (!state) {
+      const value = Number(await this.ctx.storage.get(key)) || 0;
+      state = { value, persistedValue: value, lastPersistAt: Date.now(), lastFailureLogAt: 0 };
+      this.trackingCursorState.set(key, state);
+    }
+    return state.value;
+  }
+  async writeTrackingCursor(key, value) {
+    let state = this.trackingCursorState.get(key);
+    if (!state) {
+      state = { value: 0, persistedValue: 0, lastPersistAt: 0, lastFailureLogAt: 0 };
+      this.trackingCursorState.set(key, state);
+    }
+    state.value = Math.max(0, Math.floor(Number(value) || 0));
+    const now = Date.now();
+    if (state.value === state.persistedValue || now - state.lastPersistAt < 60 * 1000) return false;
+    try {
+      await this.ctx.storage.put(key, state.value);
+      state.persistedValue = state.value;
+      state.lastPersistAt = now;
+      return true;
+    } catch (error) {
+      state.lastPersistAt = now;
+      if (!state.lastFailureLogAt || now - state.lastFailureLogAt >= 5 * 60 * 1000) {
+        console.warn("BOT-COC-LIO tracking cursor checkpoint deferred:", String(error?.message || error).slice(0, 140));
+        state.lastFailureLogAt = now;
+      }
+      return false;
+    }
+  }
   async pollTrackedPlayers(batchSize = 12) {
     if (this.trackedPlayersPollInFlight) return { checked: 0, notified: 0, total: 0, skipped: true };
     this.trackedPlayersPollInFlight = true;
@@ -17817,10 +17880,11 @@ var DiscordGateway = class extends DurableObject {
       }
     }
     if (!entries.length) {
+      this.trackingCursorState.delete("tracked_players_cursor");
       await this.ctx.storage.delete("tracked_players_cursor");
       return { checked: 0, notified: 0, total: 0 };
     }
-    const rawCursor = Number(await this.ctx.storage.get("tracked_players_cursor")) || 0;
+    const rawCursor = await this.readTrackingCursor("tracked_players_cursor");
     const cursor = (Math.floor(rawCursor) % entries.length + entries.length) % entries.length;
     const count = Math.min(12, entries.length, Math.max(1, Math.min(12, Math.floor(Number(batchSize) || 12))));
     // Select by (Guild ID, Tag), then read only the selected Player records.
@@ -17829,7 +17893,7 @@ var DiscordGateway = class extends DurableObject {
       (_, offset) => entries[(cursor + offset) % entries.length]
     );
     const scanIndex = (cursor + count) % entries.length;
-    await this.ctx.storage.put("tracked_players_cursor", scanIndex);
+    await this.writeTrackingCursor("tracked_players_cursor", scanIndex);
     const selectedRecords = await this.ctx.storage.get(selectedIndexes.map((entry) => entry.recordKey));
     const selected = selectedIndexes.flatMap((entry) => {
       const record = selectedRecords.get(entry.recordKey);
@@ -18447,10 +18511,11 @@ var DiscordGateway = class extends DurableObject {
       ([guildId, clans]) => Object.entries(clans || {}).filter(([, record]) => normalizeTrackingSubscribers(record).length).map(([tag, record]) => ({ guildId, tag, record }))
     );
     if (!entries.length) {
+      this.trackingCursorState.delete("tracked_clans_cursor");
       await this.ctx.storage.delete("tracked_clans_cursor");
       return { checked: 0, notified: 0, total: 0 };
     }
-    const rawCursor = Number(await this.ctx.storage.get("tracked_clans_cursor")) || 0;
+    const rawCursor = await this.readTrackingCursor("tracked_clans_cursor");
     const cursor = (Math.floor(rawCursor) % entries.length + entries.length) % entries.length;
     const count = Math.min(6, entries.length, Math.max(1, Math.min(6, Math.floor(Number(batchSize) || 6))));
     // Select records by (Guild ID, Tag), not Tag alone. The same game tag can
@@ -18460,7 +18525,7 @@ var DiscordGateway = class extends DurableObject {
       (_, offset) => entries[(cursor + offset) % entries.length]
     );
     const scanIndex = (cursor + count) % entries.length;
-    await this.ctx.storage.put('tracked_clans_cursor', scanIndex);
+    await this.writeTrackingCursor("tracked_clans_cursor", scanIndex);
     let checked = 0;
     let notified = 0;
     const clanApiCache = new Map();
@@ -20201,9 +20266,17 @@ var DiscordGateway = class extends DurableObject {
     const cwlSeasonReports = await run(() => this.flushCwlSeasonReportOutbox());
     // Delivered report outboxes are retained for 90 days; pending/retrying and active CWL reports are preserved.
     const reportOutboxCleanup = await run(() => this.cleanupTrackingReportOutboxesBatch());
-    await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports, reportOutboxCleanup
-    });
+    const alarmStatusNow = Date.now();
+    if (!this.lastAlarmStatusPersistAt || alarmStatusNow - this.lastAlarmStatusPersistAt >= 60 * 1000) {
+      try {
+        await this.ctx.storage.put("tracking_alarm_status", {
+          at: alarmStatusNow, players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports, reportOutboxCleanup
+        });
+      } catch (error) {
+        console.warn("BOT-COC-LIO alarm diagnostics checkpoint deferred:", String(error?.message || error).slice(0, 140));
+      }
+      this.lastAlarmStatusPersistAt = alarmStatusNow;
+    }
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
   }
