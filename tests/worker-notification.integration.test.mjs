@@ -427,9 +427,9 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     assert.equal(icon.searchParams.get("w"), "96");
     assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
     assert.match(embed.description, /Cấp Hội/);
-    assert.match(embed.description, /Cũ \/ Before: 10/);
-    assert.match(embed.description, /Mới \/ After: 11/);
-    assert.match(embed.description, /Chênh lệch \/ Difference: \+1/);
+    assert.match(embed.description, /\*\*Cũ \/ Before:\*\* 10/);
+    assert.match(embed.description, /\*\*Mới \/ After:\*\* 11/);
+    assert.match(embed.description, /\*\*Chênh lệch \/ Difference:\*\* \+1/);
   } finally {
     mock.restoreFetch();
   }
@@ -773,8 +773,11 @@ test("Worker delivers an oversized single API field across continuation parts wi
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
     const firstValueLine = ownerBodyLines.find((line) => line.includes("Mới / After:"));
     assert.ok(firstValueLine, "the first message must include the field label and value");
+    const valueMarker = "**Mới / After:** ";
+    const markerIndex = firstValueLine.indexOf(valueMarker);
+    assert.notEqual(markerIndex, -1, "the new-value label must be present before continuation text");
     const fragments = [
-      firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
+      firstValueLine.slice(markerIndex + valueMarker.length),
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
     ];
     const reconstructed = fragments.join("").replaceAll("\\-", "-");
@@ -1458,7 +1461,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     assert.match(reportText, /Round 1/);
     assert.match(reportText, /Round 2/);
     assert.match(reportText, /Player Two/);
-    assert.match(reportText, /3-star: 2/);
+    assert.match(reportText, /3 sao \/ 3-star:\*\* 2/);
     assert.match(reportText, /#Q2P/);
     assert.match(reportText, /#P9Q/);
 
@@ -1658,14 +1661,20 @@ test("CWL season report retries the same part and nonce after restart", async ()
       leaseUntil: 0
     });
     const restarted = await instantiateGateway(storage);
-    const retried = await restarted.flushCwlSeasonReportOutbox();
-    assert.equal(retried.state, "delivered");
-    assert.equal(mock.calls.length, 2);
+    let retried = await restarted.flushCwlSeasonReportOutbox();
+    assert.ok(["pending", "delivered"].includes(retried.state));
+    assert.ok(mock.calls.length >= 2);
     assert.equal(mock.calls[0].body.nonce, failedNonce);
     assert.equal(mock.calls[1].body.nonce, failedNonce);
     assert.equal(mock.calls[0].body.content, failedPart);
     assert.equal(mock.calls[1].body.content, failedPart);
     assert.equal(mock.calls[1].body.enforce_nonce, true);
+    // The expanded bilingual report may span multiple parts. Continue the durable
+    // queue just as later Cron ticks do, without changing the failed part's nonce.
+    for (let index = 0; index < reportState.parts.length + 2 && retried.state !== "delivered"; index += 1) {
+      retried = await restarted.flushCwlSeasonReportOutbox();
+    }
+    assert.equal(retried.state, "delivered");
     assert.equal(await storage.get(queued.reportKey).then((state) => state.status), "delivered");
     assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
   } finally {
@@ -1784,7 +1793,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /New API field/);
     assert.match(sent.content, /Before: missing/);
     assert.match(sent.content, /After: true/);
-    assert.match(sent.content, /\*\*Ranking changed\*\*/);
+    assert.match(sent.content, /Thứ hạng thay đổi \/ Ranking changed/);
     assert.match(sent.content, /Before: 5/);
     assert.match(sent.content, /After: 2/);
     assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
