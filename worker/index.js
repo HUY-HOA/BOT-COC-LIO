@@ -18394,7 +18394,7 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingPlayerUpdates) {
           const current = currentRecords.get(update.recordKey);
           if (!current || !normalizeTrackingSubscribers(current).length) continue;
-          if (!update.hasChanges && !update.baselineCompleted && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && !update.subscriberBaselineCompleted && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
           current.snapshot = update.snapshot;
           current.name = update.name;
           current.lastPollAt = update.updatedAt;
@@ -19159,7 +19159,7 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingClanUpdates) {
           const currentSubscription = current[update.guildId]?.[update.tag];
           if (!currentSubscription || !normalizeTrackingSubscribers(currentSubscription).length) continue;
-          if (!update.hasChanges && !update.baselineCompleted && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && !update.subscriberBaselineCompleted && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
           currentSubscription.snapshot = update.snapshot;
           currentSubscription.name = update.name;
           currentSubscription.lastPollAt = update.updatedAt;

@@ -2666,4 +2666,72 @@ test("alarm flushes buffered API metrics and records the flush outcome", async (
 });
 
 
+test("new Player and Clan tracking records establish a silent first-poll baseline", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(GUILD, SUBSCRIBER_CHANNEL, { tag: PLAYER_TAG, name: "Baseline Player", townHallLevel: 19, trophies: 5400 }, "vi", { userId: SUBSCRIBER, displayName: "Baseline User" });
+  const player = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+  assert.equal(player.notificationBaselinePending, true);
+  assert.equal(player.subscribers[0].notificationBaselinePending, true);
+
+  const clanTag = "#8VV";
+  await gateway.trackClan(GUILD, SUBSCRIBER_CHANNEL, { tag: clanTag, name: "Baseline Clan", clanLevel: 10, members: 10, __currentWar: null }, "vi", { userId: SUBSCRIBER, displayName: "Baseline User" });
+  const trackedClans = await storage.get("tracked_clans");
+  assert.equal(trackedClans[GUILD][clanTag].notificationBaselinePending, true);
+  assert.equal(trackedClans[GUILD][clanTag].subscribers[0].notificationBaselinePending, true);
+});
+
+test("DM delivery preserves the already-filtered per-subscriber notification body", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await gateway.queueChangeNotification({
+      kind: "player", guildId: GUILD, tag: PLAYER_TAG, channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Filtered Player",
+      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", content: "ONLY_ALLOWED_CHANGE" }],
+      locale: "vi", content: "FULL_EVENT_BODY", changes: makeChanges(2),
+      previousSnapshot: { version: 1 }, nextSnapshot: { version: 2 }, batchIndex: 0, batchCount: 1
+    });
+    await gateway.flushChangeNotificationOutbox();
+    const dmCall = mock.calls.find((call) => call.channelId === DM_CHANNEL);
+    assert.ok(dmCall, "a DM should be delivered to the subscribed user");
+    const dmText = messageText(dmCall.body);
+    assert.ok(dmText.includes("ONLY_ALLOWED_CHANGE"));
+    assert.ok(!dmText.includes("Trường kiểm thử"));
+    assert.ok(!dmText.includes("FULL_EVENT_BODY"));
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("a pending DM from before a user's re-subscription is cancelled, not replayed", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage();
+  await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+    tag: PLAYER_TAG, name: "Re-subscribed Player", addedAt: now - 60000, lastPollAt: now - 5000,
+    subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: now - 1000 }],
+    snapshot: { trophies: 5400 }
+  });
+  const eventId = "0123456789abcdef01234567";
+  const outboxKey = "change_alert_outbox:" + String(now - 5000).padStart(13, "0") + ":" + eventId;
+  await storage.put(outboxKey, {
+    version: 3, eventId, kind: "player", guildId: GUILD, tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL, createdAt: now - 5000, state: "pending", nextAttemptAt: 0, leaseUntil: 0,
+    targets: [{ id: "dm:" + SUBSCRIBER, kind: "dm", destinationId: SUBSCRIBER, content: "OLD_SUBSCRIPTION_NOTIFICATION", state: "pending", attempts: 0, nextAttemptAt: 0, leaseUntil: 0 }]
+  });
+
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "the stale event must not be sent to the re-subscribed user");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 }
