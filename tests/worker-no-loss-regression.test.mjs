@@ -226,3 +226,49 @@ test('recursive schema diff uses endpoint-aware stable identities for API arrays
     'if (fields) {'
   ]) assert.ok(body.includes(token), 'Missing stable identity rule: ' + token);
 });
+
+ 
+test('new tracking uses a silent baseline and suppresses changes observed before subscription', () => {
+  const body = functionBody(
+    source,
+    'function filterTrackingChangesAfter(changes, since = 0) {',
+    '__name(filterTrackingChangesAfter, "filterTrackingChangesAfter");',
+  );
+  const filter = new Function(body + '; return filterTrackingChangesAfter;')();
+  const filtered = filter([
+    { key: 'old.schema.change', detectedAt: 999 },
+    { key: 'new.schema.change', detectedAt: 1001 },
+    { key: 'live.snapshot.delta', before: 1, after: 2 },
+  ], 1000);
+  assert.deepEqual(filtered.map((item) => item.key), [
+    'new.schema.change',
+    'live.snapshot.delta',
+  ]);
+
+  const playerPoll = functionBody(
+    source,
+    'async pollTrackedPlayersBatch(batchSize = 12) {',
+    '  async trackClan(',
+  );
+  const clanPoll = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    '  async getCocApiCheck()',
+  );
+  for (const poller of [playerPoll, clanPoll]) {
+    assert.ok(poller.includes('notificationBaselinePending === true'));
+    assert.ok(poller.includes('? []'));
+    assert.ok(poller.includes('baselineCompleted: baselineOnly'));
+    assert.ok(poller.includes('subscriberBaselineCompleted: subscribers.some'));
+    assert.ok(poller.includes('notificationBaselinePending = false'));
+    assert.ok(poller.includes('filterTrackingChangesAfter'));
+    assert.ok(poller.includes('subscriberBaselineChanges'));
+  }
+  assert.ok(source.includes('const localizedContent = person.content;'));
+  assert.ok(source.includes('itemCreatedAt >= Number(subscriber.addedAt || 0)'));
+});
+
+test('normal tracking Alarm interval is reduced while Gateway recovery remains fast', () => {
+  assert.ok(source.includes('const intervalMs = status.online ? 60e3 : 15e3;'));
+  assert.ok(source.includes('const intervalMs = latestStatus.online ? 60e3 : 15e3;'));
+});
