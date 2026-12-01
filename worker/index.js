@@ -18168,6 +18168,13 @@ var DiscordGateway = class extends DurableObject {
           };
           const pollBattleLog = extraPollDue(lastBattleLogPoll, 3 * 60 * 1000);
           const pollLeagueHistory = extraPollDue(lastLeagueHistoryPoll, 6 * 60 * 60 * 1000);
+          const lastSuccessfulExtraPollAt = (state) => {
+            const value = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
+            return Number.isFinite(value) ? Math.max(0, value) : 0;
+          };
+          // Every slower API endpoint needs a silent first-success baseline of its own.
+          const battleLogBaselineOnly = pollBattleLog && lastSuccessfulExtraPollAt(lastBattleLogPoll) < notificationEpoch;
+          const leagueHistoryBaselineOnly = pollLeagueHistory && lastSuccessfulExtraPollAt(lastLeagueHistoryPoll) < notificationEpoch;
           const persistExtraPollOutcome = async (key, previousState, result) => {
             if (result?.status === "fulfilled") {
               await this.ctx.storage.put(key, Date.now());
@@ -18204,7 +18211,10 @@ var DiscordGateway = class extends DurableObject {
           if (profileResult.status !== "fulfilled") throw profileResult.reason;
           const cached = {
             player: profileResult.value,
-            apiResponses: { profile: profileResult.value }
+            apiResponses: { profile: profileResult.value },
+            battleLogBaselineOnly,
+            leagueHistoryBaselineOnly,
+            rankedBaselineKeys: []
           };
           const rankedTargets = [
             {
@@ -18242,12 +18252,20 @@ var DiscordGateway = class extends DurableObject {
             const now = Date.now();
             return now >= nextAttemptAt && now - lastSuccessAt >= 6 * 60 * 60 * 1000;
           });
+          const rankedBaselineKeys = rankedDue
+            .filter((target) => {
+              const state = rankedPollStates.get(target.pollKey);
+              const lastSuccessAt = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
+              return !Number.isFinite(lastSuccessAt) || lastSuccessAt < notificationEpoch;
+            })
+            .map((target) => target.groupTag + "|" + String(target.seasonId));
           const rankedResults = await Promise.allSettled(rankedDue.map((target) =>
             this.cocTrackingRequest(
               "/leaguegroup/" + tagPath(target.groupTag) + "/" + encodeURIComponent(String(target.seasonId)) +
               "?playerTag=" + tagPath(tag)
             )
           ));
+          cached.rankedBaselineKeys = rankedBaselineKeys;
           cached.rankedLeagueGroups = [];
           for (let rankedIndex = 0; rankedIndex < rankedDue.length; rankedIndex++) {
             const target = rankedDue[rankedIndex];
@@ -18330,11 +18348,21 @@ var DiscordGateway = class extends DurableObject {
         };
         const discoveredSchemaChanges = [];
         discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", cachedPlayer.apiResponses?.profile || player, true));
-        if (cachedPlayer.apiResponses?.battlelog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false));
-        if (cachedPlayer.apiResponses?.leaguehistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false));
+        if (cachedPlayer.apiResponses?.battlelog !== undefined) {
+          const events = await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false);
+          if (!cachedPlayer.battleLogBaselineOnly) discoveredSchemaChanges.push(...events);
+        }
+        if (cachedPlayer.apiResponses?.leaguehistory !== undefined) {
+          const events = await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false);
+          if (!cachedPlayer.leagueHistoryBaselineOnly) discoveredSchemaChanges.push(...events);
+        }
         for (const rankedGroup of Array.isArray(cachedPlayer.rankedLeagueGroups) ? cachedPlayer.rankedLeagueGroups : []) {
           if (rankedGroup?.payload !== undefined && rankedGroup?.endpoint) {
-            discoveredSchemaChanges.push(...await capturePlayerEndpoint(rankedGroup.endpoint, rankedGroup.payload, false));
+            const events = await capturePlayerEndpoint(rankedGroup.endpoint, rankedGroup.payload, false);
+            if (!(Array.isArray(cachedPlayer.rankedBaselineKeys) &&
+                cachedPlayer.rankedBaselineKeys.includes(rankedGroup.groupTag + "|" + String(rankedGroup.seasonId)))) {
+              discoveredSchemaChanges.push(...events);
+            }
           }
         }
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
@@ -18361,10 +18389,26 @@ var DiscordGateway = class extends DurableObject {
         const baselineOnly = entry.record.notificationBaselinePending === true ||
           Number(entry.record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(entry.record.addedAt || entry.record.lastPollAt || 0);
+        const diffPrevious = { ...previous };
+        if (cachedPlayer.battleLogBaselineOnly && Array.isArray(snapshot.battleLog)) {
+          diffPrevious.battleLog = snapshot.battleLog;
+        }
+        if (cachedPlayer.leagueHistoryBaselineOnly && Array.isArray(snapshot.leagueHistory)) {
+          diffPrevious.leagueHistory = snapshot.leagueHistory;
+        }
+        if (Array.isArray(cachedPlayer.rankedBaselineKeys) && cachedPlayer.rankedBaselineKeys.length) {
+          const baselineKeys = new Set(cachedPlayer.rankedBaselineKeys);
+          const previousGroups = Array.isArray(previous.rankedLeagueGroups) ? previous.rankedLeagueGroups : [];
+          const currentGroups = Array.isArray(snapshot.rankedLeagueGroups) ? snapshot.rankedLeagueGroups : [];
+          diffPrevious.rankedLeagueGroups = [
+            ...previousGroups.filter((group) => !baselineKeys.has(String(group?.key || group?.groupTag + "|" + group?.seasonId))),
+            ...currentGroups.filter((group) => baselineKeys.has(String(group?.key || group?.groupTag + "|" + group?.seasonId)))
+          ];
+        }
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedPlayerSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              [...diffTrackedPlayerSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
               trackingStartedAt
             );
         const latest = latestPlayerRecords.get(recordKey);
@@ -18826,6 +18870,11 @@ var DiscordGateway = class extends DurableObject {
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000 && now >= Number(warLogPaging?.retryAt || 0);
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000 && now >= Number(raidPaging?.retryAt || 0);
         const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
+        const warLogBaselinePending = warLogPaging?.notificationBaselinePending === true ||
+          Number(warLogPaging?.lastSuccessAt || 0) < notificationEpoch;
+        const raidBaselinePending = raidPaging?.notificationBaselinePending === true ||
+          Number(raidPaging?.lastSuccessAt || 0) < notificationEpoch;
+        const cwlGroupBaselineOnly = pollCwl && Number(lastCwlPoll || 0) < notificationEpoch;
         const warLogAfter = String(warLogPaging?.after || "");
         const raidAfter = String(raidPaging?.after || "");
         const warLogQuery = "/clans/" + tagPath(tag) + "/warlog?limit=10" + (warLogAfter ? "&after=" + encodeURIComponent(warLogAfter) : "");
@@ -18860,7 +18909,9 @@ var DiscordGateway = class extends DurableObject {
           memberListComplete,
           memberError: memberResult?.status === "rejected" ? memberResult.reason : null,
           war: warResult.status === 'fulfilled' ? warResult.value : null,
-          warError: warResult.status === 'rejected' ? warResult.reason : null
+          warError: warResult.status === 'rejected' ? warResult.reason : null,
+          cwlGroupBaselineOnly,
+          cwlWarBaselineTags: []
         };
         if (pollWarLog) {
           if (warLogResult?.status === "fulfilled") {
@@ -18872,11 +18923,17 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Clan War Log page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: pageIndex === 0 ? false : warLogBaselinePending }
+              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: false };
             if (nextAfter && nextAfter === warLogAfter) throw new Error("Clan War Log pagination cursor did not advance; refusing an infinite page loop.");
-            cached.warLog = response;
-            cached.warLogPage = { endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"), response };
+            // Page 0 is the current War Log window; later pages are archive-only.
+            if (pageIndex === 0) cached.warLog = response;
+            cached.warLogPage = {
+              endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"),
+              response,
+              pageIndex,
+              baselineOnly: pageIndex === 0 && warLogBaselinePending
+            };
             cached.apiResponses.warlog = response;
             await this.ctx.storage.put({
               [pageKey]: { response, fetchedAt: now, complete: true },
@@ -18909,11 +18966,17 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Capital Raid seasons page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: pageIndex === 0 ? false : raidBaselinePending }
+              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: false };
             if (nextAfter && nextAfter === raidAfter) throw new Error("Capital Raid pagination cursor did not advance; refusing an infinite page loop.");
-            cached.capitalRaidSeason = response;
-            cached.capitalRaidPage = { endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"), response };
+            // Page 0 is the current Capital Raid window; older pages are archive-only.
+            if (pageIndex === 0) cached.capitalRaidSeason = response;
+            cached.capitalRaidPage = {
+              endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"),
+              response,
+              pageIndex,
+              baselineOnly: pageIndex === 0 && raidBaselinePending
+            };
             cached.apiResponses.capitalraid = response;
             await this.ctx.storage.put({
               [pageKey]: { response, fetchedAt: now, complete: true },
@@ -19023,6 +19086,9 @@ var DiscordGateway = class extends DurableObject {
                 retryAt: 0
               };
               await this.ctx.storage.put(entry.key, record);
+              if (Number(existing.lastSuccessAt || 0) < notificationEpoch) {
+                cached.cwlWarBaselineTags.push(entry.warTag);
+              }
               const existingIndex = allWarRecords.findIndex((item) => item.warTag === entry.warTag);
               if (existingIndex >= 0) allWarRecords[existingIndex] = record;
               else allWarRecords.push(record);
@@ -19077,8 +19143,12 @@ var DiscordGateway = class extends DurableObject {
           const warSnapshot = buildTrackedClanWarSnapshot(cachedClan.war, tag);
           if (warSnapshot) fresh.currentWar = warSnapshot;
         }
-        if (cachedClan.warLog) fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
-        if (cachedClan.capitalRaidSeason) fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
+        if (cachedClan.warLog && cachedClan.warLogPage?.pageIndex === 0) {
+          fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
+        }
+        if (cachedClan.capitalRaidSeason && cachedClan.capitalRaidPage?.pageIndex === 0) {
+          fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
+        }
         if (cachedClan.cwlGroup) fresh.cwlGroup = buildTrackedClanCwlGroupSnapshot(cachedClan.cwlGroup, cachedClan.cwlWars || [], tag);
         if (!cachedClan.war && cachedClan.warError && cachedClan.warError.code !== "COC_RATE_LIMITED") {
           console.warn("BOT-COC-LIO tracked clan War poll unavailable [" + tag + "]:", String(cachedClan.warError?.message || cachedClan.warError).slice(0, 160));
@@ -19099,22 +19169,35 @@ var DiscordGateway = class extends DurableObject {
         discoveredSchemaChanges.push(...await captureClanEndpoint("profile", cachedClan.apiResponses?.profile || clan, true));
         if (cachedClan.memberResponse) discoveredSchemaChanges.push(...await captureClanEndpoint("members", cachedClan.memberResponse, cachedClan.memberListComplete === true));
         if (cachedClan.apiResponses?.currentwar) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.apiResponses.currentwar, true));
-        if (cachedClan.warLogPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false));
-        if (cachedClan.capitalRaidPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false));
+        if (cachedClan.warLogPage) {
+          const events = await captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false);
+          if (cachedClan.warLogPage.pageIndex === 0 && !cachedClan.warLogPage.baselineOnly) {
+            discoveredSchemaChanges.push(...events);
+          }
+        }
+        if (cachedClan.capitalRaidPage) {
+          const events = await captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false);
+          if (cachedClan.capitalRaidPage.pageIndex === 0 && !cachedClan.capitalRaidPage.baselineOnly) {
+            discoveredSchemaChanges.push(...events);
+          }
+        }
         // Each paginated response is captured once under its stable page identity.
         // The apiResponses aliases point to the same response and must not create duplicate diff events.
         if (cachedClan.apiResponses?.cwlgroup) {
           const completeCwlGroup = Array.isArray(cachedClan.apiResponses.cwlgroup.rounds) &&
             Array.isArray(cachedClan.apiResponses.cwlgroup.clans);
-          discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, completeCwlGroup));
+          const events = await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, completeCwlGroup);
+          if (!cachedClan.cwlGroupBaselineOnly) discoveredSchemaChanges.push(...events);
         }
         for (const cwlWar of Array.isArray(cachedClan.cwlWars) ? cachedClan.cwlWars : []) {
           if (cwlWar?.war) {
             const endpoint = "cwlwar_" + String(cwlWar.warTag || "").replace(/^#/, "").toLowerCase();
-            discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
+            const events = await captureClanEndpoint(endpoint, cwlWar.war, true);
+            if (!cachedClan.cwlWarBaselineTags?.includes(cwlWar.warTag)) discoveredSchemaChanges.push(...events);
           }
         }
-        if (fresh.cwlGroup && record.notificationBaselinePending !== true) {
+        if (fresh.cwlGroup && record.notificationBaselinePending !== true &&
+            Number(record.lastPollAt || 0) >= notificationEpoch && !cachedClan.cwlGroupBaselineOnly) {
           try {
             const seasonReport = await this.maybeQueueCwlSeasonReport({
               guildId,
@@ -19133,10 +19216,30 @@ var DiscordGateway = class extends DurableObject {
         const baselineOnly = record.notificationBaselinePending === true ||
           Number(record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(record.addedAt || record.lastPollAt || 0);
+        const diffPrevious = { ...previous };
+        if (cachedClan.warLogPage?.pageIndex === 0 && cachedClan.warLogPage.baselineOnly && Array.isArray(snapshot.warLog)) {
+          diffPrevious.warLog = snapshot.warLog;
+        }
+        if (cachedClan.capitalRaidPage?.pageIndex === 0 && cachedClan.capitalRaidPage.baselineOnly && snapshot.capitalRaidSeason) {
+          diffPrevious.capitalRaidSeason = snapshot.capitalRaidSeason;
+        }
+        if (cachedClan.cwlGroupBaselineOnly && snapshot.cwlGroup) {
+          diffPrevious.cwlGroup = snapshot.cwlGroup;
+        } else if (Array.isArray(cachedClan.cwlWarBaselineTags) && cachedClan.cwlWarBaselineTags.length &&
+            isRecord14(previous.cwlGroup) && isRecord14(snapshot.cwlGroup)) {
+          const baselineWarTags = new Set(cachedClan.cwlWarBaselineTags);
+          const currentWars = new Map((snapshot.cwlGroup.wars || []).filter((war) => war?.warTag).map((war) => [war.warTag, war]));
+          diffPrevious.cwlGroup = {
+            ...previous.cwlGroup,
+            wars: (previous.cwlGroup.wars || []).map((war) => baselineWarTags.has(war?.warTag) && currentWars.has(war.warTag)
+              ? currentWars.get(war.warTag)
+              : war)
+          };
+        }
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedClanSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              [...diffTrackedClanSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
               trackingStartedAt
             );
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
