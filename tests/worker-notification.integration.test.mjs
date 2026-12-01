@@ -2716,9 +2716,11 @@ test("DM delivery preserves the already-filtered per-subscriber notification bod
 
 test("a pending DM from before a user's re-subscription is cancelled, not replayed", async () => {
   const now = Date.now();
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: now - 20000
+  });
   const gateway = await instantiateGateway(storage);
-  await gateway.getTrackingNotificationEpoch();
+  assert.equal(await gateway.getTrackingNotificationEpoch(), now - 20000);
   await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
     tag: PLAYER_TAG, name: "Re-subscribed Player", addedAt: now - 60000, lastPollAt: now - 5000,
     subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: now - 1000 }],
@@ -2776,14 +2778,17 @@ test("a new subscriber gets an independent silent baseline on an already-tracked
 
 
 test("an old queued notification is cancelled when the tracked entity no longer exists", async () => {
-  const storage = new MemoryStorage();
+  const now = Date.now();
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: now - 20000
+  });
   const mock = installDiscordMock();
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
-    await gateway.getTrackingNotificationEpoch();
+    assert.equal(await gateway.getTrackingNotificationEpoch(), now - 20000);
     const eventId = "abcdef0123456789abcdef01";
-    const outboxKey = "change_alert_outbox:" + String(Date.now() - 10000).padStart(13, "0") + ":" + eventId;
+    const outboxKey = "change_alert_outbox:" + String(now - 10000).padStart(13, "0") + ":" + eventId;
     await storage.put(outboxKey, {
       version: 3,
       eventId,
@@ -2793,7 +2798,7 @@ test("an old queued notification is cancelled when the tracked entity no longer 
       channelId: SUBSCRIBER_CHANNEL,
       content: "OLD_TRACKING_EVENT",
       ownerContent: "OLD_TRACKING_EVENT",
-      createdAt: Date.now() - 10000,
+      createdAt: now - 10000,
       state: "pending",
       nextAttemptAt: 0,
       leaseUntil: 0,
@@ -2880,6 +2885,78 @@ test("the live-notification epoch persists across Durable Object restarts", asyn
   const restarted = await instantiateGateway(storage);
   const secondEpoch = await restarted.getTrackingNotificationEpoch();
   assert.equal(secondEpoch, firstEpoch, "restarts must not move the live boundary forward and discard new alerts");
+});
+
+
+test("pre-epoch outbox notifications are cancelled while history remains available", async () => {
+  const now = Date.now();
+  const epoch = now - 10000;
+  const eventId = "fedcba9876543210fedcba98";
+  const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: epoch,
+    ["tracked_player:" + GUILD + ":" + PLAYER_TAG]: {
+      tag: PLAYER_TAG,
+      name: "Existing Player",
+      addedAt: epoch - 60000,
+      lastPollAt: epoch - 1000,
+      snapshot: { trophies: 5400 },
+      subscribers: [{
+        userId: SUBSCRIBER,
+        displayName: "Subscriber",
+        channelId: SUBSCRIBER_CHANNEL,
+        locale: "vi",
+        addedAt: epoch - 60000,
+        notificationBaselinePending: false
+      }]
+    },
+    [historyKey]: [{
+      eventId,
+      detectedAt: epoch - 1000,
+      deliveryStatus: "pending",
+      changes: [{ key: "trophies", before: 5300, after: 5400 }]
+    }]
+  });
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const outboxKey = "change_alert_outbox:" + String(epoch - 1000).padStart(13, "0") + ":" + eventId;
+    await storage.put(outboxKey, {
+      version: 3,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      historyKey,
+      createdAt: epoch - 1000,
+      content: "PRE_EPOCH_CHANGE",
+      ownerContent: "PRE_EPOCH_CHANGE",
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: "PRE_EPOCH_CHANGE",
+        state: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }]
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "pre-epoch updates must not be replayed");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+    const history = await storage.get(historyKey);
+    assert.equal(history[0].deliveryStatus, "cancelled", "history remains stored for lookup");
+    assert.equal(history[0].eventId, eventId);
+  } finally {
+    mock.restoreFetch();
+  }
 });
 
 }
