@@ -294,20 +294,21 @@ The official API does not provide a supported way to read:
 ## 13. Release status
 
 **Production deployment (2026-12-01):**
-- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) đã được merge vào `main` bằng commit `c67f1a0274bc42380f91d6487da3e232bece9691`.
-- Worker `bot-coc-lio` đang chạy version **299** (`312fb7f0-24e1-46f7-aa26-1f527262d77b`) với deployment `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57`; Cloudflare xác nhận 100% traffic.
-- Bundle có recursive JSON snapshot/schema discovery cho các collector Player/Clan/War/CWL/Global đang được nối scheduler; có collection diff, event history, global catalogue/configured ranking jobs, CWL War Tag queue, War Log/Capital Raid pagination, daily/weekly/CWL reports và multipart outbox v3.
-- Player profile thành công thiếu/null `clan` được xử lý là hiện không thuộc Clan; Battle Log giữ `availableLoot`, giữ trận thiếu timestamp và archive riêng ngoài rolling window API với dedupe/retention mặc định 365 ngày.
-- Các tính năng trên đã qua CI ở code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: 75/75 regression tests, 4/4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và repository-history secret scan.
-- Sau deploy, Cloudflare settings xác nhận 16 bindings không đổi (7 secret-text, 8 plain-text, 1 Durable Object namespace); class `DiscordGateway`, SQLite namespace/migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` vẫn giữ nguyên. Không reset namespace hoặc đọc/đổi secret value.
-- Telemetry lọc theo version v299 trong cửa sổ ngắn ghi nhận 1 Durable Object Alarm và 4 JS RPC có `outcome=ok`, không có error event được ghi nhận trong cùng cửa sổ.
+- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) đã merge vào `main`; PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10) tiếp tục sửa giao diện thông báo/báo cáo và đã merge bằng commit `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9`.
+- Worker `bot-coc-lio` đang chạy **v300** (`39dd597a-4d94-4af3-9f61-c658da3be685`) với deployment `5133dfb0-0121-472e-859d-c41bdfba5d5d`; Cloudflare xác nhận 100% traffic.
+- Bundle v300 giữ các collector Player/Clan/War/CWL/Global đã nối scheduler; recursive JSON snapshots/schema discovery, event history, global catalogue/configured ranking jobs, CWL War Tag queue, War Log/Capital Raid pagination, daily/weekly/CWL reports và multipart outbox v3.
+- Thông báo Player/Clan mới dùng embed Discord với ảnh Nhà chính/huy hiệu Clan làm icon 96px bên trái tên; không dùng Media Gallery ảnh lớn. Báo cáo ngày/tuần được chia nhóm và trình bày chỉ số, endpoint, event, giá trị trước/sau thành từng dòng. Giá trị dài/Unicode tiếp tục được phân đoạn nhưng không bị cắt nội dung.
+- CI PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và full-history secret scan đạt.
+- Sau deploy, settings xác nhận 16 bindings giữ nguyên (7 secret-text, 8 plain-text, 1 Durable Object namespace); `DiscordGateway`, SQLite namespace/migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên. Không reset namespace hoặc đọc/đổi secret value.
+- Telemetry lọc theo version v300 trong lần truy vấn ngay sau deploy chưa có event; chờ chu kỳ Alarm/JS RPC tiếp theo để có dữ liệu runtime. Không suy luận rằng Discord DM/owner E2E đã được xác minh chỉ từ việc deployment thành công.
 
 **Coverage/reliability gaps cần tiếp tục xác minh khi vận hành:**
-- CI sử dụng mocked API/Discord và SQLite cô lập; chưa chứng minh quyền truy cập, schema, query, paging và phản hồi lỗi của toàn bộ 35 thao tác trong catalog bằng token live.
-- Telemetry sau deploy chưa phải E2E xác nhận DM, owner channel, locale, multipart continuation/retry hoặc mọi lệnh Discord.
-- Chưa có phép đo tải đại diện đủ dài cho request volume theo endpoint, 429, CPU, SQLite read/write, storage growth, queue lag và latency.
-- Backfill chỉ lấy được dữ liệu API còn trả về; không thể phục hồi Battle Log, war hoặc lịch sử clan đã hết khả năng truy xuất.
-- Chỉ tuyên bố một route/field hoạt động khi có dữ liệu API hợp lệ đã quan sát. Route bị từ chối/không hỗ trợ phải được ghi rõ, không coi mock là live coverage.
-- Version v298 vẫn còn trong lịch sử deployment; khi cần xử lý sự cố có thể tạo deployment rollback về version này sau khi xác định nguyên nhân.
+- CI dùng mocked API/Discord và SQLite cô lập; chưa chứng minh quyền truy cập, schema, query, paging và phản hồi lỗi của toàn bộ 35 thao tác bằng token live.
+- Chưa có E2E đầy đủ trên Discord thật cho DM, owner channel, locale, multipart continuation/retry, 429/5xx, restart và quyền Guild.
+- Chưa có đo tải đại diện đủ dài cho request volume theo endpoint, 429, CPU, SQLite read/write, storage growth, queue lag và latency.
+- Backfill chỉ lấy dữ liệu API còn trả về; không thể phục hồi Battle Log, war hoặc lịch sử clan đã hết khả năng truy xuất.
+- Chỉ tuyên bố route/field hoạt động khi có response API hợp lệ thực tế. Route bị từ chối/không hỗ trợ phải được ghi rõ, không coi mock là live coverage.
+- v299 và v298 vẫn còn trong lịch sử version/deployment; nếu có lỗi nghiêm trọng có thể tạo deployment rollback sau khi xác định nguyên nhân.
 
-A local dry-run and CI pass are build/test evidence, not proof of live API coverage. Production is now v299, but API-wide live coverage and Discord delivery remain under post-deployment verification.
+CI và local dry-run là bằng chứng build/test, không phải bằng chứng live API coverage. Production hiện là v300; API live coverage và Discord delivery vẫn cần xác minh vận hành.
+
