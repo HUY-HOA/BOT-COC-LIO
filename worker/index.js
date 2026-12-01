@@ -18877,20 +18877,34 @@ var DiscordGateway = class extends DurableObject {
       const apiRetryCount = Number(apiMetrics?.retries || 0);
 
       const lines = [
-        isEnglish ? "BOT-COC-LIO | DAILY TRACKING REPORT | " + reportDay + " (Asia/Ho_Chi_Minh)"
-          : "BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY " + reportDay + " (giờ Việt Nam)",
-        isEnglish
-          ? "Events: " + collected.length + " | Players: " + playerEvents + " | Clans: " + clanEvents + " | Global API: " + globalApiEvents + " | Changes: " + changeCount
-          : "Sự kiện: " + collected.length + " | Người chơi: " + playerEvents + " | Clan: " + clanEvents + " | API toàn cục: " + globalApiEvents + " | Thay đổi: " + changeCount,
-        isEnglish
-          ? "API schema events: " + schemaChangeCount + " | Ranking changes: " + rankChangeCount
-          : "Thay đổi schema API: " + schemaChangeCount + " | Thay đổi thứ hạng: " + rankChangeCount,
-        apiMetrics
-          ? (isEnglish
-              ? "Clash API requests: " + apiRequestCount + " | Success: " + apiSuccessCount + " | Errors: " + apiFailureCount + " | 429: " + apiRateLimitCount + " | Timeouts: " + apiTimeoutCount + " | Retries: " + apiRetryCount
-              : "Yêu cầu Clash API: " + apiRequestCount + " | Thành công: " + apiSuccessCount + " | Lỗi: " + apiFailureCount + " | 429: " + apiRateLimitCount + " | Timeout: " + apiTimeoutCount + " | Retry: " + apiRetryCount)
-          : (isEnglish ? "Clash API request metrics: no data recorded for this day."
-            : "Số liệu yêu cầu Clash API: không có dữ liệu được ghi nhận trong ngày này.")
+        isEnglish ? "📊 **BOT-COC-LIO | DAILY TRACKING REPORT**"
+          : "📊 **BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY**",
+        isEnglish ? "📅 **Date:** " + reportDay + " (Asia/Ho_Chi_Minh)"
+          : "📅 **Ngày:** " + reportDay + " (giờ Việt Nam)",
+        "",
+        isEnglish ? "**OVERVIEW**" : "**TỔNG QUAN**",
+        (isEnglish ? "• Events: " : "• Sự kiện: ") + collected.length,
+        (isEnglish ? "• Players: " : "• Người chơi: ") + playerEvents,
+        (isEnglish ? "• Clans: " : "• Clan: ") + clanEvents,
+        (isEnglish ? "• Global API: " : "• API toàn cục: ") + globalApiEvents,
+        (isEnglish ? "• Total changes: " : "• Tổng thay đổi: ") + changeCount,
+        "",
+        isEnglish ? "**API SCHEMA & RANKING**" : "**SCHEMA API & XẾP HẠNG**",
+        (isEnglish ? "• Schema changes: " : "• Thay đổi schema: ") + schemaChangeCount,
+        (isEnglish ? "• Ranking changes: " : "• Thay đổi thứ hạng: ") + rankChangeCount,
+        "",
+        isEnglish ? "**CLASH API ACTIVITY**" : "**HOẠT ĐỘNG CLASH API**",
+        ...(apiMetrics ? [
+          (isEnglish ? "• Requests: " : "• Yêu cầu: ") + apiRequestCount,
+          (isEnglish ? "• Success: " : "• Thành công: ") + apiSuccessCount,
+          (isEnglish ? "• Errors: " : "• Lỗi: ") + apiFailureCount,
+          (isEnglish ? "• HTTP 429: " : "• Bị giới hạn 429: ") + apiRateLimitCount,
+          (isEnglish ? "• Timeouts: " : "• Timeout: ") + apiTimeoutCount,
+          (isEnglish ? "• Retries: " : "• Thử lại: ") + apiRetryCount
+        ] : [
+          isEnglish ? "• No Clash API request metrics were recorded for this day."
+            : "• Không có số liệu yêu cầu Clash API được ghi nhận trong ngày."
+        ])
       ];
       const endpointMetricRows = Object.entries(
         isRecord17(apiMetricsRecord?.services?.coc?.endpointMetrics)
@@ -18919,10 +18933,13 @@ var DiscordGateway = class extends DurableObject {
             .filter(([status, count]) => /^[0-9]{3}$/.test(status) && Number(count) > 0)
             .sort((left, right) => Number(left[0]) - Number(right[0]))
             .map(([status, count]) => status + "=" + count)
-            .join(",");
-          lines.push("- " + row.endpoint + ": " + row.requests + " / " + row.errors + " / " +
-            row.rateLimited + " / " + Math.round(row.averageLatencyMs) +
-            (statusSummary ? " | HTTP " + statusSummary : ""));
+            .join(", ");
+          lines.push("- **" + row.endpoint + "**");
+          lines.push("  • " + (isEnglish ? "Requests: " : "Yêu cầu: ") + row.requests);
+          lines.push("  • " + (isEnglish ? "Errors: " : "Lỗi: ") + row.errors);
+          lines.push("  • 429: " + row.rateLimited);
+          lines.push("  • " + (isEnglish ? "Average latency: " : "Độ trễ trung bình: ") + Math.round(row.averageLatencyMs) + " ms");
+          if (statusSummary) lines.push("  • HTTP: " + statusSummary);
         }
       }
       if (!collected.length) {
@@ -18939,7 +18956,7 @@ var DiscordGateway = class extends DurableObject {
             .replace(/@/g, "@\u200b");
         };
         for (const event of collected) {
-          const kindLabel = event.kind === "player" ? "PLAYER" : event.kind === "clan" ? "CLAN" : "API";
+          const kindLabel = event.kind === "player" ? "👤 PLAYER" : event.kind === "clan" ? "🏰 CLAN" : "🌐 GLOBAL API";
           const time = new Date(Number(event.detectedAt)).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
             day: "2-digit",
@@ -18954,16 +18971,21 @@ var DiscordGateway = class extends DurableObject {
           const guild = displayValue(event.guildId || "—");
           const changes = Array.isArray(event.changes) ? event.changes : [];
           lines.push("");
-          lines.push("[" + kindLabel + "] " + displayValue(event.entityName || tag) + " (" + tag + ") | Guild " + guild + " | " + time + " | " + changes.length +
-            (isEnglish ? " changes" : " thay đổi"));
+          lines.push("**" + kindLabel + " • " + displayValue(event.entityName || tag) + "**");
+          lines.push("• " + (isEnglish ? "Tag: " : "Thẻ: ") + tag);
+          lines.push("• Guild: " + guild);
+          lines.push("• " + (isEnglish ? "Time: " : "Thời gian: ") + time);
+          lines.push("• " + (isEnglish ? "Changes: " : "Số thay đổi: ") + changes.length);
           if (!changes.length) {
-            lines.push("- " + displayValue(event.content || (isEnglish ? "No change details stored." : "Không có chi tiết thay đổi.")));
+            lines.push("  " + displayValue(event.content || (isEnglish ? "No change details stored." : "Không có chi tiết thay đổi.")));
             continue;
           }
           for (const change of changes) {
             if (!change || typeof change !== "object") continue;
             const label = isEnglish ? (change.labelEn || change.key || "API field") : (change.labelVi || change.key || "Trường API");
-            lines.push("- " + displayValue(label) + ": " + displayValue(change.before) + " → " + displayValue(change.after));
+            lines.push("- **" + displayValue(label) + "**");
+            lines.push("  • " + (isEnglish ? "Before: " : "Trước: ") + displayValue(change.before));
+            lines.push("  • " + (isEnglish ? "After: " : "Sau: ") + displayValue(change.after));
           }
         }
       }
@@ -19719,12 +19741,14 @@ var DiscordGateway = class extends DurableObject {
       const totalChanges = orderedGroups.reduce((sum, group) => sum + group.changeCount, 0);
       const lines = [
         isEnglish
-          ? "BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT"
-          : "BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN",
-        (isEnglish ? "Period: " : "Thời gian: ") + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
-        (isEnglish ? "Tracked entities: " : "Đối tượng theo dõi: ") + orderedGroups.length,
-        (isEnglish ? "Events: " : "Sự kiện: ") + totalEvents,
-        (isEnglish ? "Changes: " : "Thay đổi: ") + totalChanges
+          ? "📊 **BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT**"
+          : "📊 **BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN**",
+        (isEnglish ? "📅 Period: " : "📅 Thời gian: ") + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
+        "",
+        isEnglish ? "**WEEKLY SUMMARY**" : "**TỔNG KẾT TUẦN**",
+        (isEnglish ? "• Tracked entities: " : "• Đối tượng theo dõi: ") + orderedGroups.length,
+        (isEnglish ? "• Events: " : "• Sự kiện: ") + totalEvents,
+        (isEnglish ? "• Changes: " : "• Thay đổi: ") + totalChanges
       ];
       if (!orderedGroups.length) {
         lines.push("", isEnglish ? "No Player or Clan changes were recorded in this week."
@@ -19733,20 +19757,22 @@ var DiscordGateway = class extends DurableObject {
       for (const group of orderedGroups) {
         const orderedEvents = group.events.sort((a, b) => a.detectedAt - b.detectedAt);
         const kindLabel = group.kind === "player" ? "PLAYER" : "CLAN";
-        lines.push("", "[" + kindLabel + "] " + clean(group.name) + " (" + clean(group.tag, 24) + ") | Guild " +
-          group.guildId + " | " + group.events.length + (isEnglish ? " events | " : " sự kiện | ") +
-          group.changeCount + (isEnglish ? " changes" : " thay đổi"));
+        lines.push("", "**[" + kindLabel + "] " + clean(group.name) + "**");
+        lines.push("• " + (isEnglish ? "Tag: " : "Thẻ: ") + clean(group.tag, 24));
+        lines.push("• Guild: " + group.guildId);
+        lines.push("• " + (isEnglish ? "Events: " : "Sự kiện: ") + group.events.length);
+        lines.push("• " + (isEnglish ? "Changes: " : "Thay đổi: ") + group.changeCount);
         const topChanges = [...group.changeCounts.entries()]
           .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
           .slice(0, 8);
         if (topChanges.length) {
-          lines.push(isEnglish ? "Most frequent changes:" : "Thay đổi thường gặp:");
+          lines.push(isEnglish ? "**Most frequent changes:**" : "**Thay đổi thường gặp:**");
           for (const [key, item] of topChanges) {
             lines.push("- " + clean(isEnglish ? item.labelEn : item.labelVi) + " × " + item.count);
           }
         }
         const recentEvents = orderedEvents.slice(-5).reverse();
-        if (recentEvents.length) lines.push(isEnglish ? "Latest observations:" : "Ghi nhận gần nhất:");
+        if (recentEvents.length) lines.push(isEnglish ? "**Latest observations:**" : "**Ghi nhận gần nhất:**");
         for (const event of recentEvents) {
           const time = new Date(event.detectedAt).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
@@ -19762,7 +19788,9 @@ var DiscordGateway = class extends DurableObject {
             const label = isEnglish ? (change.labelEn || change.key || "API field") : (change.labelVi || change.key || "Trường API");
             const before = change.before === undefined || change.before === null ? "—" : clean(typeof change.before === "object" ? JSON.stringify(change.before) : change.before, 90);
             const after = change.after === undefined || change.after === null ? "—" : clean(typeof change.after === "object" ? JSON.stringify(change.after) : change.after, 90);
-            lines.push("  - " + clean(label) + ": " + before + " → " + after);
+            lines.push("  - **" + clean(label) + "**");
+            lines.push("    • " + (isEnglish ? "Before: " : "Trước: ") + before);
+            lines.push("    • " + (isEnglish ? "After: " : "Sau: ") + after);
           }
         }
       }
