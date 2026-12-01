@@ -5515,6 +5515,7 @@ function mergeTrackedPlayerSnapshot(previous, current) {
   const before = isRecord12(previous) ? previous : {};
   const next = isRecord12(current) ? current : {};
   const merged = {};
+  merged.tag = normalizePlayerTag(next.tag || before.tag) || "";
   for (const field2 of SCALAR_FIELDS) {
     const oldValue = field2.type === "number" ? numberOrNull6(before[field2.key]) : field2.type === "boolean" ? booleanOrNull(before[field2.key]) : textOrNull(before[field2.key], 100);
     const newValue = field2.type === "number" ? numberOrNull6(next[field2.key]) : field2.type === "boolean" ? booleanOrNull(next[field2.key]) : textOrNull(next[field2.key], 100);

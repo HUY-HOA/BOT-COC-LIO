@@ -918,6 +918,9 @@ test("report outbox cleanup cursor finishes exact and multi-page batches", async
 test("tracked Player polling fetches current and previous Ranked League Groups from profile identifiers", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
   try {
     const gateway = await instantiateGateway(storage);
     const seed = await gateway.trackPlayer(
@@ -930,6 +933,7 @@ test("tracked Player polling fetches current and previous Ranked League Groups f
     assert.equal(seed.added, true);
 
     const requests = [];
+    let pollStage = 0;
     gateway.cocTrackingRequest = async (path) => {
       requests.push(path);
       if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
@@ -953,20 +957,30 @@ test("tracked Player polling fetches current and previous Ranked League Groups f
             playerName: "Ranked Player",
             clanTag: "#8VV",
             clanName: "LIO Clan",
-            leagueTrophies: current ? 6120 : 5980,
-            attackWinCount: current ? 8 : 7,
+            leagueTrophies: current ? (pollStage ? 6220 : 6120) : 5980,
+            attackWinCount: current ? (pollStage ? 9 : 8) : 7,
             attackLoseCount: 2,
             defenseWinCount: current ? 3 : 2,
             defenseLoseCount: 1
           }],
-          attackLogs: [{
-            opponentPlayerTag: current ? "#P9Q" : "#2PP",
-            opponentName: current ? "Opponent Current" : "Opponent Previous",
-            stars: 3,
-            destructionPercentage: 100,
-            trophies: 40,
-            creationTime: current ? "2026-12-01T10:00:00.000Z" : "2026-11-01T10:00:00.000Z"
-          }],
+          attackLogs: [
+            {
+              opponentPlayerTag: current ? "#P9Q" : "#2PP",
+              opponentName: current ? "Opponent Current" : "Opponent Previous",
+              stars: 3,
+              destructionPercentage: 100,
+              trophies: 40,
+              creationTime: current ? "2026-12-01T10:00:00.000Z" : "2026-11-01T10:00:00.000Z"
+            },
+            ...(current && pollStage ? [{
+              opponentPlayerTag: "#2PP",
+              opponentName: "New Ranked Opponent",
+              stars: 2,
+              destructionPercentage: 88,
+              trophies: 25,
+              creationTime: "2026-12-01T16:05:00.000Z"
+            }] : [])
+          ],
           defenseLogs: []
         };
       }
@@ -991,11 +1005,32 @@ test("tracked Player polling fetches current and previous Ranked League Groups f
     assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:2P2:202612"));
     assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:8VV:202611"));
 
-    // Both group endpoints are on a six-hour interval; the next pass must not call them again.
+    // A later poll should detect changed member stats and a newly recorded attack.
+    clock += 6 * 60 * 60 * 1000 + 1000;
+    pollStage = 1;
+    requests.length = 0;
+    const later = await gateway.pollTrackedPlayersBatch();
+    assert.equal(later.checked, 1);
+    assert.equal(requests.filter((path) => path.startsWith("/leaguegroup/")).length, 2);
+    const updated = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+    const currentGroup = updated.snapshot.rankedLeagueGroups.find((group) => group.slot === "current");
+    assert.equal(currentGroup.members[0].leagueTrophies, 6220);
+    assert.equal(updated.snapshot.tag, PLAYER_TAG);
+    assert.equal(currentGroup.attackLogs.length, 2);
+
+    const history = await storage.list({
+      prefix: "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":"
+    });
+    const historyChanges = [...history.values()].flatMap((event) => event.changes || []);
+    assert.ok(historyChanges.some((change) => change.key.endsWith(".leagueTrophies")));
+    assert.ok(historyChanges.some((change) => change.key.includes(".attackLogs.")));
+
+    // A second pass inside the interval must not request the same groups again.
     requests.length = 0;
     await gateway.pollTrackedPlayersBatch();
     assert.equal(requests.filter((path) => path.startsWith("/leaguegroup/")).length, 0);
   } finally {
+    Date.now = originalNow;
     mock.restoreFetch();
   }
 });
