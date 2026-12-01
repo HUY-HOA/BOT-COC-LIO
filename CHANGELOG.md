@@ -1,3 +1,5 @@
+- Legacy record thiếu/rỗng snapshot được chuyển qua baseline im lặng; outbox không còn entity theo dõi bị hủy trước khi gửi.
+
 ## 2026-12-02 — Ngăn phát lại lịch sử khi bắt đầu theo dõi, giảm tải Alarm
 
 - Lần theo dõi Player/Clan mới tạo mốc nền im lặng; poll thành công đầu tiên bổ sung dữ liệu endpoint phụ vào snapshot và không gửi biến động lịch sử.
