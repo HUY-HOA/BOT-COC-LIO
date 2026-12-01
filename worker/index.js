@@ -19211,7 +19211,10 @@ var DiscordGateway = class extends DurableObject {
             if (!cachedClan.cwlWarBaselineTags?.includes(cwlWar.warTag)) discoveredSchemaChanges.push(...events);
           }
         }
-        if (fresh.cwlGroup && record.notificationBaselinePending !== true &&
+        const previousCwlGroupState = String(previous.cwlGroup?.state || "").trim().toLowerCase();
+        const currentCwlGroupState = String(fresh.cwlGroup?.state || "").trim().toLowerCase();
+        const cwlGroupJustEnded = previousCwlGroupState !== "ended" && currentCwlGroupState === "ended";
+        if (fresh.cwlGroup && cwlGroupJustEnded && record.notificationBaselinePending !== true &&
             Number(record.lastPollAt || 0) >= notificationEpoch && !cachedClan.cwlGroupBaselineOnly) {
           try {
             const seasonReport = await this.maybeQueueCwlSeasonReport({

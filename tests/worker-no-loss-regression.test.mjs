@@ -313,7 +313,9 @@ test('slower historical API endpoints establish their own silent baseline after 
     'cwlWarBaselineTags'
   ]) assert.ok(clanPoller.includes(token), 'Missing Clan endpoint baseline rule: ' + token);
 
-  assert.ok(clanPoller.includes('if (fresh.cwlGroup && record.notificationBaselinePending !== true &&'));
+  assert.ok(clanPoller.includes('const previousCwlGroupState = String(previous.cwlGroup?.state || "")'));
+  assert.ok(clanPoller.includes('const cwlGroupJustEnded = previousCwlGroupState !== "ended" && currentCwlGroupState === "ended"'));
+  assert.ok(clanPoller.includes('if (fresh.cwlGroup && cwlGroupJustEnded && record.notificationBaselinePending !== true &&'));
   assert.ok(clanPoller.includes('Number(record.lastPollAt || 0) >= notificationEpoch'));
 });
 
