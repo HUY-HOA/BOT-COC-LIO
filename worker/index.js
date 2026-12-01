@@ -12636,25 +12636,79 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
   return embeds;
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
-function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {
-  const raw = String(content ?? "").replace(/\r\n?/g, "\n");
-  if (!raw.trim()) throw new TypeError("Notification part is empty.");
-  const children = [buildCocTextDisplay(raw)];
-  const imageUrl = squareImageUrl(safeTrackingIconUrl(iconUrl), 512);
-  if (imageUrl) {
-    children.push({
-      type: COC_COMPONENT_TYPES.MEDIA_GALLERY,
-      items: [{
-        media: { url: imageUrl },
-        description: kind === "clan" ? "Clash of Clans clan badge" : "Clash of Clans player icon"
-      }]
-    });
+function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {
+  const raw = String(content ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!raw) throw new TypeError("Notification part is empty.");
+
+  const sourceLines = raw.split("\n");
+  const rawHeading = String(sourceLines.shift() || "").trim();
+  const heading = rawHeading
+    .replace(/^🔔\s*/, "")
+    .replace(/^\*\*/, "")
+    .replace(/\*\*$/, "")
+    .trim();
+  const isClan = kind === "clan";
+  const authorName = safeDiscordText(heading || (
+    isClan ? "HỘI thay đổi dữ liệu (" + String(tag || "") + ")" :
+      "Người chơi thay đổi dữ liệu (" + String(tag || "") + ")"
+  )).slice(0, 256);
+
+  const descriptionLines = [];
+  for (const rawLine of sourceLines) {
+    const line = String(rawLine || "").trim();
+    if (!line) {
+      if (descriptionLines.length && descriptionLines[descriptionLines.length - 1] !== "") descriptionLines.push("");
+      continue;
+    }
+    const bullet = line.match(/^[•*\-]\s*(.*)$/);
+    if (!bullet) {
+      descriptionLines.push(safeDiscordText(line));
+      continue;
+    }
+
+    const body = bullet[1].trim();
+    const colon = body.indexOf(":");
+    const arrow = colon >= 0 ? body.indexOf("→", colon + 1) : -1;
+    if (colon <= 0 || arrow <= colon) {
+      descriptionLines.push("• " + safeDiscordText(body));
+      continue;
+    }
+
+    const label = safeDiscordText(body.slice(0, colon).trim()).slice(0, 180);
+    const before = safeDiscordText(body.slice(colon + 1, arrow).trim()).slice(0, 700);
+    let afterRaw = body.slice(arrow + 1).trim();
+    let delta = "";
+    let deltaLabel = "";
+    for (const marker of [" | Chênh lệch:", " | Delta:", " | Difference:"]) {
+      const position = afterRaw.lastIndexOf(marker);
+      if (position >= 0 && position + marker.length > deltaLabel.length) {
+        delta = safeDiscordText(afterRaw.slice(position + marker.length).trim()).slice(0, 120);
+        deltaLabel = marker.includes("Chênh lệch") ? "Chênh lệch" : marker.includes("Delta") ? "Delta" : "Difference";
+        afterRaw = afterRaw.slice(0, position).trim();
+      }
+    }
+    const after = safeDiscordText(afterRaw).slice(0, 700);
+    descriptionLines.push("• **" + label + "**\n  " + before + " → " + after +
+      (delta ? "\n  " + deltaLabel + ": " + delta : ""));
   }
-  const container = buildCocContainer(children, { accentColor: 0x00FF00 });
-  if (!container) throw new Error("Could not build notification message components.");
-  return [container];
+
+  const description = descriptionLines.join("\n").trim() ||
+    (isClan ? "Không có chi tiết thay đổi bổ sung." : "Không có chi tiết thay đổi bổ sung.");
+  if (description.length > 4000) throw new RangeError("Notification embed description exceeds Discord's 4000-character limit.");
+
+  const icon = squareImageUrl(safeTrackingIconUrl(iconUrl), 96);
+  const embed = {
+    author: {
+      name: authorName,
+      ...(icon ? { icon_url: icon } : {})
+    },
+    description,
+    color: 0x00FF00,
+    footer: { text: "BOT-COC-LIO • Clash of Clans" }
+  };
+  return { embeds: [embed], allowed_mentions: { parse: [] } };
 }
-__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');
+__name(buildTrackingChangeMessage, "buildTrackingChangeMessage");
 
 async function discord(env, path, method = "GET", body, reason, metricTarget = null) {
   try {
@@ -16284,15 +16338,12 @@ var DiscordGateway = class extends DurableObject {
             "/channels/" + encodeURIComponent(channelId) + "/messages",
             "POST",
             {
-              ...buildCocV2MessagePayload(
-                buildTrackingChangeComponents({
-                  kind: item.kind,
-                  tag,
-                  content: partContent,
-                  iconUrl: target.iconUrl || item.iconUrl || ''
-                }),
-                { ephemeral: false, allowedMentions: { parse: [] } }
-              ),
+              ...buildTrackingChangeMessage({
+                kind: item.kind,
+                tag,
+                content: partContent,
+                iconUrl: target.iconUrl || item.iconUrl || ""
+              }),
               nonce: String(target.nonce),
               enforce_nonce: true
             },

@@ -221,6 +221,15 @@ function messageText(messageBody) {
     for (const child of Array.isArray(component.components) ? component.components : []) walk(child);
   };
   for (const component of Array.isArray(messageBody?.components) ? messageBody.components : []) walk(component);
+  for (const embed of Array.isArray(messageBody?.embeds) ? messageBody.embeds : []) {
+    if (embed?.author?.name) result.push(embed.author.name);
+    if (embed?.title) result.push(embed.title);
+    if (embed?.description) result.push(embed.description);
+    for (const field of Array.isArray(embed?.fields) ? embed.fields : []) {
+      if (field?.name) result.push(field.name);
+      if (field?.value) result.push(field.value);
+    }
+  }
   return result.join("\n");
 }
 
@@ -272,6 +281,7 @@ async function queuePlayerEvent(gateway, storage, changes, subscriberCount = cha
   });
   return gateway.queueChangeNotification({
     kind: "player",
+    iconUrl: "https://clashofclans.com/assets/test-town-hall.png",
     guildId: GUILD,
     tag: PLAYER_TAG,
     channelId: SUBSCRIBER_CHANNEL,
@@ -325,6 +335,21 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
 
     await gateway.flushChangeNotificationOutbox();
+
+    assert.ok(mock.calls.length > 0);
+    for (const call of mock.calls) {
+      assert.ok(Array.isArray(call.body.embeds) && call.body.embeds.length === 1,
+        "tracking alerts should be sent as a single structured embed");
+      assert.equal(call.body.components, undefined, "tracking alerts must not use a full-size Components V2 media gallery");
+      assert.equal(call.body.flags, undefined, "classic embed alerts must not carry the Components V2 flag");
+      const embed = call.body.embeds[0];
+      assert.ok(embed.author?.icon_url, "the Town Hall icon should appear beside the heading on the left");
+      const icon = new URL(embed.author.icon_url);
+      assert.equal(icon.searchParams.get("w"), "96", "the left-side icon source should be resized small");
+      assert.ok(embed.author.name.includes("Dữ liệu") || embed.author.name.includes("Player data changed"));
+      assert.ok(embed.description.includes("→"), "the old and new values should remain readable in the description");
+    }
+
     const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
     assert.equal(pendingEntries.size, 1, "the dispatcher must checkpoint the large report when its per-pass send budget is reached");
     const [pendingKey, afterFirstPass] = [...pendingEntries.entries()][0];
@@ -352,6 +377,55 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(!allOwnerText.includes("Trường kiểm thử "));
     assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Clan alert renders its badge as a small left author icon, not a large gallery image", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await gateway.queueChangeNotification({
+      kind: "clan",
+      iconUrl: "https://api-assets.clashofclans.com/badges/200/test-clan-badge.png",
+      guildId: GUILD,
+      tag: "#2PP",
+      entityName: "Test Clan",
+      channelId: SUBSCRIBER_CHANNEL,
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 **Dữ liệu Hội thay đổi: Test Clan (#2PP)**\n• Cấp Hội: 10 → 11",
+      changes: [{
+        key: "clanLevel",
+        type: "number",
+        labelVi: "Cấp Hội",
+        labelEn: "Clan level",
+        before: 10,
+        after: 11
+      }],
+      previousLastPollAt: 7000,
+      previousSnapshot: { clanLevel: 10 },
+      nextSnapshot: { clanLevel: 11 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessage = mock.calls.find((call) => call.channelId === OWNER_CHANNEL)?.body;
+    assert.ok(ownerMessage);
+    assert.equal(ownerMessage.components, undefined);
+    assert.equal(ownerMessage.flags, undefined);
+    assert.equal(ownerMessage.embeds?.length, 1);
+    const embed = ownerMessage.embeds[0];
+    assert.match(embed.author.name, /Dữ liệu Hội thay đổi/);
+    assert.ok(embed.author.icon_url);
+    const icon = new URL(embed.author.icon_url);
+    assert.equal(icon.searchParams.get("w"), "96");
+    assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
+    assert.match(embed.description, /Cấp Hội/);
+    assert.match(embed.description, /10 → 11/);
   } finally {
     mock.restoreFetch();
   }
