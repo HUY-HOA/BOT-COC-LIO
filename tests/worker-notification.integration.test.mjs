@@ -427,9 +427,54 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     assert.equal(icon.searchParams.get("w"), "96");
     assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
     assert.match(embed.description, /Cấp Hội/);
-    assert.match(embed.description, /\*\*Cấp Hội \/ Clan level:\*\* 10 → 11 \(\+1\)/);
-    assert.ok(embed.description.includes("10 → 11 (+1)"));
+    assert.ok(embed.description.includes("Cấp Hội / Clan level:** 10 → 11 · ⬆️ Tăng 1 cấp / +1 level"));
     assert.ok(!embed.description.includes("Difference:"), "numeric delta must not be repeated on a separate line");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Player alerts render trophy, level, rank, percentage, donation and status changes semantically", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Semantic Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Báo cáo thay đổi dữ liệu",
+      changes: [
+        { key: "trophies", type: "number", labelVi: "Cúp Làng chính", labelEn: "Home Village trophies", before: 5200, after: 5450 },
+        { key: "builderBaseTrophies", type: "number", labelVi: "Cúp Căn cứ thợ xây", labelEn: "Builder Base trophies", before: 5450, after: 5180 },
+        { key: "townHallLevel", type: "number", labelVi: "Nhà chính", labelEn: "Town Hall", before: 17, after: 18 },
+        { key: "legendCurrentRank", type: "number", labelVi: "Thứ hạng Huyền thoại", labelEn: "Legend rank", before: 125, after: 98 },
+        { key: "destructionPercentage", type: "number", labelVi: "Phần trăm phá hủy", labelEn: "Destruction percentage", before: 61, after: 68 },
+        { key: "donations", type: "number", labelVi: "Quân đã cho", labelEn: "Troops donated", before: 400, after: 425 },
+        { key: "superTroopIsActive", type: "boolean", labelVi: "Trạng thái Siêu quân", labelEn: "Super Troop status", before: false, after: true }
+      ],
+      previousLastPollAt: 7000,
+      previousSnapshot: { trophies: 5200 },
+      nextSnapshot: { trophies: 5450 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessage = mock.calls.find((call) => call.channelId === OWNER_CHANNEL)?.body;
+    assert.ok(ownerMessage);
+    const description = ownerMessage.embeds?.[0]?.description || "";
+    assert.ok(description.includes("5200 → 5450 · 📈 Tăng 250 cúp (+4.8%) / Gained 250 trophies (+4.8%)"));
+    assert.ok(description.includes("5450 → 5180 · 📉 Giảm 270 cúp (−5.0%) / Lost 270 trophies (−5.0%)"));
+    assert.ok(description.includes("17 → 18 · ⬆️ Tăng 1 cấp / +1 level"));
+    assert.ok(description.includes("#125 → #98 · 🏅 ⬆️ Cải thiện 27 bậc / Improved by 27 places"));
+    assert.ok(description.includes("61% → 68% · 📈 +7 điểm phần trăm / +7 percentage points"));
+    assert.ok(description.includes("400 → 425 · 📈 +25 quân đã cho / +25 troops donated"));
+    assert.ok(description.includes("✅ Đã bật / Enabled"));
   } finally {
     mock.restoreFetch();
   }

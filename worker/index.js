@@ -5860,6 +5860,101 @@ function formatTrackingChangeValue(change,value,isClan,locale) {
 }
 __name(formatTrackingChangeValue,"formatTrackingChangeValue");
 
+function formatTrackingChangeMovement(change) {
+  const beforeValue = change?.before;
+  const afterValue = change?.after;
+  const key = String(change?.key || "").toLowerCase();
+  const labels = String(change?.labelVi || "") + " " + String(change?.labelEn || "");
+  const tokens = (key + " " + labels).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const hasBefore = beforeValue !== null && beforeValue !== undefined && beforeValue !== "";
+  const hasAfter = afterValue !== null && afterValue !== undefined && afterValue !== "";
+  const beforeNumber = hasBefore && typeof beforeValue !== "boolean" ? Number(beforeValue) : NaN;
+  const afterNumber = hasAfter && typeof afterValue !== "boolean" ? Number(afterValue) : NaN;
+  const numeric = Number.isFinite(beforeNumber) && Number.isFinite(afterNumber);
+  const amount = (value) => Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const signed = (value) => (value > 0 ? "+" : "−") + amount(value);
+  if (typeof beforeValue === "boolean" && typeof afterValue === "boolean") {
+    return afterValue ? " · ✅ Đã bật / Enabled" : " · ⏸️ Đã tắt / Disabled";
+  }
+  if (!hasBefore && hasAfter) {
+    const unlocked = String(afterValue).toLowerCase() === "unlocked" ||
+      /unlocked|mo khoa|da mo khoa/.test(tokens + " " + String(afterValue).toLowerCase());
+    return unlocked ? " · 🆕 Đã mở khóa / Unlocked" : " · 🆕 Mới xuất hiện / Newly added";
+  }
+  if (hasBefore && !hasAfter) return " · 🗑️ Đã bị xóa / Removed";
+  if (!numeric) {
+    if (String(beforeValue) === String(afterValue)) return "";
+    const isStatus = /(status|state|role|type|trang thai|vai tro|warpreference|loai)/.test(tokens);
+    return isStatus ? " · 🔄 Trạng thái thay đổi / Status changed" : "";
+  }
+  const delta = afterNumber - beforeNumber;
+  if (delta === 0) return "";
+  const isRank = /(rank|placement|position|thu hang|xep hang|clanrank)/.test(tokens);
+  const isPercentage = /(percentage|percent|destruction|phan tram|ty le)/.test(tokens);
+  const isLevel = /(level|cap(?:\s|$)|townhall|builderhall|experience)/.test(tokens);
+  const isTrophy = /(troph|cup)/.test(tokens);
+  if (isRank) {
+    if (beforeNumber <= 0 || afterNumber <= 0) return " · 🔄 Thứ hạng thay đổi / Rank changed";
+    const movement = beforeNumber - afterNumber;
+    return movement > 0
+      ? " · 🏅 ⬆️ Cải thiện " + amount(movement) + " bậc / Improved by " + amount(movement) + " places"
+      : " · 🏅 ⬇️ Giảm " + amount(Math.abs(movement)) + " bậc / Dropped " + amount(Math.abs(movement)) + " places";
+  }
+  if (isPercentage) {
+    return " · " + (delta > 0 ? "📈 " : "📉 ") + signed(delta) +
+      " điểm phần trăm / " + signed(delta) + " percentage points";
+  }
+  if (isLevel) {
+    const requirement = /(required|minimum|requirement|toi thieu|yeu cau)/.test(tokens);
+    const maxLevel = /(maxlevel|maximum level|cap toi da)/.test(tokens);
+    const directionVi = delta > 0 ? (requirement ? "Yêu cầu tăng" : maxLevel ? "Cấp tối đa tăng" : "Tăng") : (requirement ? "Yêu cầu giảm" : maxLevel ? "Cấp tối đa giảm" : "Giảm");
+    const directionEn = delta > 0 ? (requirement ? "Requirement increased by " : maxLevel ? "Maximum level increased by " : "+") : (requirement ? "Requirement decreased by " : maxLevel ? "Maximum level decreased by " : "−");
+    const count = amount(delta);
+    const unitEn = count === "1" ? "level" : "levels";
+    return " · " + (delta > 0 ? "⬆️ " : "⬇️ ") + directionVi + " " + count + " cấp / " +
+      (directionEn === "+" || directionEn === "−" ? directionEn + count + " " + unitEn : directionEn + count + " " + unitEn);
+  }
+  if (isTrophy) {
+    const requirement = /(required|minimum|requirement|toi thieu|yeu cau)/.test(tokens);
+    const record = /(best|record|ky luc|cao nhat)/.test(tokens);
+    const percent = beforeNumber > 0 && !requirement && !record
+      ? " (" + (delta > 0 ? "+" : "−") + (Math.abs(delta / beforeNumber) * 100).toFixed(1) + "%)"
+      : "";
+    if (requirement) {
+      return " · " + (delta > 0 ? "📈 " : "📉 ") +
+        "Mức yêu cầu " + (delta > 0 ? "tăng " : "giảm ") + amount(delta) + " cúp / " +
+        "Trophy requirement " + (delta > 0 ? "increased by " : "decreased by ") + amount(delta);
+    }
+    if (record) {
+      return " · 🏅 Kỷ lục " + (delta > 0 ? "tăng " : "giảm ") + amount(delta) + " cúp / " +
+        "Trophy record " + (delta > 0 ? "increased by " : "decreased by ") + amount(delta);
+    }
+    return " · " + (delta > 0 ? "📈 " : "📉 ") +
+      (delta > 0 ? "Tăng " : "Giảm ") + amount(delta) + " cúp" + percent + " / " +
+      (delta > 0 ? "Gained " : "Lost ") + amount(delta) + " trophies" + percent;
+  }
+  let unitVi = "";
+  let unitEn = "";
+  if (/(warstars|attackstars|defensestars|stars|sao)/.test(tokens)) {
+    unitVi = " sao"; unitEn = " stars";
+  } else if (/(donationsreceived|troops received|quan da nhan|quan nhan)/.test(tokens)) {
+    unitVi = " quân nhận"; unitEn = " troops received";
+  } else if (/(donations|troops donated|quan da cho|cho quan)/.test(tokens)) {
+    unitVi = " quân đã cho"; unitEn = " troops donated";
+  } else if (/(member|thanh vien)/.test(tokens)) {
+    unitVi = " thành viên"; unitEn = " members";
+  } else if (/(loss|thua)/.test(tokens)) {
+    unitVi = " trận thua"; unitEn = " losses";
+  } else if (/(win|thang)/.test(tokens)) {
+    unitVi = " trận thắng"; unitEn = " wins";
+  } else if (/(clanpoints|capitalpoints|points|point|diem)/.test(tokens)) {
+    unitVi = " điểm"; unitEn = " points";
+  } else if (/(attackcount|attacks|raidcount|luot tan cong)/.test(tokens)) {
+    unitVi = " lượt tấn công"; unitEn = " attacks";
+  }
+  return " · " + (delta > 0 ? "📈 " : "📉 ") + signed(delta) + unitVi + " / " + signed(delta) + unitEn;
+}
+
 function buildStructuredTrackingNotification({kind="player",name="",tag="",changes=[]}={}) {
   const isClan=kind==="clan",items=Array.isArray(changes)?changes.filter(x=>x&&typeof x==="object"):[];
   const safeName=escapeTrackingFieldText(String(name||(isClan?"Hội chưa rõ / Unknown clan":"Người chơi chưa rõ / Unknown player")));
@@ -5897,18 +5992,13 @@ function buildStructuredTrackingNotification({kind="player",name="",tag="",chang
       const label=getBilingualNotificationLabel(change),labelText=label.vi===label.en?label.vi:label.vi+" / "+label.en;
       const before=renderValue(change,change.before);
       const after=renderValue(change,change.after);
-      let deltaText="";
-      if(change.type==="number"||(typeof change.before==="number"&&typeof change.after==="number")){
-        const oldN=Number(change.before),newN=Number(change.after);
-        if(Number.isFinite(oldN)&&Number.isFinite(newN)){
-          const delta=newN-oldN;
-          if(delta!==0){
-            const formatted=(delta>0?"+":"")+delta.toLocaleString("en-US",{maximumFractionDigits:2});
-            deltaText=" ("+formatted+")";
-          }
-        }
-      }
-      lines.push("• **"+escapeTrackingFieldText(labelText)+":** "+before+" → "+after+deltaText);
+      const tokens=(String(change.key||"")+" "+String(change.labelVi||"")+" "+String(change.labelEn||"")).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      const isPercentage=/(percentage|percent|destruction|phan tram|ty le)/.test(tokens);
+      const isRank=/(rank|placement|position|thu hang|xep hang|clanrank)/.test(tokens);
+      const beforeDisplay=isPercentage&&before!=="—"?before+"%":isRank&&before!=="—"?"#"+before:before;
+      const afterDisplay=isPercentage&&after!=="—"?after+"%":isRank&&after!=="—"?"#"+after:after;
+      const movement=formatTrackingChangeMovement(change);
+      lines.push("• **"+escapeTrackingFieldText(labelText)+":** "+beforeDisplay+" → "+afterDisplay+movement);
     }
   }
   return lines.join("\n");

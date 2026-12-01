@@ -1,5 +1,15 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
+## Định dạng biến động theo ngữ nghĩa — ứng viên feature/semantic-notification-format
+
+- [x] Phân loại biến động cúp/điểm, cấp độ, thứ hạng, phần trăm, sao, quân cho/nhận, thành viên, thắng/thua và trạng thái.
+- [x] Cúp hiện tại hiển thị chênh lệch tuyệt đối và tỷ lệ tương đối; không áp dụng tỷ lệ cho kỷ lục hoặc mức yêu cầu.
+- [x] Thứ hạng nhỏ hơn là cải thiện; phần trăm dùng điểm phần trăm; cấp độ thể hiện số cấp tăng/giảm.
+- [x] Bổ sung regression tests cho các kiểu biến động và cập nhật BOT_SPEC.
+- [ ] Chờ CI regression/SQLite/syntax/Wrangler/secret scan; chỉ merge và phát hành khi tất cả cổng tự động đạt.
+- [ ] Sau deploy, chờ Cloudflare cấp lại quota rồi xác minh Cron, Durable Object, Clash API và gửi Discord thật; không reset namespace hoặc xóa outbox/history.
+
+
 ## Trạng thái production đã xác minh — v309
 
 - PR [#20](https://github.com/HUY-HOA/BOT-COC-LIO/pull/20) đã squash-merge vào `main`: `18e1189f4e2a44652a7f4472df0431572dd4f061`.

@@ -1095,8 +1095,11 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 
 - Thông báo thay đổi Player/Clan dùng một Discord Embed gọn: icon Nhà chính/Clan 96px nằm bên trái tên đối tượng; tiêu đề cho biết loại sự kiện; phần mô tả dùng Markdown.
 - Không dùng Media Gallery hoặc ảnh lớn thay thế nội dung; nếu ảnh lỗi, phần chữ và dữ liệu thay đổi vẫn phải đọc được độc lập.
-- Mỗi trường thay đổi trình bày trên một dòng: nhãn song ngữ, giá trị cũ → giá trị mới; mức tăng/giảm số học được đặt gọn trong ngoặc ngay sau giá trị mới.
-- Các trường được nhóm theo loại dữ liệu để dễ quét; chỉ giữ thông tin cần thiết, không lặp riêng các dòng “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”.
+- Mỗi trường thay đổi trình bày trên một dòng: nhãn song ngữ, giá trị cũ → giá trị mới và chỉ báo biến động phù hợp với ngữ nghĩa của trường.
+- Cúp/điểm có chiều tăng hoặc giảm, độ lớn chênh lệch; cúp hiện tại có thể kèm tỷ lệ % thay đổi. Cấp độ hiển thị số cấp tăng/giảm. Thứ hạng phải tính chiều ngược: số hạng nhỏ hơn là cải thiện, số hạng lớn hơn là tụt hạng.
+- Phần trăm hiển thị chênh lệch theo điểm phần trăm, không nhầm với phần trăm tăng tương đối. Sao, quân cho/nhận, thành viên, trận thắng/thua, điểm đóng góp và lượt tấn công dùng đơn vị riêng khi xác định được.
+- Trạng thái bật/tắt, dữ liệu mới/mở khóa, dữ liệu bị xóa và thay đổi chữ dùng chỉ báo trạng thái; không gán chênh lệch số học cho giá trị không phải số. Không suy diễn một mức tăng là “tốt hơn” trừ trường hợp thứ hạng đã có quy tắc rõ ràng.
+- Các trường được nhóm theo loại dữ liệu để dễ quét; không lặp riêng các dòng “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”.
 - Nội dung dài phải chia thành nhiều phần có số thứ tự, giữ nguyên Unicode và toàn bộ giá trị; tuyệt đối không cắt bỏ âm thầm.
 
 ## 3. Locale của kênh chủ bot
