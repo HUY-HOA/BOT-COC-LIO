@@ -31,7 +31,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; CI tại PR head ghi nhận 62/62 tests đạt, Worker syntax check, Wrangler local dry-run và secret scan thành công.
+- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; CI tại PR head ghi nhận 63/63 tests đạt, Worker syntax check, Wrangler local dry-run và secret scan thành công.
 - PR #8 vẫn là nhánh thử nghiệm, chưa merge/deploy. Kiểm thử API thật, Discord thật, Durable Object SQLite tương thích v298 và đo tài nguyên vẫn còn mở. Worker production v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
@@ -81,6 +81,6 @@ BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tà
 - Nhánh kiểm thử riêng: `work/spec-completion-main-reconciled`.
 - Worker thử nghiệm bổ sung snapshot JSON đệ quy theo endpoint, catalogue toàn cục, ranking cấu hình, thu thập các vòng CWL/War Tag, phân trang War Log/Capital Raid và outbox chia phần có thể tiếp tục sau restart.
 - Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
-- Đã bổ sung báo cáo ngày cho kênh owner (Asia/Ho_Chi_Minh), gồm thống kê sự kiện Player/Clan, schema/ranking và metrics Clash API tổng hợp và theo từng route template/mã HTTP/độ trễ; báo cáo có multipart outbox, retry cùng nonce sau restart.
-- GitHub Actions ở PR head hiện tại: **62/62 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
+- Đã bổ sung event history riêng cho thay đổi catalogue/ranking toàn cục, chống trùng và đưa các sự kiện đó vào báo cáo ngày của kênh owner; báo cáo cũng tổng hợp Player/Clan, schema/ranking và metrics Clash API theo route template/mã HTTP/độ trễ, dùng multipart outbox và retry cùng nonce sau restart.
+- GitHub Actions ở PR head hiện tại: **63/63 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
 - Worker production vẫn là **v298**; nhánh này chưa được triển khai.
