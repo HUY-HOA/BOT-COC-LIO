@@ -635,12 +635,16 @@ test("owner-configured rankings poll only selected routes and emit RANK_CHANGED 
     assert.equal(changed.state, "complete");
     assert.equal(mock.requests.length, 2);
 
-    const pending = await storage.get("coc_api_snapshot:global:rank_p_global:pending_schema");
-    const rankEvent = pending.find((event) => event.eventType === "RANK_CHANGED");
+    const globalHistory = await storage.list({ prefix: "global_api_history_event:" });
+    const rankEvent = [...globalHistory.values()]
+      .flatMap((event) => Array.isArray(event.changes) ? event.changes : [])
+      .find((change) => String(change.key || "").includes("RANK_CHANGED"));
     assert.ok(rankEvent);
-    assert.equal(rankEvent.beforeValue, "5");
-    assert.equal(rankEvent.afterValue, "2");
-    assert.match(rankEvent.path, /\.rank$/);
+    assert.equal(rankEvent.before, "5");
+    assert.equal(rankEvent.after, "2");
+    assert.match(rankEvent.key, /\.rank\.RANK_CHANGED$/);
+    const pending = await storage.get("coc_api_snapshot:global:rank_p_global:pending_schema");
+    assert.ok(!Array.isArray(pending) || pending.length === 0);
   } finally {
     mock.restoreFetch();
   }
@@ -862,7 +866,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.equal(sent.enforce_nonce, true);
     assert.deepEqual(sent.allowed_mentions, { parse: [] });
     assert.match(sent.content, /DAILY TRACKING REPORT/);
-    assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Changes: 2/);
+    assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Global API: 0 \| Changes: 2/);
     assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
     assert.match(sent.content, /Clash API requests: 10 \| Success: 8 \| Errors: 3 \| 429: 2 \| Timeouts: 1 \| Retries: 3/);
     assert.match(sent.content, /Top Clash API endpoints/);
@@ -990,8 +994,6 @@ test("Clash API metrics aggregate normalized endpoint and preserve HTTP status b
 
 
 
-}
-
 test("global API changes are persisted once and included in the owner daily digest", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
@@ -1042,3 +1044,4 @@ test("global API changes are persisted once and included in the owner daily dige
   }
 });
 
+}
