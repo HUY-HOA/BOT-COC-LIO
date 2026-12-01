@@ -6413,6 +6413,9 @@ function normalizeTrackedWarSide(side) {
       mapPosition: numberOrNull8(member?.mapPosition),
       townhallLevel: numberOrNull8(member?.townhallLevel),
       opponentAttacks: numberOrNull8(member?.opponentAttacks),
+      attacksAvailable: typeof member?.attacksAvailable === "boolean"
+        ? member.attacksAvailable
+        : Array.isArray(member?.attacks),
       bestOpponentAttack: member?.bestOpponentAttack ? {
         order: numberOrNull8(member.bestOpponentAttack.order),
         attackerTag: textOrNull2(member.bestOpponentAttack.attackerTag),
@@ -18887,18 +18890,46 @@ var DiscordGateway = class extends DurableObject {
       return { state: "not_ready", reason: "missing_group_identity_or_rosters" };
     }
 
+    const groupClanTags = new Set();
+    for (const clan of group.clans) {
+      const groupTag = normalizeTag(clan?.tag);
+      if (!groupTag || groupClanTags.has(groupTag)) {
+        return { state: "not_ready", reason: "invalid_or_duplicate_group_clan_tag" };
+      }
+      groupClanTags.add(groupTag);
+    }
+    if (!groupClanTags.has(clanTag)) {
+      return { state: "not_ready", reason: "tracked_clan_not_in_group" };
+    }
+
     const roundWarTags = group.rounds.map((round) =>
       [...new Set((Array.isArray(round?.warTags) ? round.warTags : [])
         .map((value) => normalizeTag(value)).filter(Boolean))]
     );
-    const expectedWarTags = [...new Set(roundWarTags.flat())];
+    if (!roundWarTags.length || roundWarTags.some((tags) => !tags.length)) {
+      return { state: "not_ready", reason: "one_or_more_rounds_have_no_valid_war_tags" };
+    }
+    const warRoundByTag = new Map();
+    for (let roundIndex = 0; roundIndex < roundWarTags.length; roundIndex++) {
+      for (const warTag of roundWarTags[roundIndex]) {
+        if (warRoundByTag.has(warTag) && warRoundByTag.get(warTag) !== roundIndex) {
+          return { state: "not_ready", reason: "war_tag_reused_across_rounds", warTag };
+        }
+        warRoundByTag.set(warTag, roundIndex);
+      }
+    }
+    const expectedWarTags = [...warRoundByTag.keys()];
     if (!expectedWarTags.length || expectedWarTags.length > 256) {
       return { state: "not_ready", reason: "invalid_war_tag_count" };
     }
+    const expectedWarTagSet = new Set(expectedWarTags);
     const warsByTag = new Map();
     for (const war of Array.isArray(group.wars) ? group.wars : []) {
       const warTag = normalizeTag(war?.warTag);
-      if (!warTag || warsByTag.has(warTag)) continue;
+      if (!warTag || !expectedWarTagSet.has(warTag)) continue;
+      if (warsByTag.has(warTag)) {
+        return { state: "not_ready", reason: "duplicate_war_record", warTag };
+      }
       warsByTag.set(warTag, war);
     }
     if (expectedWarTags.some((warTag) => !warsByTag.has(warTag))) {
@@ -18910,6 +18941,21 @@ var DiscordGateway = class extends DurableObject {
       !normalizeTag(war?.clan?.tag) || !normalizeTag(war?.opponent?.tag)
     )) {
       return { state: "incomplete", expected: expectedWarTags.length, loaded: completedWars.length };
+    }
+    const roundPairs = new Set();
+    for (const warTag of expectedWarTags) {
+      const war = warsByTag.get(warTag);
+      const firstTag = normalizeTag(war?.clan?.tag);
+      const secondTag = normalizeTag(war?.opponent?.tag);
+      if (!groupClanTags.has(firstTag) || !groupClanTags.has(secondTag) || firstTag === secondTag) {
+        return { state: "incomplete", reason: "war_participants_do_not_match_group", warTag };
+      }
+      const roundIndex = warRoundByTag.get(warTag);
+      const pairKey = roundIndex + "|" + [firstTag, secondTag].sort().join("|");
+      if (roundPairs.has(pairKey)) {
+        return { state: "not_ready", reason: "duplicate_group_matchup_in_round", warTag };
+      }
+      roundPairs.add(pairKey);
     }
 
     const groupState = String(group.state || "").trim().toLowerCase();
@@ -18965,17 +19011,27 @@ var DiscordGateway = class extends DurableObject {
     }
     const memberStats = new Map();
     const matchResult = (war) => {
-      if (war.result === "win" || war.result === "lose" || war.result === "tie") return war.result;
-      const ownStars = Number(war.clan?.stars);
-      const opponentStars = Number(war.opponent?.stars);
-      const ownDamage = Number(war.clan?.destructionPercentage);
-      const opponentDamage = Number(war.opponent?.destructionPercentage);
-      if (!Number.isFinite(ownStars) || !Number.isFinite(opponentStars)) return null;
+      const ownStars = numberOrNull8(war?.clan?.stars);
+      const opponentStars = numberOrNull8(war?.opponent?.stars);
+      const ownDamage = numberOrNull8(war?.clan?.destructionPercentage);
+      const opponentDamage = numberOrNull8(war?.opponent?.destructionPercentage);
+      if (ownStars === null || opponentStars === null || ownDamage === null || opponentDamage === null) return null;
       if (ownStars > opponentStars) return "win";
       if (ownStars < opponentStars) return "lose";
-      if (!Number.isFinite(ownDamage) || !Number.isFinite(opponentDamage)) return null;
       return ownDamage > opponentDamage ? "win" : ownDamage < opponentDamage ? "lose" : "tie";
     };
+    for (const war of completedWars) {
+      if (!matchResult(war)) {
+        return { state: "incomplete", reason: "final_match_score_missing", warTag: war.warTag };
+      }
+      const trackedSide = normalizeTag(war.clan?.tag) === clanTag
+        ? war.clan
+        : normalizeTag(war.opponent?.tag) === clanTag ? war.opponent : null;
+      if (!trackedSide || !Array.isArray(trackedSide.members) || !trackedSide.members.length ||
+          trackedSide.members.some((member) => member?.attacksAvailable === false || !Array.isArray(member?.attacks))) {
+        return { state: "incomplete", reason: "tracked_clan_member_attack_data_missing", warTag: war.warTag };
+      }
+    }
     for (const war of completedWars) {
       const ownTag = normalizeTag(war.clan.tag);
       const opponentTag = normalizeTag(war.opponent.tag);
@@ -19084,8 +19140,10 @@ var DiscordGateway = class extends DurableObject {
       previousStars = row.stars;
       previousDestruction = row.destructionTotal;
       lines.push(rank + ". " + row.name + " (" + row.tag + ") | " +
+        (isEnglish ? "Played " : "Trận ") + row.played + " | " +
         row.wins + "-" + row.losses + "-" + row.ties + " | " +
         (isEnglish ? "Stars " : "Sao ") + row.stars + " | " +
+        (isEnglish ? "Attacks " : "Lượt đánh ") + row.attacks + " | " +
         (isEnglish ? "Total destruction " : "Tổng phá hủy ") + displayNumber(row.destructionTotal) + "%");
     }
 

@@ -1306,6 +1306,94 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
   }
 });
 
+test("CWL season report fails closed on invalid group membership and incomplete match data", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await configureOwner(gateway, "en");
+  const makeWar = (overrides = {}) => ({
+    state: "warEnded",
+    warTag: "#Q2P",
+    clan: {
+      tag: "#8VV",
+      name: "LIO Clan",
+      stars: 40,
+      destructionPercentage: 95,
+      attacks: 10,
+      members: [{
+        tag: "#P2P",
+        name: "Player Two",
+        attacks: [{
+          order: 1,
+          attackerTag: "#P2P",
+          defenderTag: "#2PP",
+          stars: 3,
+          destructionPercentage: 100
+        }]
+      }]
+    },
+    opponent: {
+      tag: "#2PP",
+      name: "Opponent",
+      stars: 35,
+      destructionPercentage: 90,
+      attacks: 10,
+      members: []
+    },
+    ...overrides
+  });
+  const baseGroup = {
+    state: "ended",
+    season: "2026-11",
+    clans: [
+      { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two" }] },
+      { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [] }
+    ],
+    rounds: [{ warTags: ["#Q2P"] }],
+    wars: [makeWar()]
+  };
+  const queue = (group, clanTag = "#8VV") => gateway.maybeQueueCwlSeasonReport({
+    guildId: GUILD,
+    clanTag,
+    clanName: "LIO Clan",
+    group
+  });
+
+  const notInGroup = await queue(baseGroup, "#P9Q");
+  assert.equal(notInGroup.state, "not_ready");
+  assert.equal(notInGroup.reason, "tracked_clan_not_in_group");
+
+  const foreignOpponent = {
+    ...baseGroup,
+    wars: [makeWar({ opponent: { tag: "#P9Q", name: "Outside Group", stars: 30, destructionPercentage: 80, members: [] } })]
+  };
+  const invalidParticipants = await queue(foreignOpponent);
+  assert.equal(invalidParticipants.state, "incomplete");
+  assert.equal(invalidParticipants.reason, "war_participants_do_not_match_group");
+
+  const missingScore = {
+    ...baseGroup,
+    wars: [makeWar({ clan: { ...makeWar().clan, stars: null } })]
+  };
+  const scoreMissing = await queue(missingScore);
+  assert.equal(scoreMissing.state, "incomplete");
+  assert.equal(scoreMissing.reason, "final_match_score_missing");
+
+  const missingAttackData = {
+    ...baseGroup,
+    wars: [makeWar({
+      clan: {
+        ...makeWar().clan,
+        members: [{ tag: "#P2P", name: "Player Two" }]
+      }
+    })]
+  };
+  const attacksMissing = await queue(missingAttackData);
+  assert.equal(attacksMissing.state, "incomplete");
+  assert.equal(attacksMissing.reason, "tracked_clan_member_attack_data_missing");
+
+  assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
+});
+
 test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
