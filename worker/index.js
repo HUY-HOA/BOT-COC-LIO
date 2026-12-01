@@ -19323,7 +19323,7 @@ var DiscordGateway = class extends DurableObject {
   async cleanupTrackingReportOutboxesBatch(batchSize = 50) {
     const now = Date.now();
     const cutoff = now - 90 * 24 * 60 * 60 * 1000;
-    const limit = Math.max(1, Math.min(100, Math.floor(Number(batchSize) || 50)));
+    const limit = Math.max(1, Math.min(99, Math.floor(Number(batchSize) || 50)));
     const definitions = [
       { prefix: "tracking_daily_report_outbox:", cursorKey: "tracking_daily_report_cleanup_cursor" },
       { prefix: "tracking_weekly_entity_report_outbox:", cursorKey: "tracking_weekly_entity_report_cleanup_cursor" },
@@ -19334,16 +19334,17 @@ var DiscordGateway = class extends DurableObject {
     let deleted = 0;
     for (const definition of definitions) {
       const previousCursor = String(await this.ctx.storage.get(definition.cursorKey) || "");
-      const options = { prefix: definition.prefix, limit };
+      const options = { prefix: definition.prefix, limit: limit + 1 };
       if (previousCursor.startsWith(definition.prefix)) options.startAfter = previousCursor;
       let entries = await this.ctx.storage.list(options);
       if (!entries.size && options.startAfter) {
         await this.ctx.storage.delete(definition.cursorKey);
-        entries = await this.ctx.storage.list({ prefix: definition.prefix, limit });
+        entries = await this.ctx.storage.list({ prefix: definition.prefix, limit: limit + 1 });
       }
+      const batchEntries = Array.from(entries.entries()).slice(0, limit);
       let lastKey = "";
       const deleteKeys = [];
-      for (const [key, state] of entries) {
+      for (const [key, state] of batchEntries) {
         lastKey = key;
         scanned++;
         if (!state || typeof state !== "object" || state.status !== "delivered") continue;
@@ -19355,7 +19356,7 @@ var DiscordGateway = class extends DurableObject {
         await this.ctx.storage.delete(deleteKeys);
         deleted += deleteKeys.length;
       }
-      if (entries.size >= limit && lastKey) await this.ctx.storage.put(definition.cursorKey, lastKey);
+      if (entries.size > limit && lastKey) await this.ctx.storage.put(definition.cursorKey, lastKey);
       else await this.ctx.storage.delete(definition.cursorKey);
     }
     return { scanned, deleted, retentionDays: 90, cutoff };

@@ -882,6 +882,39 @@ test("report outbox cleanup expires delivered reports but keeps pending and acti
   }
 });
 
+test("report outbox cleanup cursor finishes exact and multi-page batches", async () => {
+  const storage = new MemoryStorage();
+  const originalNow = Date.now;
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  Date.now = () => now;
+  const old = now - 100 * 24 * 60 * 60 * 1000;
+  try {
+    for (let index = 0; index < 51; index++) {
+      const suffix = String(index).padStart(3, "0");
+      await storage.put("tracking_daily_report_outbox:old-" + suffix, {
+        status: "delivered",
+        createdAt: old,
+        deliveredAt: old
+      });
+    }
+    const gateway = await instantiateGateway(storage);
+    const first = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(first.deleted, 50);
+    assert.equal(await storage.get("tracking_daily_report_cleanup_cursor"), "tracking_daily_report_outbox:old-049");
+
+    const second = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(second.deleted, 1);
+    assert.equal(await storage.get("tracking_daily_report_cleanup_cursor"), undefined);
+
+    const third = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(third.deleted, 0);
+    assert.equal(third.scanned, 0);
+    assert.equal((await storage.list({ prefix: "tracking_daily_report_outbox:" })).size, 0);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
