@@ -264,4 +264,84 @@ describe("Worker API snapshot regression", () => {
     assert.equal(normalize("players/%23ABC"), "");
   });
 
+
+  it("builds owner API route coverage from stored metrics without treating unobserved as unsupported", () => {
+    const declaration = source.match(/var COC_DOCUMENTED_API_ROUTE_TEMPLATES = Object\\.freeze\\((\\[[\\s\\S]*?\\])\\);/);
+    assert.ok(declaration, "Worker must declare its documented API route matrix");
+    const routes = vm.runInNewContext(declaration[1]);
+    const build = loadFunction("buildCocApiRouteCoverage", {
+      COC_DOCUMENTED_API_ROUTE_TEMPLATES: routes
+    });
+    const summary = {
+      status: "ok",
+      source: "durable_object_daily_aggregate",
+      windowDays: 7,
+      fromDay: "2026-11-25",
+      toDay: "2026-12-01",
+      generatedAt: 10000,
+      daily: [
+        {
+          day: "2026-11-30",
+          endpointMetrics: {
+            "/players/{playerTag}": {
+              requests: 3, successes: 2, clientErrors: 1, serverErrors: 0,
+              rateLimited: 0, transportErrors: 0, invalidPayloads: 0,
+              retries: 1, cacheHits: 0, latencyTotalMs: 60, latencyMaxMs: 30,
+              lastRequestAt: 9000, statusCodes: { "200": 2, "403": 1 }
+            },
+            "/locations/{locationId}/rankings/{rankingType}": {
+              requests: 5, successes: 5, clientErrors: 0, serverErrors: 0,
+              rateLimited: 0, transportErrors: 0, invalidPayloads: 0,
+              retries: 0, cacheHits: 0, latencyTotalMs: 100, latencyMaxMs: 25,
+              lastRequestAt: 8000, statusCodes: { "200": 5 }
+            },
+            "/unlisted/private-route": {
+              requests: 100, successes: 100, lastRequestAt: 9999
+            }
+          },
+        },
+        {
+          day: "2026-12-01",
+          endpointMetrics: {
+            "/players/{playerTag}": {
+              requests: 2, successes: 2, clientErrors: 0, serverErrors: 0,
+              rateLimited: 0, transportErrors: 0, invalidPayloads: 0,
+              retries: 0, cacheHits: 0, latencyTotalMs: 40, latencyMaxMs: 20,
+              lastRequestAt: 10000, statusCodes: { "200": 2 }
+            }
+          }
+        }
+      ]
+    };
+
+    const coverage = build(summary);
+    assert.equal(coverage.totals.documentedOperations, 35);
+    assert.equal(coverage.totals.manualOnlyOperations, 1);
+    assert.equal(coverage.totals.automaticMetricTemplates, 30);
+    assert.equal(coverage.totals.observedMetricTemplates, 2);
+    assert.equal(coverage.totals.unobservedMetricTemplates, 28);
+    assert.equal(coverage.totals.requests, 10);
+    assert.equal(coverage.routes.length, 35);
+
+    const player = coverage.routes.find((route) => route.route === "/players/{playerTag}");
+    assert.equal(player.state, "observed");
+    assert.equal(player.requests, 5);
+    assert.equal(player.successes, 4);
+    assert.equal(player.failures, 1);
+    assert.equal(player.retries, 1);
+    assert.equal(player.averageLatencyMs, 20);
+    assert.deepEqual(JSON.parse(JSON.stringify(player.statusCodes)), { "200": 4, "403": 1 });
+
+    const verification = coverage.routes.find((route) => route.route === "/players/{playerTag}/verifytoken");
+    assert.equal(verification.method, "POST");
+    assert.equal(verification.state, "manual_only");
+
+    const rankings = coverage.routes.filter((route) => route.route.includes("/rankings/"));
+    assert.equal(rankings.length, 5);
+    assert.ok(rankings.every((route) => route.metricSharedByOperations === 5 && route.requests === 5));
+    const notObserved = coverage.routes.find((route) => route.route === "/clans");
+    assert.equal(notObserved.state, "not_observed");
+    assert.match(coverage.notes[0], /does not mean the API route is unsupported/);
+  });
+
 });
