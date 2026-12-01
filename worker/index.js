@@ -17726,6 +17726,7 @@ var DiscordGateway = class extends DurableObject {
   async pollGlobalApiCatalogueBatch() {
     const stateKey = "global_api_catalogue_state";
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const DAY = 24 * 60 * 60 * 1000;
     const initialDefinitions = [
       { key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * DAY, expand: "leagues" },
@@ -17817,6 +17818,8 @@ var DiscordGateway = class extends DurableObject {
           seenCursors: Array.isArray(job.progress.seenCursors) ? [...job.progress.seenCursors] : []
         }
       : null;
+    const notificationBaselineOnly = Boolean(progress?.notificationBaselineOnly) ||
+      Number(job.lastSuccessAt || 0) < notificationEpoch;
     const pollId = progress?.pollId || (String(now) + "_" + String((Number(state.sequence) || 0) + 1));
     const pageIndex = progress ? Number(progress.pages.length) : 0;
     if (pageIndex >= MAX_PAGES) {
@@ -17875,7 +17878,8 @@ var DiscordGateway = class extends DurableObject {
           cursor: nextCursor,
           seenCursors: [...seenCursors, nextCursor],
           totalBytes,
-          startedAt: Number(progress?.startedAt || now)
+          startedAt: Number(progress?.startedAt || now),
+          notificationBaselineOnly
         };
         job.progress = nextProgress;
         job.nextAttemptAt = 0;
@@ -17941,7 +17945,9 @@ var DiscordGateway = class extends DurableObject {
       if (aggregateBytes > 512 * 1024) throw new RangeError("Complete global catalogue snapshot exceeded 512 KiB after aggregation.");
       const schemaChanges = await this.captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true);
       if (schemaChanges.length) {
-        await this.persistGlobalApiChangeEvents(definition.key, schemaChanges, now);
+        if (!notificationBaselineOnly) {
+          await this.persistGlobalApiChangeEvents(definition.key, schemaChanges, now);
+        }
         const acknowledgedKeys = schemaChanges.map((change) => change?.apiSchemaEventKey).filter(Boolean);
         if (acknowledgedKeys.length) {
           await this.acknowledgeApiSchemaChanges("global", "", "", definition.key, acknowledgedKeys);
@@ -18168,6 +18174,13 @@ var DiscordGateway = class extends DurableObject {
           };
           const pollBattleLog = extraPollDue(lastBattleLogPoll, 3 * 60 * 1000);
           const pollLeagueHistory = extraPollDue(lastLeagueHistoryPoll, 6 * 60 * 60 * 1000);
+          const lastSuccessfulExtraPollAt = (state) => {
+            const value = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
+            return Number.isFinite(value) ? Math.max(0, value) : 0;
+          };
+          // Every slower API endpoint needs a silent first-success baseline of its own.
+          const battleLogBaselineOnly = pollBattleLog && lastSuccessfulExtraPollAt(lastBattleLogPoll) < notificationEpoch;
+          const leagueHistoryBaselineOnly = pollLeagueHistory && lastSuccessfulExtraPollAt(lastLeagueHistoryPoll) < notificationEpoch;
           const persistExtraPollOutcome = async (key, previousState, result) => {
             if (result?.status === "fulfilled") {
               await this.ctx.storage.put(key, Date.now());
@@ -18204,7 +18217,10 @@ var DiscordGateway = class extends DurableObject {
           if (profileResult.status !== "fulfilled") throw profileResult.reason;
           const cached = {
             player: profileResult.value,
-            apiResponses: { profile: profileResult.value }
+            apiResponses: { profile: profileResult.value },
+            battleLogBaselineOnly,
+            leagueHistoryBaselineOnly,
+            rankedBaselineKeys: []
           };
           const rankedTargets = [
             {
@@ -18242,12 +18258,20 @@ var DiscordGateway = class extends DurableObject {
             const now = Date.now();
             return now >= nextAttemptAt && now - lastSuccessAt >= 6 * 60 * 60 * 1000;
           });
+          const rankedBaselineCandidates = new Set(rankedDue
+            .filter((target) => {
+              const state = rankedPollStates.get(target.pollKey);
+              const lastSuccessAt = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
+              return !Number.isFinite(lastSuccessAt) || lastSuccessAt < notificationEpoch;
+            })
+            .map((target) => target.groupTag + "|" + String(target.seasonId)));
           const rankedResults = await Promise.allSettled(rankedDue.map((target) =>
             this.cocTrackingRequest(
               "/leaguegroup/" + tagPath(target.groupTag) + "/" + encodeURIComponent(String(target.seasonId)) +
               "?playerTag=" + tagPath(tag)
             )
           ));
+          cached.rankedBaselineKeys = [];
           cached.rankedLeagueGroups = [];
           for (let rankedIndex = 0; rankedIndex < rankedDue.length; rankedIndex++) {
             const target = rankedDue[rankedIndex];
@@ -18259,6 +18283,10 @@ var DiscordGateway = class extends DurableObject {
                 payload: rankedResult.value,
                 endpoint: endpointSlot
               });
+              const rankedGroupKey = target.groupTag + "|" + String(target.seasonId);
+              if (rankedBaselineCandidates.has(rankedGroupKey)) {
+                cached.rankedBaselineKeys.push(rankedGroupKey);
+              }
               cached.apiResponses[endpointSlot] = rankedResult.value;
               await this.ctx.storage.put(target.pollKey, {
                 lastSuccessAt: Date.now(),
@@ -18330,11 +18358,21 @@ var DiscordGateway = class extends DurableObject {
         };
         const discoveredSchemaChanges = [];
         discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", cachedPlayer.apiResponses?.profile || player, true));
-        if (cachedPlayer.apiResponses?.battlelog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false));
-        if (cachedPlayer.apiResponses?.leaguehistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false));
+        if (cachedPlayer.apiResponses?.battlelog !== undefined) {
+          const events = await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false);
+          if (!cachedPlayer.battleLogBaselineOnly) discoveredSchemaChanges.push(...events);
+        }
+        if (cachedPlayer.apiResponses?.leaguehistory !== undefined) {
+          const events = await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false);
+          if (!cachedPlayer.leagueHistoryBaselineOnly) discoveredSchemaChanges.push(...events);
+        }
         for (const rankedGroup of Array.isArray(cachedPlayer.rankedLeagueGroups) ? cachedPlayer.rankedLeagueGroups : []) {
           if (rankedGroup?.payload !== undefined && rankedGroup?.endpoint) {
-            discoveredSchemaChanges.push(...await capturePlayerEndpoint(rankedGroup.endpoint, rankedGroup.payload, false));
+            const events = await capturePlayerEndpoint(rankedGroup.endpoint, rankedGroup.payload, false);
+            if (!(Array.isArray(cachedPlayer.rankedBaselineKeys) &&
+                cachedPlayer.rankedBaselineKeys.includes(rankedGroup.groupTag + "|" + String(rankedGroup.seasonId)))) {
+              discoveredSchemaChanges.push(...events);
+            }
           }
         }
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
@@ -18361,10 +18399,26 @@ var DiscordGateway = class extends DurableObject {
         const baselineOnly = entry.record.notificationBaselinePending === true ||
           Number(entry.record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(entry.record.addedAt || entry.record.lastPollAt || 0);
+        const diffPrevious = { ...previous };
+        if (cachedPlayer.battleLogBaselineOnly && Array.isArray(snapshot.battleLog)) {
+          diffPrevious.battleLog = snapshot.battleLog;
+        }
+        if (cachedPlayer.leagueHistoryBaselineOnly && Array.isArray(snapshot.leagueHistory)) {
+          diffPrevious.leagueHistory = snapshot.leagueHistory;
+        }
+        if (Array.isArray(cachedPlayer.rankedBaselineKeys) && cachedPlayer.rankedBaselineKeys.length) {
+          const baselineKeys = new Set(cachedPlayer.rankedBaselineKeys);
+          const previousGroups = Array.isArray(previous.rankedLeagueGroups) ? previous.rankedLeagueGroups : [];
+          const currentGroups = Array.isArray(snapshot.rankedLeagueGroups) ? snapshot.rankedLeagueGroups : [];
+          diffPrevious.rankedLeagueGroups = [
+            ...previousGroups.filter((group) => !baselineKeys.has(String(group?.key || group?.groupTag + "|" + group?.seasonId))),
+            ...currentGroups.filter((group) => baselineKeys.has(String(group?.key || group?.groupTag + "|" + group?.seasonId)))
+          ];
+        }
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedPlayerSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              [...diffTrackedPlayerSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
               trackingStartedAt
             );
         const latest = latestPlayerRecords.get(recordKey);
@@ -18825,7 +18879,14 @@ var DiscordGateway = class extends DurableObject {
         const raidPaging = pagingStates.get(raidPagingKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000 && now >= Number(warLogPaging?.retryAt || 0);
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000 && now >= Number(raidPaging?.retryAt || 0);
-        const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
+        const lastCwlPollAt = typeof lastCwlPoll === "number" ? lastCwlPoll : Number(lastCwlPoll?.lastSuccessAt || 0);
+        const cwlBaselinePending = lastCwlPoll?.notificationBaselinePending === true || lastCwlPollAt < notificationEpoch;
+        const pollCwl = now - lastCwlPollAt >= 10 * 60 * 1000;
+        const warLogBaselinePending = warLogPaging?.notificationBaselinePending === true ||
+          Number(warLogPaging?.lastSuccessAt || 0) < notificationEpoch;
+        const raidBaselinePending = raidPaging?.notificationBaselinePending === true ||
+          Number(raidPaging?.lastSuccessAt || 0) < notificationEpoch;
+        const cwlGroupBaselineOnly = cwlBaselinePending;
         const warLogAfter = String(warLogPaging?.after || "");
         const raidAfter = String(raidPaging?.after || "");
         const warLogQuery = "/clans/" + tagPath(tag) + "/warlog?limit=10" + (warLogAfter ? "&after=" + encodeURIComponent(warLogAfter) : "");
@@ -18860,7 +18921,9 @@ var DiscordGateway = class extends DurableObject {
           memberListComplete,
           memberError: memberResult?.status === "rejected" ? memberResult.reason : null,
           war: warResult.status === 'fulfilled' ? warResult.value : null,
-          warError: warResult.status === 'rejected' ? warResult.reason : null
+          warError: warResult.status === 'rejected' ? warResult.reason : null,
+          cwlGroupBaselineOnly,
+          cwlWarBaselineTags: []
         };
         if (pollWarLog) {
           if (warLogResult?.status === "fulfilled") {
@@ -18872,11 +18935,17 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Clan War Log page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(warLogPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: pageIndex === 0 ? false : warLogBaselinePending }
+              : { pageIndex: 0, after: "", cycle: Number(warLogPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: false };
             if (nextAfter && nextAfter === warLogAfter) throw new Error("Clan War Log pagination cursor did not advance; refusing an infinite page loop.");
-            cached.warLog = response;
-            cached.warLogPage = { endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"), response };
+            // Page 0 is the current War Log window; later pages are archive-only.
+            if (pageIndex === 0) cached.warLog = response;
+            cached.warLogPage = {
+              endpoint: "warlog_page_" + String(pageIndex).padStart(5, "0"),
+              response,
+              pageIndex,
+              baselineOnly: pageIndex === 0 && warLogBaselinePending
+            };
             cached.apiResponses.warlog = response;
             await this.ctx.storage.put({
               [pageKey]: { response, fetchedAt: now, complete: true },
@@ -18909,11 +18978,17 @@ var DiscordGateway = class extends DurableObject {
             if (bytes > 220000) throw new RangeError("Capital Raid seasons page exceeds the safe storage budget; cursor was not advanced.");
             const nextAfter = String(response?.paging?.cursors?.after || response?.paging?.after || "");
             const nextPaging = nextAfter
-              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0) }
-              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0) };
+              ? { pageIndex: pageIndex + 1, after: nextAfter, cycle: Number(raidPaging?.cycle || 0), lastSuccessAt: now, retryAt: 0, attempts: 0, complete: false, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: pageIndex === 0 ? false : raidBaselinePending }
+              : { pageIndex: 0, after: "", cycle: Number(raidPaging?.cycle || 0) + 1, lastSuccessAt: now, retryAt: 0, attempts: 0, complete: true, itemCount: Number(response?.items?.length || 0), notificationBaselinePending: false };
             if (nextAfter && nextAfter === raidAfter) throw new Error("Capital Raid pagination cursor did not advance; refusing an infinite page loop.");
-            cached.capitalRaidSeason = response;
-            cached.capitalRaidPage = { endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"), response };
+            // Page 0 is the current Capital Raid window; older pages are archive-only.
+            if (pageIndex === 0) cached.capitalRaidSeason = response;
+            cached.capitalRaidPage = {
+              endpoint: "capitalraid_page_" + String(pageIndex).padStart(5, "0"),
+              response,
+              pageIndex,
+              baselineOnly: pageIndex === 0 && raidBaselinePending
+            };
             cached.apiResponses.capitalraid = response;
             await this.ctx.storage.put({
               [pageKey]: { response, fetchedAt: now, complete: true },
@@ -18942,7 +19017,7 @@ var DiscordGateway = class extends DurableObject {
             cached.cwlGroup = cwlResult.value;
             cached.apiResponses.cwlgroup = cwlResult.value;
             await this.ctx.storage.put({
-              [cwlKey]: now,
+              [cwlKey]: { lastSuccessAt: now, notificationBaselinePending: false },
               [cwlGroupDataKey]: cwlResult.value
             });
           } else {
@@ -18952,7 +19027,10 @@ var DiscordGateway = class extends DurableObject {
               cached.apiResponses.cwlgroup = storedGroup;
             }
             if (cwlResult?.reason?.code !== "COC_RATE_LIMITED") {
-              await this.ctx.storage.put(cwlKey, now);
+              await this.ctx.storage.put(cwlKey, {
+                lastSuccessAt: now,
+                notificationBaselinePending: cwlBaselinePending
+              });
             }
           }
         } else {
@@ -18991,6 +19069,9 @@ var DiscordGateway = class extends DurableObject {
               }
             }
             const status = String(record?.status || "");
+            if (Number(record?.lastSuccessAt || 0) < notificationEpoch) {
+              cached.cwlWarBaselineTags.push(warTag);
+            }
             const isFinal = record?.war?.state === "warEnded" || record?.war?.state === "ended";
             const retryAt = Number(record?.retryAt || 0);
             const lastAttemptAt = Number(record?.lastAttemptAt || 0);
@@ -19077,8 +19158,12 @@ var DiscordGateway = class extends DurableObject {
           const warSnapshot = buildTrackedClanWarSnapshot(cachedClan.war, tag);
           if (warSnapshot) fresh.currentWar = warSnapshot;
         }
-        if (cachedClan.warLog) fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
-        if (cachedClan.capitalRaidSeason) fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
+        if (cachedClan.warLog && cachedClan.warLogPage?.pageIndex === 0) {
+          fresh.warLog = buildTrackedClanWarLogSnapshot(cachedClan.warLog);
+        }
+        if (cachedClan.capitalRaidSeason && cachedClan.capitalRaidPage?.pageIndex === 0) {
+          fresh.capitalRaidSeason = buildTrackedClanCapitalRaidSnapshot(cachedClan.capitalRaidSeason);
+        }
         if (cachedClan.cwlGroup) fresh.cwlGroup = buildTrackedClanCwlGroupSnapshot(cachedClan.cwlGroup, cachedClan.cwlWars || [], tag);
         if (!cachedClan.war && cachedClan.warError && cachedClan.warError.code !== "COC_RATE_LIMITED") {
           console.warn("BOT-COC-LIO tracked clan War poll unavailable [" + tag + "]:", String(cachedClan.warError?.message || cachedClan.warError).slice(0, 160));
@@ -19099,22 +19184,38 @@ var DiscordGateway = class extends DurableObject {
         discoveredSchemaChanges.push(...await captureClanEndpoint("profile", cachedClan.apiResponses?.profile || clan, true));
         if (cachedClan.memberResponse) discoveredSchemaChanges.push(...await captureClanEndpoint("members", cachedClan.memberResponse, cachedClan.memberListComplete === true));
         if (cachedClan.apiResponses?.currentwar) discoveredSchemaChanges.push(...await captureClanEndpoint("currentwar", cachedClan.apiResponses.currentwar, true));
-        if (cachedClan.warLogPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false));
-        if (cachedClan.capitalRaidPage) discoveredSchemaChanges.push(...await captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false));
+        if (cachedClan.warLogPage) {
+          const events = await captureClanEndpoint(cachedClan.warLogPage.endpoint, cachedClan.warLogPage.response, false);
+          if (cachedClan.warLogPage.pageIndex === 0 && !cachedClan.warLogPage.baselineOnly) {
+            discoveredSchemaChanges.push(...events);
+          }
+        }
+        if (cachedClan.capitalRaidPage) {
+          const events = await captureClanEndpoint(cachedClan.capitalRaidPage.endpoint, cachedClan.capitalRaidPage.response, false);
+          if (cachedClan.capitalRaidPage.pageIndex === 0 && !cachedClan.capitalRaidPage.baselineOnly) {
+            discoveredSchemaChanges.push(...events);
+          }
+        }
         // Each paginated response is captured once under its stable page identity.
         // The apiResponses aliases point to the same response and must not create duplicate diff events.
         if (cachedClan.apiResponses?.cwlgroup) {
           const completeCwlGroup = Array.isArray(cachedClan.apiResponses.cwlgroup.rounds) &&
             Array.isArray(cachedClan.apiResponses.cwlgroup.clans);
-          discoveredSchemaChanges.push(...await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, completeCwlGroup));
+          const events = await captureClanEndpoint("cwlgroup", cachedClan.apiResponses.cwlgroup, completeCwlGroup);
+          if (!cachedClan.cwlGroupBaselineOnly) discoveredSchemaChanges.push(...events);
         }
         for (const cwlWar of Array.isArray(cachedClan.cwlWars) ? cachedClan.cwlWars : []) {
           if (cwlWar?.war) {
             const endpoint = "cwlwar_" + String(cwlWar.warTag || "").replace(/^#/, "").toLowerCase();
-            discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
+            const events = await captureClanEndpoint(endpoint, cwlWar.war, true);
+            if (!cachedClan.cwlWarBaselineTags?.includes(cwlWar.warTag)) discoveredSchemaChanges.push(...events);
           }
         }
-        if (fresh.cwlGroup && record.notificationBaselinePending !== true) {
+        const previousCwlGroupState = String(previous.cwlGroup?.state || "").trim().toLowerCase();
+        const currentCwlGroupState = String(fresh.cwlGroup?.state || "").trim().toLowerCase();
+        const cwlGroupJustEnded = previousCwlGroupState !== "ended" && currentCwlGroupState === "ended";
+        if (fresh.cwlGroup && cwlGroupJustEnded && record.notificationBaselinePending !== true &&
+            Number(record.lastPollAt || 0) >= notificationEpoch && !cachedClan.cwlGroupBaselineOnly) {
           try {
             const seasonReport = await this.maybeQueueCwlSeasonReport({
               guildId,
@@ -19133,10 +19234,30 @@ var DiscordGateway = class extends DurableObject {
         const baselineOnly = record.notificationBaselinePending === true ||
           Number(record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(record.addedAt || record.lastPollAt || 0);
+        const diffPrevious = { ...previous };
+        if (cachedClan.warLogPage?.pageIndex === 0 && cachedClan.warLogPage.baselineOnly && Array.isArray(snapshot.warLog)) {
+          diffPrevious.warLog = snapshot.warLog;
+        }
+        if (cachedClan.capitalRaidPage?.pageIndex === 0 && cachedClan.capitalRaidPage.baselineOnly && snapshot.capitalRaidSeason) {
+          diffPrevious.capitalRaidSeason = snapshot.capitalRaidSeason;
+        }
+        if (cachedClan.cwlGroupBaselineOnly && snapshot.cwlGroup) {
+          diffPrevious.cwlGroup = snapshot.cwlGroup;
+        } else if (Array.isArray(cachedClan.cwlWarBaselineTags) && cachedClan.cwlWarBaselineTags.length &&
+            isRecord14(previous.cwlGroup) && isRecord14(snapshot.cwlGroup)) {
+          const baselineWarTags = new Set(cachedClan.cwlWarBaselineTags);
+          const currentWars = new Map((snapshot.cwlGroup.wars || []).filter((war) => war?.warTag).map((war) => [war.warTag, war]));
+          diffPrevious.cwlGroup = {
+            ...previous.cwlGroup,
+            wars: (previous.cwlGroup.wars || []).map((war) => baselineWarTags.has(war?.warTag) && currentWars.has(war.warTag)
+              ? currentWars.get(war.warTag)
+              : war)
+          };
+        }
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedClanSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              [...diffTrackedClanSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
               trackingStartedAt
             );
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
@@ -19359,6 +19480,7 @@ var DiscordGateway = class extends DurableObject {
   }
   async runDailyTrackingReport() {
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const localNow = new Date(now + 7 * 60 * 60 * 1000);
     if (localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
       return { state: "waiting", reason: "daily_boundary_grace_period" };
@@ -19376,16 +19498,41 @@ var DiscordGateway = class extends DurableObject {
       if (nextDay > previousDay) return { state: "idle", lastReportedDay };
       reportDay = nextDay;
     }
+    const liveEpochDay = getVietnamDayKey2(notificationEpoch);
+    if (reportDay < liveEpochDay) reportDay = liveEpochDay;
+    if (reportDay > previousDay) return { state: "idle", lastReportedDay };
 
     const reportKey = "tracking_daily_report_outbox:" + reportDay;
     let state = await this.ctx.storage.get(reportKey);
+    const dayStartAt = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const endAt = dayStartAt + 86400000;
+    const advanceDailyReportCursor = async () => this.ctx.storage.put("tracking_daily_report_last_day", reportDay);
+    if (state?.status === "delivered") {
+      await advanceDailyReportCursor();
+      return { state: "delivered", reportDay, parts: state.parts?.length || 0, events: Number(state.eventCount || 0) };
+    }
+    if (endAt <= notificationEpoch) {
+      if (state && state.status !== "cancelled") {
+        await this.ctx.storage.put(reportKey, { ...state, status: "cancelled", cancelledAt: now, cancellationReason: "before_live_notification_epoch" });
+      }
+      await advanceDailyReportCursor();
+      return { state: "skipped", reason: "report_day_before_live_epoch", reportDay };
+    }
+    if (state && (Number(state.createdAt || 0) < notificationEpoch || Number(state.liveEpoch || 0) !== notificationEpoch)) {
+      await this.ctx.storage.put(reportKey, { ...state, status: "cancelled", cancelledAt: now, cancellationReason: "stale_daily_report" });
+      await advanceDailyReportCursor();
+      return { state: "cancelled", reason: "stale_daily_report", reportDay };
+    }
+    if (state?.status === "cancelled") {
+      await advanceDailyReportCursor();
+      return { state: "skipped", reason: "report_already_cancelled", reportDay };
+    }
     const configuredOwnerChannel = await this.getOwnerNotificationChannel();
     if (!state) {
       if (!/^\d{16,22}$/.test(configuredOwnerChannel)) {
         return { state: "disabled", reason: "owner_channel_not_configured", reportDay };
       }
-      const startAt = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
-      const endAt = startAt + 86400000;
+      const startAt = Math.max(dayStartAt, notificationEpoch);
       const collected = [];
       const seen = new Set();
       let scanned = 0;
@@ -19417,6 +19564,10 @@ var DiscordGateway = class extends DurableObject {
         String(left.tag || "").localeCompare(String(right.tag || "")) ||
         String(left.eventId || "").localeCompare(String(right.eventId || ""))
       );
+      if (!collected.some((event) => Array.isArray(event.changes) && event.changes.length > 0)) {
+        await advanceDailyReportCursor();
+        return { state: "skipped", reason: "no_live_changes", reportDay };
+      }
 
       const locale = await this.getOwnerNotificationLocale();
       const isEnglish = locale === "en";
@@ -19553,6 +19704,7 @@ var DiscordGateway = class extends DurableObject {
       const persisted = {
         version: 1,
         reportDay,
+        liveEpoch: notificationEpoch,
         channelId: configuredOwnerChannel,
         locale,
         parts,
@@ -19996,8 +20148,10 @@ var DiscordGateway = class extends DurableObject {
     }
     const content = lines.join("\n");
     const parts = splitTrackingNotificationContent(content, 1700, 256);
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const persisted = {
       version: 1,
+      liveEpoch: notificationEpoch,
       guildId,
       clanTag,
       clanName: trackedClanName,
@@ -20051,9 +20205,18 @@ var DiscordGateway = class extends DurableObject {
     const cursorKey = "cwl_season_report_delivery_cursor";
     const queueKey = "cwl_season_report_pending_queue";
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
+    const isStaleCwlReport = (key, candidate) => {
+      const createdAt = Number(candidate?.createdAt || key.slice(prefix.length, prefix.length + 13) || 0);
+      return Number(candidate?.liveEpoch || 0) !== notificationEpoch || (createdAt > 0 && createdAt < notificationEpoch);
+    };
     let activeKey = String(await this.ctx.storage.get(activeKeyName) || "");
     let state = activeKey.startsWith(prefix) ? await this.ctx.storage.get(activeKey) : null;
-    if (!state || state.status === "delivered") {
+    if (state && state.status !== "delivered" && state.status !== "cancelled" && isStaleCwlReport(activeKey, state)) {
+      state = { ...state, status: "cancelled", cancelledAt: now, cancellationReason: "stale_cwl_season_report" };
+      await this.ctx.storage.put(activeKey, state);
+    }
+    if (!state || state.status === "delivered" || state.status === "cancelled") {
       if (activeKey.startsWith(prefix)) {
         const rawQueue = await this.ctx.storage.get(queueKey);
         if (Array.isArray(rawQueue) && rawQueue.includes(activeKey)) {
@@ -20075,7 +20238,13 @@ var DiscordGateway = class extends DurableObject {
       while (queue.length && !state) {
         const queuedKey = queue[0];
         const candidate = await this.ctx.storage.get(queuedKey);
-        if (!candidate || candidate.status === "delivered") {
+        if (!candidate || candidate.status === "delivered" || candidate.status === "cancelled") {
+          queue.shift();
+          queueChanged = true;
+          continue;
+        }
+        if (isStaleCwlReport(queuedKey, candidate)) {
+          await this.ctx.storage.put(queuedKey, { ...candidate, status: "cancelled", cancelledAt: now, cancellationReason: "stale_cwl_season_report" });
           queue.shift();
           queueChanged = true;
           continue;
@@ -20101,7 +20270,11 @@ var DiscordGateway = class extends DurableObject {
         }
         for (const [key, candidate] of entries) {
           startAfter = key;
-          if (!candidate || candidate.status === "delivered") continue;
+          if (!candidate || candidate.status === "delivered" || candidate.status === "cancelled") continue;
+          if (isStaleCwlReport(key, candidate)) {
+            await this.ctx.storage.put(key, { ...candidate, status: "cancelled", cancelledAt: now, cancellationReason: "stale_cwl_season_report" });
+            continue;
+          }
           activeKey = key;
           state = candidate;
           break;
@@ -20112,7 +20285,8 @@ var DiscordGateway = class extends DurableObject {
       await this.ctx.storage.put(activeKeyName, activeKey);
     }
 
-    if (!state || state.seasonHash === undefined || !Array.isArray(state.parts) ||
+    if (!state || state.liveEpoch !== notificationEpoch || isStaleCwlReport(activeKey, state) ||
+        state.seasonHash === undefined || !Array.isArray(state.parts) ||
         !Number.isInteger(Number(state.partIndex)) || Number(state.partIndex) < 0 ||
         Number(state.partIndex) >= state.parts.length || !/^\d{16,22}$/.test(String(state.channelId || ""))) {
       throw new Error("Persisted CWL season report outbox is invalid; no part was skipped.");
@@ -20200,6 +20374,7 @@ var DiscordGateway = class extends DurableObject {
   }
   async runWeeklyEntityTrackingReport() {
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const localNow = new Date(now + 7 * 60 * 60 * 1000);
     const localToday = getVietnamDayKey2(now);
     const addDays = (day, amount) =>
@@ -20221,6 +20396,10 @@ var DiscordGateway = class extends DurableObject {
       weekStart = /^\d{4}-\d{2}-\d{2}$/.test(lastReportedWeek)
         ? addDays(lastReportedWeek, 7)
         : latestCompletedWeekStart;
+      const liveEpochDay = getVietnamDayKey2(notificationEpoch);
+      const liveWeekDayOfWeek = new Date(Date.parse(liveEpochDay + "T00:00:00.000Z")).getUTCDay();
+      const liveWeekStart = addDays(liveEpochDay, -((liveWeekDayOfWeek + 6) % 7));
+      if (weekStart < liveWeekStart) weekStart = liveWeekStart;
       if (addDays(weekStart, 6) > latestCompletedWeekEnd) return { state: "idle", lastReportedWeek };
       await this.ctx.storage.put(activeKey, weekStart);
     }
@@ -20228,13 +20407,38 @@ var DiscordGateway = class extends DurableObject {
     const weekEnd = addDays(weekStart, 6);
     const reportKey = "tracking_weekly_entity_report_outbox:" + weekStart;
     let state = await this.ctx.storage.get(reportKey);
+    const weekStartAt = Date.parse(weekStart + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const endAt = Date.parse(addDays(weekEnd, 1) + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const advanceWeeklyReportCursor = async () => {
+      await this.ctx.storage.put(lastKey, weekStart);
+      await this.ctx.storage.delete(activeKey);
+    };
+    if (state?.status === "delivered") {
+      await advanceWeeklyReportCursor();
+      return { state: "delivered", weekStart, parts: state.parts?.length || 0, events: Number(state.eventCount || 0) };
+    }
+    if (endAt <= notificationEpoch) {
+      if (state && state.status !== "cancelled") {
+        await this.ctx.storage.put(reportKey, { ...state, status: "cancelled", cancelledAt: now, cancellationReason: "before_live_notification_epoch" });
+      }
+      await advanceWeeklyReportCursor();
+      return { state: "skipped", reason: "report_week_before_live_epoch", weekStart, weekEnd };
+    }
+    if (state && (Number(state.createdAt || 0) < notificationEpoch || Number(state.liveEpoch || 0) !== notificationEpoch)) {
+      await this.ctx.storage.put(reportKey, { ...state, status: "cancelled", cancelledAt: now, cancellationReason: "stale_weekly_report" });
+      await advanceWeeklyReportCursor();
+      return { state: "cancelled", reason: "stale_weekly_report", weekStart, weekEnd };
+    }
+    if (state?.status === "cancelled") {
+      await advanceWeeklyReportCursor();
+      return { state: "skipped", reason: "report_already_cancelled", weekStart, weekEnd };
+    }
     const ownerChannel = await this.getOwnerNotificationChannel();
     if (!state) {
       if (!/^\d{16,22}$/.test(String(ownerChannel || ""))) {
         return { state: "disabled", reason: "owner_channel_not_configured", weekStart, weekEnd };
       }
-      const startAt = Date.parse(weekStart + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
-      const endAt = Date.parse(addDays(weekEnd, 1) + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+      const startAt = Math.max(weekStartAt, notificationEpoch);
       const groups = new Map();
       const seenEvents = new Set();
       let scanned = 0;
@@ -20304,6 +20508,10 @@ var DiscordGateway = class extends DurableObject {
       );
       const totalEvents = orderedGroups.reduce((sum, group) => sum + group.events.length, 0);
       const totalChanges = orderedGroups.reduce((sum, group) => sum + group.changeCount, 0);
+      if (!orderedGroups.length || totalEvents === 0 || totalChanges === 0) {
+        await advanceWeeklyReportCursor();
+        return { state: "skipped", reason: "no_live_changes", weekStart, weekEnd };
+      }
       const lines = [
         formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN**", "📊 **BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT**"),
         "📅 " + formatBilingualReportText("Thời gian: ", "Period: ") + weekStart + " → " + weekEnd + " (" + formatBilingualReportText("giờ Việt Nam", "Vietnam time") + ")",
@@ -20365,6 +20573,7 @@ var DiscordGateway = class extends DurableObject {
         version: 1,
         weekStart,
         weekEnd,
+        liveEpoch: notificationEpoch,
         channelId: String(ownerChannel),
         locale,
         parts,

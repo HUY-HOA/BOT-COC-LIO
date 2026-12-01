@@ -278,3 +278,99 @@ test('normal tracking Alarm interval is reduced while Gateway recovery remains f
   assert.ok(source.includes('const intervalMs = status.online ? 60e3 : 15e3;'));
   assert.ok(source.includes('const intervalMs = latestStatus.online ? 60e3 : 15e3;'));
 });
+
+
+test('slower historical API endpoints establish their own silent baseline after the live epoch', () => {
+  const playerPoller = functionBody(
+    source,
+    'async pollTrackedPlayersBatch(batchSize = 12) {',
+    '  async trackClan(',
+  );
+  for (const token of [
+    'battleLogBaselineOnly',
+    'leagueHistoryBaselineOnly',
+    'rankedBaselineKeys',
+    'diffPrevious.battleLog = snapshot.battleLog',
+    'diffPrevious.leagueHistory = snapshot.leagueHistory',
+    'diffPrevious.rankedLeagueGroups'
+  ]) assert.ok(playerPoller.includes(token), 'Missing Player endpoint baseline rule: ' + token);
+
+  const clanPoller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    '  async getCocApiCheck()',
+  );
+  for (const token of [
+    'warLogBaselinePending',
+    'raidBaselinePending',
+    'cwlBaselinePending',
+    'notificationBaselinePending: pageIndex === 0 ? false',
+    'pageIndex === 0) cached.warLog = response',
+    'pageIndex === 0) cached.capitalRaidSeason = response',
+    'diffPrevious.warLog = snapshot.warLog',
+    'diffPrevious.capitalRaidSeason = snapshot.capitalRaidSeason',
+    'diffPrevious.cwlGroup = snapshot.cwlGroup',
+    'cwlWarBaselineTags'
+  ]) assert.ok(clanPoller.includes(token), 'Missing Clan endpoint baseline rule: ' + token);
+
+  assert.ok(clanPoller.includes('const previousCwlGroupState = String(previous.cwlGroup?.state || "")'));
+  assert.ok(clanPoller.includes('const cwlGroupJustEnded = previousCwlGroupState !== "ended" && currentCwlGroupState === "ended"'));
+  assert.ok(clanPoller.includes('if (fresh.cwlGroup && cwlGroupJustEnded && record.notificationBaselinePending !== true &&'));
+  assert.ok(clanPoller.includes('Number(record.lastPollAt || 0) >= notificationEpoch'));
+});
+
+
+test('global API catalogue first complete scan after the live epoch is a silent baseline', () => {
+  const poller = functionBody(
+    source,
+    'async pollGlobalApiCatalogueBatch() {',
+    'async getTrackingNotificationEpoch()',
+  );
+  assert.ok(poller.includes('const notificationBaselineOnly = Boolean(progress?.notificationBaselineOnly)'));
+  assert.ok(poller.includes('Number(job.lastSuccessAt || 0) < notificationEpoch'));
+  assert.ok(poller.includes('notificationBaselineOnly'));
+  assert.ok(poller.includes('if (!notificationBaselineOnly)'));
+  assert.ok(poller.includes('notificationBaselineOnly\n        };'));
+});
+
+test('daily and weekly digests never replay pre-epoch or empty history', () => {
+  const daily = functionBody(
+    source,
+    'async runDailyTrackingReport() {',
+    'async maybeQueueCwlSeasonReport(input) {',
+  );
+  for (const token of [
+    'report_day_before_live_epoch',
+    'state.liveEpoch',
+    'Math.max(dayStartAt, notificationEpoch)',
+    'event.changes.length > 0',
+    'reason: "no_live_changes"',
+    'liveEpoch: notificationEpoch'
+  ]) assert.ok(daily.includes(token), 'Missing daily report baseline rule: ' + token);
+
+  const weekly = functionBody(
+    source,
+    'async runWeeklyEntityTrackingReport() {',
+    'async scheduled(',
+  );
+  for (const token of [
+    'report_week_before_live_epoch',
+    'state.liveEpoch',
+    'Math.max(weekStartAt, notificationEpoch)',
+    'reason: "no_live_changes"',
+    'liveEpoch: notificationEpoch'
+  ]) assert.ok(weekly.includes(token), 'Missing weekly report baseline rule: ' + token);
+});
+
+test('CWL season report outbox cancels queued reports from before the live epoch', () => {
+  const queue = functionBody(
+    source,
+    'async flushCwlSeasonReportOutbox() {',
+    'async runWeeklyEntityTrackingReport() {',
+  );
+  assert.ok(queue.includes('const notificationEpoch = await this.getTrackingNotificationEpoch()'));
+  assert.ok(queue.includes('isStaleCwlReport'));
+  assert.ok(queue.includes('status: "cancelled"'));
+  assert.ok(queue.includes('candidate.status === "cancelled"'));
+  assert.ok(queue.includes('state.liveEpoch !== notificationEpoch'));
+});
