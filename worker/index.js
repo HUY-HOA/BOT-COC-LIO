@@ -5852,8 +5852,11 @@ __name(humanizeClashApiEndpoint,"humanizeClashApiEndpoint");
 function formatTrackingChangeValue(change,value,isClan,locale) {
   if(value===undefined||value===null||value==="")return "—";
   if(typeof value==="object")return formatTrackingNotificationValue(value);
+  if(!isClan&&typeof value==="string"&&value!=="unlocked")return formatTrackingNotificationValue(value);
   const rendered=isClan?displayValue3(value,change.type,locale,change.key):displayValue2(value,change.type,locale);
-  return escapeTrackingFieldText(String(rendered));
+  return typeof rendered==="string"&&rendered===value&&!isClan
+    ? rendered
+    : escapeTrackingFieldText(String(rendered));
 }
 __name(formatTrackingChangeValue,"formatTrackingChangeValue");
 
@@ -6232,7 +6235,9 @@ function buildTrackingDeliveryTargets({
   guildId = "",
   kind = "player",
   tag = "",
-  iconUrl = ""
+  iconUrl = "",
+  entityName = "",
+  changes = []
 } = {}) {
   const people = normalizePeople(subscribers);
   const safeIconUrl = safeTrackingIconUrl(iconUrl);
@@ -6242,8 +6247,14 @@ function buildTrackingDeliveryTargets({
   for (const person of people) {
     if (!person.userId || !person.content) continue;
     const dmTargetId = "dm:" + person.userId;
-    const footer = person.locale === "en" ? "\n\nYou receive this private alert because you subscribed to this village or clan." : "\n\nBạn nhận thông báo riêng này vì đã đăng ký theo dõi Làng hoặc Hội.";
-    const dmContent = person.content + footer;
+    const hasStructuredChanges = Array.isArray(changes) && changes.length > 0;
+    const localizedContent = hasStructuredChanges
+      ? kind === "player"
+        ? buildTrackedPlayerNotificationContent({ playerName: entityName || tag, playerTag: tag, changes, locale: person.locale })
+        : buildTrackedClanNotificationContent({ clanName: entityName || tag, clanTag: tag, changes, locale: person.locale })
+      : person.content;
+    const footer = "\n\n**Lý do nhận / Why you receive this:** Bạn đã đăng ký theo dõi đối tượng này. / You subscribed to updates for this entity.";
+    const dmContent = localizedContent + footer;
     targets.push({
       id: dmTargetId,
       kind: "dm",
@@ -12733,20 +12744,21 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
   return embeds;
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
-function buildTrackingChangeMessage({kind="player",tag="",content="",iconUrl=""}={}) {
+function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {
   const raw=String(content??"").replace(/\r\n?/g,"\n").trim();
   if(!raw)throw new TypeError("Notification part is empty.");
   const lines=raw.split("\n");
   const heading=String(lines.shift()||"").trim().replace(/^🔔\s*/,"").replace(/^\*\*/,"").replace(/\*\*$/,"").trim();
   const isClan=kind==="clan";
   const safe=value=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().replace(/@/g,"@\u200b");
+  const authorName=safe(heading||(isClan?"Hội / Clan":"Người chơi / Player")).slice(0,256);
   const description=lines.map(line=>line.trimEnd()).join("\n").trim()||
     "Không có chi tiết thay đổi bổ sung / No additional change details.";
   if(description.length>4000)throw new RangeError("Notification embed description exceeds Discord's 4000-character limit.");
   const icon=squareImageUrl(safeTrackingIconUrl(iconUrl), 96);
   return {
     embeds:[{
-      author:{name:safe(heading||(isClan?"Hội / Clan":"Người chơi / Player")).slice(0,256),...(icon?{icon_url: icon}:{})},
+      author:{name:authorName,...(icon?{icon_url: icon}:{})},
       title:isClan?"🛡️ CẬP NHẬT HỘI / CLAN UPDATE":"🏡 CẬP NHẬT LÀNG / VILLAGE UPDATE",
       description,color:0x2ECC71,
       footer:{text:"BOT-COC-LIO • Clash of Clans • Song ngữ / Bilingual"},
@@ -12755,7 +12767,7 @@ function buildTrackingChangeMessage({kind="player",tag="",content="",iconUrl=""}
     allowed_mentions:{parse:[]}
   };
 }
-__name(buildTrackingChangeMessage,"buildTrackingChangeMessage");
+__name(buildTrackingChangeMessage, "buildTrackingChangeMessage");
 async function discord(env, path, method = "GET", body, reason, metricTarget = null) {
   try {
     return await requestDiscordJson({
@@ -16012,7 +16024,9 @@ var DiscordGateway = class extends DurableObject {
         guildId,
         kind,
         tag,
-        iconUrl
+        iconUrl,
+        entityName: event.entityName,
+        changes: ownerChanges
       });
       hasDeliveryTargets = targets.length > 0;
       if (targets.length) {
