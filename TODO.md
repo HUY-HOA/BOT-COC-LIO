@@ -1,19 +1,27 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-## Trạng thái hiện tại — v304 đã triển khai
+## Trạng thái production đã xác minh — v308
 
-- PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) đã squash-merge vào `main`: `f0112a6327b2ef094abde8244efc354e678fe597`.
-- Worker `bot-coc-lio` đang chạy **v304**, version ID `4f79b7c0-bb0a-4ef3-a155-5fd04141518e`, deployment ID `e1c69413-a224-4c2d-920c-df77b42f2470`, **100% traffic**.
-- Source bundle: `worker/index.js`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
-- Endpoint mới: `GET /health/coc/coverage?days=7`, chủ bot truy cập bằng `BOT_CONTROL_SECRET`; tham số `days` từ 1 đến 30, mặc định 7. Header xác thực: `X-Bot-Control: <BOT_CONTROL_SECRET>`; không truyền secret qua query string.
-- Endpoint tổng hợp metrics Durable Object đã lưu cho 35 operation trong API catalogue, thể hiện observed/not_observed/manual_only, số request, success/error, 429, retry, latency và HTTP status. Đây là số liệu đã quan sát, không tự kiểm tra permission live.
-- Chỉ đọc metrics đã có, **không phát sinh request tới Supercell API**, không thay snapshot, event history hoặc SQLite records.
-- Ghi chú phân loại: `not_observed` nghĩa là không có request metric trong cửa sổ đã chọn, không có nghĩa route không được hỗ trợ; năm loại ranking chia sẻ một metric template; `POST /players/{playerTag}/verifytoken` chỉ dùng thủ công.
-- CI PR #15 đạt: tests run [46641274331](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274331); secret scan [46641274334](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274334).
-- v304 kế thừa và xác nhận **16/16 bindings** từ v303; giữ nguyên Durable Object class `DiscordGateway`, SQLite namespace/data, compatibility date, observability và Cron `*/1 * * * *`. Không reset/tạo namespace hoặc đọc/ghi đè secret values.
-- **Còn mở:** kiểm chứng Clash API live theo route/permission/query/paging; Discord thật DM/owner và multipart/retry/nonce; đối chiếu tương thích dữ liệu SQLite production; đo CPU/DO units/storage/outbox và độ trễ dưới tải thực tế.
+- PR [#19](https://github.com/HUY-HOA/BOT-COC-LIO/pull/19) đã squash-merge vào `main`: `7533dc7667d17d8a6fb0efc87f94a89b2fe8499f`.
+- Worker `bot-coc-lio` đang chạy **v308**, version ID `9c7fe9b8-1137-4fe9-896b-0be1ca69efc4`, deployment ID `02a0cdc2-3a5f-4236-8277-239cfd0a64e7`, **100% traffic**.
+- Source bundle: `worker/index.js`, blob SHA `bbd6c61dc775a2a08e0b32033d04590579f39ff4`.
+- PR #19 gom API metrics vào buffer tối đa 5.000 mẫu, flush theo Alarm; regression test chứng minh 120 metrics → 1 SQLite write.
+- Cloudflare đã xác nhận **16/16 bindings**, giữ nguyên Durable Object class `DiscordGateway`, SQLite namespace/data `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date, observability và Cron `*/1 * * * *`.
+- Cloudflare Free quota ngày 01/12 đã vượt 100.000 rows written (telemetry ghi nhận 102.471); Cron lúc 21:17 giờ Việt Nam vẫn gặp lỗi hết quota. Code tối ưu đã được triển khai nhưng bot chưa thể chạy đầy đủ cho đến khi allowance được cấp lại.
+- Không reset/tạo namespace, không xóa snapshot/history/outbox, không thay secret values.
+- **Còn mở:** xác minh lại Cron, Durable Object storage, Clash API, Gateway và Discord DM/owner sau khi quota được cấp lại; live API/Discord E2E và đo tải dài hạn vẫn chưa nghiệm thu.
 
 **Tài liệu:** [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md)
+
+
+## Chuẩn hóa giao diện thông báo song ngữ — ứng viên PR #20
+
+- [x] Rút gọn thông báo thay đổi Player/Clan: mỗi trường hiển thị trên một dòng `giá trị cũ → giá trị mới (+/- chênh lệch)`, không lặp ba dòng before/after/difference.
+- [x] Giữ tiêu đề Embed, icon nhỏ bên trái tên đối tượng, nhóm dữ liệu, Markdown và cặp nhãn tiếng Việt / English.
+- [x] Bổ sung hiển thị song ngữ cho các giá trị trạng thái có ánh xạ VI/EN; giữ nguyên số liệu, tên riêng và tag API.
+- [x] Cập nhật regression tests cho bố cục mới và trường dài Unicode qua multipart.
+- [ ] Chờ CI PR #20; sau đó triển khai mã mới nhưng giữ nguyên binding, Durable Object SQLite namespace/data, Cron và secrets.
+- [ ] Kiểm tra gửi thật trên Discord sau khi Cloudflare cấp lại quota; hôm nay các tác vụ cần storage vẫn bị chặn do hết allowance.
 
 
 ## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
