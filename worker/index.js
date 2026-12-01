@@ -6250,6 +6250,14 @@ function normalizeTrackingSubscribers(record) {
   return result;
 }
 __name(normalizeTrackingSubscribers, "normalizeTrackingSubscribers");
+function filterTrackingChangesAfter(changes, since = 0) {
+  const cutoff = Math.max(0, Number(since) || 0);
+  return (Array.isArray(changes) ? changes : []).filter((change) => {
+    const detectedAt = Number(change?.detectedAt || 0);
+    return !cutoff || !detectedAt || detectedAt >= cutoff;
+  });
+}
+__name(filterTrackingChangesAfter, "filterTrackingChangesAfter");
 function upsertTrackingSubscriber(record, input, now = Date.now()) {
   const subscribers = normalizeTrackingSubscribers(record);
   const userId = USER_ID_PATTERN.test(String(input?.userId || "")) ? String(input.userId) : "";
@@ -6344,12 +6352,9 @@ function buildTrackingDeliveryTargets({
   for (const person of people) {
     if (!person.userId || !person.content) continue;
     const dmTargetId = "dm:" + person.userId;
-    const hasStructuredChanges = Array.isArray(changes) && changes.length > 0;
-    const localizedContent = hasStructuredChanges
-      ? kind === "player"
-        ? buildTrackedPlayerNotificationContent({ playerName: entityName || tag, playerTag: tag, changes, locale: person.locale })
-        : buildTrackedClanNotificationContent({ clanName: entityName || tag, clanTag: tag, changes, locale: person.locale })
-      : person.content;
+    // Content was already rendered after per-subscriber preference and age filtering.
+    // Re-rendering the full event here would reintroduce excluded fields and older changes.
+    const localizedContent = person.content;
     const footer = "\n\n**Lý do nhận / Why you receive this:** Bạn đã đăng ký theo dõi đối tượng này. / You subscribed to updates for this entity.";
     const dmContent = localizedContent + footer;
     targets.push({
@@ -16449,6 +16454,16 @@ var DiscordGateway = class extends DurableObject {
         activeSubscription = tracked[guildId]?.[tag] || null;
       }
       const activeSubscribers = normalizeTrackingSubscribers(activeSubscription);
+      const itemCreatedAt = Number(item.createdAt || item.detectedAt || 0);
+      const trackingAddedAt = Number(activeSubscription?.addedAt || activeSubscription?.lastPollAt || 0);
+      if (!activeSubscription || !activeSubscribers.length ||
+          (itemCreatedAt > 0 && trackingAddedAt > 0 && itemCreatedAt < trackingAddedAt)) {
+        await updateHistoryStatus(item, "cancelled");
+        await this.ctx.storage.delete(key);
+        cancelled++;
+        checked++;
+        continue;
+      }
       let notificationChanges = Array.isArray(item.changes) ? item.changes : [];
       if (!notificationChanges.length && item.historyKey) {
         const savedHistory = await this.ctx.storage.get(item.historyKey);
@@ -16524,7 +16539,10 @@ var DiscordGateway = class extends DurableObject {
             cancelled++;
             continue;
           }
-          const stillSubscribed = target.ownerBroadcast !== true && activeSubscribers.some((subscriber) => subscriber.userId === destinationId);
+          const stillSubscribed = target.ownerBroadcast !== true && activeSubscribers.some((subscriber) =>
+            subscriber.userId === destinationId &&
+            (!itemCreatedAt || !Number(subscriber.addedAt || 0) || itemCreatedAt >= Number(subscriber.addedAt || 0))
+          );
           if (!stillSubscribed) {
             target.state = "cancelled";
             itemChanged = true;
@@ -16875,6 +16893,8 @@ var DiscordGateway = class extends DurableObject {
         locale: String(locale || previous?.locale || "vi").slice(0, 12),
         addedAt: Number(previous?.addedAt || now),
         lastPollAt: Number(previous?.lastPollAt || now),
+        // The first complete poll silently establishes the baseline; it is not a history alert.
+        notificationBaselinePending: previous ? previous.notificationBaselinePending === true : true,
         subscribers: subscriberResult.subscribers,
         snapshot: previous?.snapshot && typeof previous.snapshot === "object" ? previous.snapshot : buildTrackedPlayerSnapshot(player)
       };
@@ -18287,8 +18307,14 @@ var DiscordGateway = class extends DurableObject {
         if (normalizedRankedGroups.length) freshPlayerSnapshot.rankedLeagueGroups = normalizedRankedGroups;
         freshPlayerSnapshot.tag = tag;
         const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
-        const changes = diffTrackedPlayerSnapshots(previous, snapshot);
-        changes.push(...discoveredSchemaChanges);
+        const baselineOnly = entry.record.notificationBaselinePending === true;
+        const trackingStartedAt = Number(entry.record.addedAt || entry.record.lastPollAt || 0);
+        const changes = baselineOnly
+          ? []
+          : filterTrackingChangesAfter(
+              [...diffTrackedPlayerSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              trackingStartedAt
+            );
         const latest = latestPlayerRecords.get(recordKey);
         if (!latest) continue;
         const subscribers = normalizeTrackingSubscribers(latest);
@@ -18306,7 +18332,8 @@ var DiscordGateway = class extends DurableObject {
               locale: baseLocale
             });
             const localizedSubscribers = subscribers.map((subscriber) => {
-              const selectedChanges = filterTrackingChangesForSubscriber(batchChanges, subscriber, false);
+              const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
+              const selectedChanges = filterTrackingChangesForSubscriber(eligibleChanges, subscriber, false);
               return {
                 ...subscriber,
                 content: selectedChanges.length ? buildTrackedPlayerNotificationContent({
@@ -18346,6 +18373,7 @@ var DiscordGateway = class extends DurableObject {
           snapshot,
           name: String(player.name || latest.name || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80),
           hasChanges: changes.length > 0,
+          baselineCompleted: baselineOnly,
           updatedAt: Date.now()
         });
         checked++;
@@ -18360,10 +18388,11 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingPlayerUpdates) {
           const current = currentRecords.get(update.recordKey);
           if (!current || !normalizeTrackingSubscribers(current).length) continue;
-          if (!update.hasChanges && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
           current.snapshot = update.snapshot;
           current.name = update.name;
           current.lastPollAt = update.updatedAt;
+          if (update.baselineCompleted) current.notificationBaselinePending = false;
           writes[update.recordKey] = current;
         }
         if (Object.keys(writes).length) await this.ctx.storage.put(writes);
@@ -18399,6 +18428,8 @@ var DiscordGateway = class extends DurableObject {
         locale: String(locale || previousRecord?.locale || "vi").slice(0, 12),
         addedAt: Number(previousRecord?.addedAt || previousRecord?.lastPollAt || now),
         lastPollAt: Number(previousRecord?.lastPollAt || now),
+        // The first complete poll silently establishes the baseline; it is not a history alert.
+        notificationBaselinePending: previousRecord ? previousRecord.notificationBaselinePending === true : true,
         subscribers: subscriberResult.subscribers,
         snapshot: previousRecord?.snapshot && typeof previousRecord.snapshot === "object" ? previousRecord.snapshot : {
           ...buildTrackedClanSnapshot(clan),
@@ -19013,7 +19044,7 @@ var DiscordGateway = class extends DurableObject {
             discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
           }
         }
-        if (fresh.cwlGroup) {
+        if (fresh.cwlGroup && record.notificationBaselinePending !== true) {
           try {
             const seasonReport = await this.maybeQueueCwlSeasonReport({
               guildId,
@@ -19029,8 +19060,14 @@ var DiscordGateway = class extends DurableObject {
           }
         }
         const snapshot = mergeTrackedClanSnapshot(previous, fresh);
-        const changes = diffTrackedClanSnapshots(previous, snapshot);
-        changes.push(...discoveredSchemaChanges);
+        const baselineOnly = record.notificationBaselinePending === true;
+        const trackingStartedAt = Number(record.addedAt || record.lastPollAt || 0);
+        const changes = baselineOnly
+          ? []
+          : filterTrackingChangesAfter(
+              [...diffTrackedClanSnapshots(previous, snapshot), ...discoveredSchemaChanges],
+              trackingStartedAt
+            );
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
         const subscribers = normalizeTrackingSubscribers(currentRecord);
@@ -19048,7 +19085,8 @@ var DiscordGateway = class extends DurableObject {
               locale: baseLocale
             });
             const localizedSubscribers = subscribers.map((subscriber) => {
-              const selectedChanges = filterTrackingChangesForSubscriber(batchChanges, subscriber, true);
+              const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
+              const selectedChanges = filterTrackingChangesForSubscriber(eligibleChanges, subscriber, true);
               return {
                 ...subscriber,
                 content: selectedChanges.length ? buildTrackedClanNotificationContent({
@@ -19089,6 +19127,7 @@ var DiscordGateway = class extends DurableObject {
           snapshot,
           name: String(clan.name || currentRecord.name || tag).slice(0, 80),
           hasChanges: changes.length > 0,
+          baselineCompleted: baselineOnly,
           updatedAt: Date.now()
         });
         checked++;
@@ -19103,10 +19142,11 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingClanUpdates) {
           const currentSubscription = current[update.guildId]?.[update.tag];
           if (!currentSubscription || !normalizeTrackingSubscribers(currentSubscription).length) continue;
-          if (!update.hasChanges && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
           currentSubscription.snapshot = update.snapshot;
           currentSubscription.name = update.name;
           currentSubscription.lastPollAt = update.updatedAt;
+          if (update.baselineCompleted) currentSubscription.notificationBaselinePending = false;
           changed = true;
         }
         if (changed) await this.ctx.storage.put("tracked_clans", current);
@@ -19223,7 +19263,9 @@ var DiscordGateway = class extends DurableObject {
     });
   }
   async scheduleRecovery() {
-    const target = Date.now() + 15e3;
+    const status = await this.getStatus();
+    const intervalMs = status.online ? 60e3 : 15e3;
+    const target = Date.now() + intervalMs;
     const currentAlarm = await this.ctx.storage.getAlarm();
     if (currentAlarm === null || currentAlarm > target) {
       await this.ctx.storage.setAlarm(target);
@@ -20447,7 +20489,10 @@ var DiscordGateway = class extends DurableObject {
       }
       this.lastAlarmStatusPersistAt = alarmStatusNow;
     }
-    const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
+    // Poll once per minute in normal operation; keep fast Gateway recovery while offline.
+    const latestStatus = await this.getStatus();
+    const intervalMs = latestStatus.online ? 60e3 : 15e3;
+    const nextAlarmAt = Math.max(alarmStartedAt + intervalMs, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
   }
 };
