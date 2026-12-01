@@ -12680,7 +12680,7 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
     }
 
     const label = safeDiscordText(body.slice(0, colon).trim()).slice(0, 180);
-    const before = safeDiscordText(body.slice(colon + 1, arrow).trim()).slice(0, 700);
+    const before = safeDiscordText(body.slice(colon + 1, arrow).trim());
     let afterRaw = body.slice(arrow + 1).trim();
     let delta = "";
     let deltaLabel = "";
@@ -12692,7 +12692,7 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
         afterRaw = afterRaw.slice(0, position).trim();
       }
     }
-    const after = safeDiscordText(afterRaw).slice(0, 700);
+    const after = safeDiscordText(afterRaw);
     descriptionLines.push("• **" + label + "**\n  " + before + " → " + after +
       (delta ? "\n  " + deltaLabel + ": " + delta : ""));
   }
