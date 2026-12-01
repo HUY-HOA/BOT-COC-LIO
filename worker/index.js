@@ -18964,7 +18964,7 @@ var DiscordGateway = class extends DurableObject {
 
       const lines = [
         formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY**", "📊 **BOT-COC-LIO | DAILY TRACKING REPORT**"),
-        formatBilingualReportText("📅 **Ngày:** " + reportDay + " (giờ Việt Nam)", "📅 **Date:** " + reportDay + " (Asia/Ho_Chi_Minh)"),
+        "📅 " + formatBilingualReportText("**Ngày:** ", "**Date:** ") + reportDay + " (" + formatBilingualReportText("giờ Việt Nam", "Vietnam time") + ")",
         "",
         formatBilingualReportText("**TỔNG QUAN**", "**OVERVIEW**"),
         (formatBilingualReportText("• Sự kiện: ", "• Events: ")) + collected.length,
@@ -19824,7 +19824,7 @@ var DiscordGateway = class extends DurableObject {
       const totalChanges = orderedGroups.reduce((sum, group) => sum + group.changeCount, 0);
       const lines = [
         formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN**", "📊 **BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT**"),
-        (formatBilingualReportText("📅 Thời gian: ", "📅 Period: ")) + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
+        "📅 " + formatBilingualReportText("Thời gian: ", "Period: ") + weekStart + " → " + weekEnd + " (" + formatBilingualReportText("giờ Việt Nam", "Vietnam time") + ")",
         "",
         formatBilingualReportText("**TỔNG KẾT TUẦN**", "**WEEKLY SUMMARY**"),
         (formatBilingualReportText("• Đối tượng theo dõi: ", "• Tracked entities: ")) + orderedGroups.length,
