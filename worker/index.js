@@ -13066,7 +13066,14 @@ async function cocApi(env, path, options = {}) {
     const retryAfterSecondsRaw = response.headers.get("Retry-After");
     const retryAfterUs = retryAfterUsRaw === null ? Number.NaN : Number(retryAfterUsRaw);
     const retryAfterSeconds = retryAfterSecondsRaw === null ? Number.NaN : Number(retryAfterSecondsRaw);
-    const retryAfterMs = Number.isFinite(retryAfterUs) && retryAfterUs >= 0 ? Math.min(864e5, Math.ceil(retryAfterUs / 1e3)) : Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0 ? Math.min(864e5, Math.ceil(retryAfterSeconds * 1e3)) : 0;
+    const retryAfterDate = retryAfterSecondsRaw === null ? Number.NaN : Date.parse(retryAfterSecondsRaw);
+    const retryAfterMs = Number.isFinite(retryAfterUs) && retryAfterUs >= 0
+      ? Math.min(864e5, Math.ceil(retryAfterUs / 1e3))
+      : Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+        ? Math.min(864e5, Math.ceil(retryAfterSeconds * 1e3))
+        : Number.isFinite(retryAfterDate)
+          ? Math.min(864e5, Math.max(0, retryAfterDate - Date.now()))
+          : 0;
     if (response.status === 429 && options.tracking && typeof options.metricTarget?.noteCocTrackingRateLimit === 'function') {
       try { await options.metricTarget.noteCocTrackingRateLimit(retryAfterMs, path); }
       catch (cooldownError) { console.error('BOT-COC-LIO cooldown persistence failed:', String(cooldownError?.message || cooldownError).slice(0, 120)); }
@@ -18851,7 +18858,8 @@ var DiscordGateway = class extends DurableObject {
       const currentUntil = Number(state.until || 0);
       const strikes = currentUntil > now ? Math.max(1, Number(state.strikes || 1)) : Math.max(1, Number(state.strikes || 0) + 1);
       const exponentialDelay = Math.min(300000, 30000 * Math.pow(2, Math.min(4, strikes - 1)));
-      const delay = Math.min(86400000, Math.max(exponentialDelay, Number(retryAfterMs) || 0));
+      const jitteredDelay = Math.min(300000, Math.floor(exponentialDelay * (0.9 + Math.random() * 0.2)));
+      const delay = Math.min(86400000, Math.max(jitteredDelay, Number(retryAfterMs) || 0));
       const until = Math.max(currentUntil, now + delay);
       const route = String(path || '').includes('/players/') ? 'players' : String(path || '').includes('currentwar') ? 'war' : 'clans';
       await this.ctx.storage.put('coc_tracking_rate_limit', { until, strikes, last429At: now, lastDelayMs: until - now, route });

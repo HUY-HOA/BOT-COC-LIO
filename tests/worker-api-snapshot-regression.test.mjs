@@ -215,4 +215,53 @@ describe("Worker API snapshot regression", () => {
     );
   });
 
+
+  it("normalizes all 35 documented API operations into stable metric endpoint names", () => {
+    const normalize = loadFunction("normalizeCocMetricEndpoint");
+    const routes = [
+      ["/players/%23ABC", "/players/{playerTag}"],
+      ["/players/%23ABC/battlelog?limit=10", "/players/{playerTag}/battlelog"],
+      ["/players/%23ABC/verifytoken", "/players/{playerTag}/verifytoken"],
+      ["/players/%23ABC/leaguehistory", "/players/{playerTag}/leaguehistory"],
+      ["/clans?name=LIO&limit=10", "/clans"],
+      ["/clans/%238VV", "/clans/{clanTag}"],
+      ["/clans/%238VV/members?limit=50", "/clans/{clanTag}/members"],
+      ["/clans/%238VV/currentwar", "/clans/{clanTag}/currentwar"],
+      ["/clans/%238VV/warlog?limit=10", "/clans/{clanTag}/warlog"],
+      ["/clans/%238VV/currentwar/leaguegroup", "/clans/{clanTag}/currentwar/leaguegroup"],
+      ["/clans/%238VV/capitalraidseasons?limit=10", "/clans/{clanTag}/capitalraidseasons"],
+      ["/clanwarleagues/wars/%232PP", "/clanwarleagues/wars/{warTag}"],
+      ["/leagues?limit=50", "/leagues"],
+      ["/leagues/29000022", "/leagues/{leagueId}"],
+      ["/leagues/29000022/seasons", "/leagues/{leagueId}/seasons"],
+      ["/leagues/29000022/seasons/2026-11", "/leagues/{leagueId}/seasons/{seasonId}"],
+      ["/leaguetiers?limit=50", "/leaguetiers"],
+      ["/leaguetiers/29000022", "/leaguetiers/{leagueTierId}"],
+      ["/warleagues?limit=50", "/warleagues"],
+      ["/warleagues/48000000", "/warleagues/{leagueId}"],
+      ["/builderbaseleagues?limit=50", "/builderbaseleagues"],
+      ["/builderbaseleagues/57000000", "/builderbaseleagues/{leagueId}"],
+      ["/capitalleagues?limit=50", "/capitalleagues"],
+      ["/capitalleagues/70000000", "/capitalleagues/{leagueId}"],
+      ["/leaguegroup/%238VV/2026-11?playerTag=%232PP", "/leaguegroup/{leagueGroupTag}/{leagueSeasonId}"],
+      ["/locations?limit=50", "/locations"],
+      ["/locations/global", "/locations/{locationId}"],
+      ["/locations/global/rankings/players?limit=20", "/locations/{locationId}/rankings/{rankingType}"],
+      ["/locations/global/rankings/clans?limit=20", "/locations/{locationId}/rankings/{rankingType}"],
+      ["/locations/global/rankings/players-builder-base?limit=20", "/locations/{locationId}/rankings/{rankingType}"],
+      ["/locations/global/rankings/clans-builder-base?limit=20", "/locations/{locationId}/rankings/{rankingType}"],
+      ["/locations/global/rankings/capitals?limit=20", "/locations/{locationId}/rankings/{rankingType}"],
+      ["/goldpass/seasons/current", "/goldpass/seasons/current"],
+      ["/labels/players?limit=50", "/labels/players"],
+      ["/labels/clans?limit=50", "/labels/clans"]
+    ];
+
+    assert.equal(routes.length, 35);
+    for (const [path, expected] of routes) {
+      assert.equal(normalize(path), expected, "Unexpected metric template for " + path);
+    }
+    assert.equal(normalize("//evil.example/players"), "");
+    assert.equal(normalize("players/%23ABC"), "");
+  });
+
 });

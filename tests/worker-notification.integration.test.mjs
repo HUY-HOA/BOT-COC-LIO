@@ -835,6 +835,55 @@ test("global collector blocks terminal 403 and respects Retry-After on 429", asy
   }
 });
 
+test("API rate-limit cooldown uses bounded jitter and never undercuts Retry-After", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const originalRandom = Math.random;
+  Math.random = () => 0.99;
+  try {
+    await gateway.noteCocTrackingRateLimit(0, "/players/%23ABC");
+    let state = await storage.get("coc_tracking_rate_limit");
+    assert.equal(state.strikes, 1);
+    assert.equal(state.lastDelayMs, 32940, "The first 30-second cooldown should apply the configured +9.8% jitter.");
+    assert.equal(state.route, "players");
+
+    await gateway.noteCocTrackingRateLimit(60000, "/clans/%238VV");
+    state = await storage.get("coc_tracking_rate_limit");
+    assert.equal(state.lastDelayMs, 60000, "A server-provided Retry-After duration must be a lower bound.");
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test("global collector parses Retry-After HTTP-date values", async () => {
+  const fixedNow = Date.UTC(2026, 11, 1, 12, 0, 0);
+  const retryAt = fixedNow + 5 * 60 * 1000;
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+  const mock = installCocStatusMock(429, { "Retry-After": new Date(retryAt).toUTCString() });
+  try {
+    const gateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "retry");
+    assert.equal(mock.calls, 1);
+    const state = await storage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= retryAt - 1000, "The parsed HTTP-date must be retained as a retry floor.");
+    assert.equal(await storage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    mock.restoreFetch();
+    Date.now = originalNow;
+  }
+});
+
 test("Worker schema snapshots use stable identity for War Tags and typed Player House elements", async () => {
   const storage = new MemoryStorage();
   const gateway = await instantiateGateway(storage);
