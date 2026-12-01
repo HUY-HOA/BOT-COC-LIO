@@ -1,10 +1,20 @@
-## 2026-12-01 — Merge PR #13: thông báo Player/Clan song ngữ (chỉ cập nhật GitHub)
+## 2026-12-01 — Triển khai BOT-COC-LIO v302: thông báo song ngữ Player/Clan
+
+- Worker `bot-coc-lio` chuyển sang Cloudflare version **302**: version ID `0307afb2-92af-47f6-915f-4c96629f5c03`; deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`; xác nhận **100% traffic**.
+- Bundle lấy từ `worker/index.js` trên `main`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`; source commit PR #13: `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
+- Phát hành thông báo Player/Clan Việt–Anh cho DM và owner channel; nhãn Before/After/Difference; giữ Unicode dài qua multipart; cập nhật báo cáo ngày/tuần/CWL song ngữ.
+- CI trước merge PR #13: tests run [46633402278](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402278) và secret scan [46633402288](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402288) đều đạt.
+- Kế thừa và xác nhận đủ **16/16 bindings** từ v300; giữ Durable Object `DiscordGateway`, namespace SQLite hiện tại, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`. Không đổi/reset namespace hoặc secrets.
+- Bản upload thử v301 bị thiếu bindings đã được rollback về v300 ngay; không giữ traffic trên bản đó. v302 được tạo qua Workers Versions API, chỉ deploy sau khi kiểm tra đủ 16 bindings.
+- **Còn theo dõi:** live Clash API route/permission/paging, Discord thật DM/owner, retry/nonce sau restart và đo CPU/SQLite/storage/outbox dưới tải. Đây chưa được coi là nghiệm thu chỉ từ CI.
+
+## 2026-12-01 — Merge PR #13: thông báo Player/Clan song ngữ (lúc merge chỉ cập nhật GitHub)
 
 - Squash-merge PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) vào `main`: `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
 - Chuẩn hóa thông báo Player/Clan VI–EN cho cả DM và owner channel; tách nhãn, giá trị cũ/mới/chênh lệch; giữ toàn bộ Unicode dài qua các phần Discord có đánh số.
 - Cập nhật báo cáo ngày/tuần/CWL và các nhãn endpoint/API sang song ngữ.
 - CI head PR: tests run `46633402278` thành công (regression, SQLite integration, Worker syntax, Wrangler dry-run); secret scan `46633402288` thành công.
-- **Không deploy:** production vẫn v300, 100% traffic. Release gates còn mở: live Clash API từng route, Discord thật DM/owner, xác minh tương thích dữ liệu SQLite v300 và đo tài nguyên dưới tải.
+- Tại thời điểm merge, production vẫn v300; phần phát hành sau đó được ghi trong mục triển khai v302 bên trên. Live Clash API từng route, Discord thật DM/owner, xác minh SQLite và đo tài nguyên vẫn là các mục nghiệm thu còn mở.
 
 ## 2026-12-01 — Sửa bố cục thông báo Player/Clan và phát hành BOT-COC-LIO v300
 
