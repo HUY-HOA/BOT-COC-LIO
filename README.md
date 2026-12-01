@@ -24,15 +24,17 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 
 ## Đặc tả tổng thể
 
-- [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương: giữ toàn bộ 20 chương yêu cầu gốc và hợp nhất thêm kiến trúc Discord/Guild, song ngữ và bố cục ảnh, schema động, paging, outbox không mất thông báo, AI service độc lập, trạng thái thực tế và các cổng nghiệm thu. Đây là tài liệu yêu cầu, không phải bằng chứng chức năng đã triển khai.
+- [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương, giữ đủ 20 chương yêu cầu gốc và bổ sung các quy tắc vận hành, schema động, phân trang, outbox và cổng nghiệm thu. Phiên bản này **không tích hợp AI** và không phụ thuộc AI API/service.
 
 ## Đặc tả theo dõi toàn bộ API
 
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Prototype no-loss notification và recursive schema diff có 31 test đạt ở nhánh [feature/notification-chunking-safe](https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notification-chunking-safe); prototype chưa tích hợp vào Worker production.
-- Đây là đặc tả/audit/prototype, **không phải bằng chứng collector API-wide đã được triển khai**. Worker v298 vẫn là baseline.
+- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; code nhánh hiện có báo cáo ngày, báo cáo CWL theo mùa (chỉ sau khi toàn bộ mùa kết thúc) và báo cáo tuần theo từng Player/Clan, đều dùng durable outbox multipart.
+- Bản ứng viên đã sửa logic Player rời/chuyển Clan khi profile thành công không còn trường `clan`; đã thêm kho Battle Log bền vững ngoài cửa sổ 30 trận gần đây, dedupe, lưu mặc định 365 ngày và API đọc phân trang được bảo vệ.
+- CI tại code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests + 4/4 isolated Durable Object SQLite tests đạt**, Worker syntax check, Wrangler local dry-run và full-history secret scan thành công (runs `46606170826` và `46606170703`). Đây vẫn là mock/local verification, không phải E2E production.
+- PR #8 vẫn là nhánh thử nghiệm Draft, chưa merge/deploy. Live Clash API, Discord thật, compatibility trên dữ liệu SQLite production v298 và đo tài nguyên dưới tải thật vẫn là release gates. Worker production v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
@@ -74,3 +76,13 @@ Xem [CHANGELOG.md](CHANGELOG.md) để biết lịch sử phiên bản và [TODO
 ## Quy chuẩn tài sản hình ảnh dùng chung
 
 BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tài sản hình ảnh và thương hiệu](https://github.com/HUY-HOA/COC-LIO/blob/main/docs/QUY_CHUAN_NGUON_TAI_SAN_HINH_ANH.md). Với tài sản Clash of Clans, chỉ dùng nguồn Supercell chính thức trong phạm vi Fan Content Policy; không dùng ảnh lấy từ nguồn cộng đồng hoặc nguồn re-upload không xác minh.
+
+
+## Bản triển khai thử nghiệm — theo dõi API và thông báo không mất dữ liệu
+
+- Nhánh kiểm thử riêng: `work/spec-completion-main-reconciled`.
+- Worker thử nghiệm bổ sung snapshot JSON đệ quy theo endpoint, catalogue toàn cục, ranking cấu hình, thu thập các vòng CWL/War Tag, phân trang War Log/Capital Raid và outbox chia phần có thể tiếp tục sau restart.
+- Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
+- Đã bổ sung event history riêng cho thay đổi catalogue/ranking toàn cục, chống trùng và đưa các sự kiện đó vào báo cáo ngày của kênh owner; báo cáo cũng tổng hợp Player/Clan, schema/ranking và metrics Clash API theo route template/mã HTTP/độ trễ, dùng multipart outbox và retry cùng nonce sau restart.
+- GitHub Actions tại commit kiểm thử mới nhất: **69/69 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
+- Worker production vẫn là **v298**; nhánh này chưa được triển khai.

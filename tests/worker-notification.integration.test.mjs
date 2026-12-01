@@ -1,0 +1,1865 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { readFile, writeFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+globalThis.crypto ??= webcrypto;
+globalThis.DurableObject ??= class DurableObject {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+};
+
+const workerSource = await readFile(new URL("../worker/index.js", import.meta.url), "utf8");
+const cloudflareImport = 'import { DurableObject } from "cloudflare:workers";';
+assert.ok(workerSource.includes(cloudflareImport), "Worker bundle should declare its Cloudflare DurableObject import.");
+const tempWorkerPath = join(tmpdir(), "bot-coc-lio-worker-test-" + process.pid + ".mjs");
+await writeFile(tempWorkerPath, workerSource.replace(cloudflareImport, "const DurableObject = globalThis.DurableObject;"), "utf8");
+const { DiscordGateway } = await import(pathToFileURL(tempWorkerPath).href);
+await unlink(tempWorkerPath);
+
+
+if (DiscordGateway) {
+const GUILD = "123456789012345678";
+const SUBSCRIBER = "234567890123456789";
+const SUBSCRIBER_CHANNEL = "345678901234567890";
+const OWNER_CHANNEL = "456789012345678901";
+const DM_CHANNEL = "567890123456789012";
+const PLAYER_TAG = "#2PP";
+
+class MemoryStorage {
+  constructor(seed = {}) {
+    this.values = new Map(Object.entries(seed));
+  }
+  async get(key) {
+    if (Array.isArray(key)) {
+      const result = new Map();
+      for (const name of key) if (this.values.has(name)) result.set(name, this.values.get(name));
+      return result;
+    }
+    return this.values.get(key);
+  }
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      for (const [name, item] of Object.entries(key)) this.values.set(name, item);
+      return;
+    }
+    this.values.set(key, value);
+  }
+  async delete(keys) {
+    if (Array.isArray(keys)) {
+      let deleted = false;
+      for (const key of keys) deleted = this.values.delete(key) || deleted;
+      return deleted;
+    }
+    return this.values.delete(keys);
+  }
+  async list(options = {}) {
+    const prefix = String(options.prefix || "");
+    const startAfter = String(options.startAfter || "");
+    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : Number.MAX_SAFE_INTEGER;
+    const rows = [...this.values.entries()]
+      .filter(([key]) => key.startsWith(prefix) && (!startAfter || key > startAfter))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, limit);
+    return new Map(rows);
+  }
+}
+
+function makeContext(storage) {
+  let ready = Promise.resolve();
+  const ctx = {
+    storage,
+    blockConcurrencyWhile(operation) {
+      ready = Promise.resolve().then(operation);
+      return ready;
+    }
+  };
+  return { ctx, ready: () => ready };
+}
+
+async function instantiateGateway(storage, extraEnv = {}) {
+  const { ctx, ready } = makeContext(storage);
+  const gateway = new DiscordGateway(ctx, { DISCORD_BOT_TOKEN: "LOCAL_TEST_TOKEN_ONLY", ...extraEnv });
+  await ready();
+  return gateway;
+}
+
+function installDiscordMock(fetchPlan = []) {
+  const calls = [];
+  const plan = [...fetchPlan];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const method = String(init.method || "GET").toUpperCase();
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+    if (url.pathname.endsWith("/users/@me/channels") && method === "POST") {
+      return Response.json({ id: DM_CHANNEL }, { status: 200 });
+    }
+    const match = url.pathname.match(/\/channels\/(\d{16,22})\/messages$/);
+    if (match && method === "POST") {
+      calls.push({ channelId: match[1], body });
+      const status = plan.length ? plan.shift() : 200;
+      if (status >= 400) return Response.json({ message: "mock Discord failure" }, { status });
+      return Response.json({ id: String(900000000000000000 + calls.length) }, { status: 200 });
+    }
+    throw new Error("Unexpected mocked Discord request: " + method + " " + url.pathname);
+  };
+  return {
+    calls,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+class FailingAtomicStorage extends MemoryStorage {
+  async put(key, value) {
+    if (arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)) {
+      const names = Object.keys(key);
+      if (names.some((name) => name.startsWith("change_alert_outbox:")) &&
+          names.some((name) => name.startsWith("tracked_player_history") || name.startsWith("tracked_clan_history"))) {
+        throw new Error("simulated atomic commit failure");
+      }
+    }
+    return super.put(key, value);
+  }
+}
+
+function installCocCatalogueMock() {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, after: url.searchParams.get("after") || "" });
+    if (url.pathname === "/v1/leagues") {
+      if (!url.searchParams.get("after")) {
+        return Response.json({
+          items: [{ id: 29000022, name: "Legend League", iconUrls: { small: "https://example.test/legend.png" } }],
+          paging: { cursors: { after: "PAGE_TWO_CURSOR" } }
+        }, { status: 200 });
+      }
+      if (url.searchParams.get("after") === "PAGE_TWO_CURSOR") {
+        return Response.json({
+          items: [{ id: 29000023, name: "Master League", customRuntimeField: false }],
+          paging: { cursors: {} }
+        }, { status: 200 });
+      }
+    }
+    throw new Error("Unexpected mocked Clash API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+function installCocRankingMock() {
+  const requests = [];
+  let version = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requests.push({ path: url.pathname, query: url.search });
+    if (url.pathname === "/v1/locations/global/rankings/players") {
+      version += 1;
+      const rank = version === 1 ? 5 : 2;
+      return Response.json({
+        items: [{
+          tag: PLAYER_TAG,
+          name: "Ranking Player",
+          rank,
+          previousRank: version === 1 ? 6 : 5,
+          expLevel: 120,
+          trophies: 5800
+        }],
+        paging: { cursors: {} }
+      }, { status: 200 });
+    }
+    throw new Error("Unexpected mocked ranking API request: " + url.pathname + "?" + url.search);
+  };
+  return {
+    requests,
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+function installCocStatusMock(status, headers = {}) {
+  let calls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ message: "mock API status " + status }, { status, headers });
+  };
+  return {
+    get calls() { return calls; },
+    restoreFetch() {
+      globalThis.fetch = originalFetch;
+    }
+  };
+}
+
+async function configureOwner(gateway, locale = "en") {
+  await gateway.setOwnerAccessGuildId(GUILD);
+  await gateway.setOwnerNotificationChannel(OWNER_CHANNEL);
+  await gateway.setOwnerNotificationLocale(locale);
+}
+
+function messageText(messageBody) {
+  const result = [];
+  const walk = (component) => {
+    if (!component || typeof component !== "object") return;
+    if (component.type === 10 && typeof component.content === "string") result.push(component.content);
+    for (const child of Array.isArray(component.components) ? component.components : []) walk(child);
+  };
+  for (const component of Array.isArray(messageBody?.components) ? messageBody.components : []) walk(component);
+  return result.join("\n");
+}
+
+function makeChanges(count, valueSize = 86) {
+  const oldValue = "old-" + "x".repeat(valueSize);
+  const newValue = "new-" + "y".repeat(valueSize);
+  return Array.from({ length: count }, (_, index) => ({
+    key: "test.field." + index,
+    type: "text",
+    labelVi: "Trường kiểm thử " + String(index).padStart(3, "0"),
+    labelEn: "Test field " + String(index).padStart(3, "0"),
+    before: oldValue + "-" + index,
+    after: newValue + "-" + index
+  }));
+}
+
+function makeSubscriberContent(count) {
+  return [
+    "🔔 **Báo cáo người đăng ký**",
+    ...Array.from({ length: count }, (_, index) =>
+      "• DM_FIELD_" + String(index).padStart(3, "0") + ": trước-" + "a".repeat(70) + " → sau-" + "b".repeat(70)
+    )
+  ].join("\n");
+}
+
+async function queuePlayerEvent(gateway, storage, changes, subscriberCount = changes.length) {
+  const subscriber = {
+    userId: SUBSCRIBER,
+    username: "subscriber",
+    displayName: "Subscriber",
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    preferences: {},
+    content: makeSubscriberContent(subscriberCount)
+  };
+  await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    subscribers: [{
+      userId: SUBSCRIBER,
+      username: "subscriber",
+      displayName: "Subscriber",
+      channelId: SUBSCRIBER_CHANNEL,
+      locale: "vi",
+      preferences: {},
+      addedAt: Date.now()
+    }]
+  });
+  return gateway.queueChangeNotification({
+    kind: "player",
+    guildId: GUILD,
+    tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL,
+    entityName: "Test Player",
+    subscribers: [subscriber],
+    locale: "vi",
+    content: subscriber.content,
+    changes,
+    previousLastPollAt: 1000,
+    previousSnapshot: { version: 1 },
+    nextSnapshot: { version: 2 },
+    batchIndex: 0,
+    batchCount: 1
+  });
+}
+
+async function drainOutbox(storage, gateway, maxRestarts = 20) {
+  let current = gateway;
+  for (let turn = 0; turn < maxRestarts; turn += 1) {
+    await current.flushChangeNotificationOutbox();
+    const pending = await storage.list({ prefix: "change_alert_outbox:" });
+    if (pending.size === 0) return;
+    current = await instantiateGateway(storage);
+  }
+  assert.fail("Outbox did not drain within the bounded restart test window.");
+}
+
+function messagesFor(calls, channelId) {
+  return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
+}
+
+test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await queuePlayerEvent(gateway, storage, makeChanges(250, 8), 250);
+
+    const outbox = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(outbox.size, 1);
+    const item = [...outbox.values()][0];
+    const dm = item.targets.find((target) => target.kind === "dm");
+    const owner = item.targets.find((target) => target.kind === "owner_channel");
+    assert.ok(dm);
+    assert.ok(owner);
+    assert.match(dm.content, /Báo cáo người đăng ký/);
+    assert.match(dm.content, /Bạn nhận thông báo riêng/);
+    assert.equal(owner.locale, "en");
+    assert.match(owner.content, /Player data changed/);
+    assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
+
+    await gateway.flushChangeNotificationOutbox();
+    const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(pendingEntries.size, 1, "the dispatcher must checkpoint the large report when its per-pass send budget is reached");
+    const [pendingKey, afterFirstPass] = [...pendingEntries.entries()][0];
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex > 0));
+    assert.ok(afterFirstPass.targets.some((target) => target.partIndex < target.partCount));
+    const restarted = await instantiateGateway(storage);
+    await drainOutbox(storage, restarted);
+
+    const dmMessages = messagesFor(mock.calls, DM_CHANNEL);
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
+    assert.ok(dmMessages.length > 5, "DM report should be split into more than five parts");
+    assert.ok(ownerMessages.length > 5, "owner report should be split into more than five parts");
+    assert.ok(dmMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
+    assert.ok(ownerMessages.every((text) => /\(\d+\/\d+\)/.test(text)));
+
+    const allDmText = dmMessages.join("\n");
+    const allOwnerText = ownerMessages.join("\n");
+    for (let index = 0; index < 120; index += 1) {
+      assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
+      assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
+    }
+    assert.ok(dmMessages.every((text) => text.includes("Dữ liệu người chơi thay đổi")));
+    assert.ok(ownerMessages.every((text) => text.includes("Player data changed")));
+    assert.ok(!allDmText.includes("Test field "));
+    assert.ok(!allOwnerText.includes("Trường kiểm thử "));
+    assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Worker retries the same failed part with the same nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Retry Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Báo cáo nền",
+      changes: makeChanges(2),
+      previousLastPollAt: 2000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    let entries = await storage.list({ prefix: "change_alert_outbox:" });
+    assert.equal(entries.size, 1);
+    let [key, item] = [...entries.entries()][0];
+    let target = item.targets.find((value) => value.kind === "owner_channel");
+    assert.equal(target.partIndex, 0);
+    const failedNonce = target.nonce;
+    assert.ok(failedNonce);
+    target.nextAttemptAt = 0;
+    item.nextAttemptAt = 0;
+    item.targets = item.targets.map((value) => value.id === target.id ? target : value);
+    await storage.put(key, item);
+
+    const restarted = await instantiateGateway(storage);
+    await restarted.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("event history and outbox do not partially commit when the atomic write fails", async () => {
+  const storage = new FailingAtomicStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    await assert.rejects(gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Atomic Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Atomic test event",
+      changes: makeChanges(2),
+      previousLastPollAt: 3000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    }), /simulated atomic commit failure/);
+    assert.equal(await storage.get(historyKey), undefined);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("sharded Player history retains more than the legacy 50-event mirror for 90 days", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const total = 60;
+    for (let index = 0; index < total; index += 1) {
+      await gateway.queueChangeNotification({
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        channelId: SUBSCRIBER_CHANNEL,
+        entityName: "History Player",
+        subscribers: [],
+        locale: "vi",
+        content: "🔔 History event " + index,
+        changes: makeChanges(1).map((change) => ({ ...change, key: change.key + "." + index })),
+        previousLastPollAt: 4000 + index,
+        previousSnapshot: { revision: index },
+        nextSnapshot: { revision: index + 1 },
+        batchIndex: 0,
+        batchCount: 1
+      });
+    }
+    const legacyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const legacyMirror = await storage.get(legacyKey);
+    assert.equal(legacyMirror.length, 50, "legacy history remains a bounded compatibility mirror");
+    const eventRows = await storage.list({
+      prefix: "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":"
+    });
+    assert.equal(eventRows.size, total);
+    const history = await gateway.getTrackedPlayerHistory(GUILD, PLAYER_TAG);
+    assert.equal(history.length, total, "new history reader must combine all per-event rows and the legacy mirror");
+    assert.deepEqual(history.map((event) => event.detectedAt), [...history.map((event) => event.detectedAt)].sort((a, b) => a - b));
+    assert.equal(new Set(history.map((event) => event.eventId)).size, total);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("pending v298 legacy target migrates as one exact part without re-rendering", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    const eventId = "0123456789abcdef01234567";
+    const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+    const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
+    const legacyContent = "🔔 Legacy v298 content\n• This exact already-rendered line must not be changed.";
+    await storage.put(historyKey, [{
+      eventId,
+      outboxKey,
+      detectedAt: Date.now(),
+      content: legacyContent,
+      changes: [],
+      deliveryStatus: "pending"
+    }]);
+    await storage.put(outboxKey, {
+      version: 2,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      content: legacyContent,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: legacyContent,
+        state: "pending",
+        attempts: 2,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }],
+      historyKey,
+      createdAt: Date.now(),
+      attempts: 2,
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 1);
+    assert.equal(messageText(mock.calls[0].body), legacyContent);
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+    const history = await storage.get(historyKey);
+    assert.equal(history[0].deliveryStatus, "delivered");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+test("global catalogue collector resumes a paged scan after restart and publishes only complete snapshots", async () => {
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+  const mock = installCocCatalogueMock();
+  try {
+    const firstGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const first = await firstGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(first.state, "partial");
+    assert.equal(first.checkedPages, 1);
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].after, "");
+    assert.equal(await storage.get("coc_api_snapshot:global:leagues:head"), undefined);
+
+    const savedState = await storage.get("global_api_catalogue_state");
+    assert.equal(savedState.jobs.leagues.progress.pages.length, 1);
+    assert.equal(savedState.jobs.leagues.progress.cursor, "PAGE_TWO_CURSOR");
+    assert.ok((await storage.list({ prefix: "global_api_page:leagues:" })).size > 0);
+
+    const restartedGateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const second = await restartedGateway.pollGlobalApiCatalogueBatch();
+    assert.equal(second.state, "complete");
+    assert.equal(second.pageCount, 2);
+    assert.equal(mock.requests.length, 2);
+    assert.equal(mock.requests[1].after, "PAGE_TWO_CURSOR");
+
+    const head = await storage.get("coc_api_snapshot:global:leagues:head");
+    assert.ok(head);
+    assert.equal(head.complete, true);
+    const keys = Array.from({ length: head.chunkCount }, (_, index) =>
+      "coc_api_snapshot:global:leagues:v:" + head.currentVersion + ":" + String(index).padStart(3, "0")
+    );
+    const chunks = await storage.get(keys);
+    const snapshot = JSON.parse(keys.map((key) => chunks.get(key)).join(""));
+    assert.equal(snapshot.complete, true);
+    assert.equal(snapshot.pageCount, 2);
+    assert.deepEqual(snapshot.items.map((item) => item.id), [29000022, 29000023]);
+    assert.equal(snapshot.items[1].customRuntimeField, false);
+    assert.equal(snapshot.pageMetadata.length, 2);
+
+    const registry = await storage.get("coc_api_snapshot:global:leagues:fields");
+    assert.ok(registry.some((row) => row.path === "items[].customRuntimeField" && row.types.includes("boolean")));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_detail_29000022"));
+    assert.ok((await storage.get("global_api_catalogue_state")).definitions.some((item) => item.key === "league_seasons_29000022"));
+    assert.equal((await storage.list({ prefix: "global_api_page:leagues:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
+test("owner-configured rankings poll only selected routes and emit RANK_CHANGED events", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{
+        key: "leagues",
+        path: "/leagues?limit=50",
+        intervalMs: 7 * 24 * 60 * 60 * 1000,
+        expand: "leagues"
+      }],
+      jobs: {
+        leagues: { nextPollAt: now + 24 * 60 * 60 * 1000 }
+      }
+    }
+  });
+  const mock = installCocRankingMock();
+  try {
+    const gateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const saved = await gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 12
+    }]);
+    assert.deepEqual(saved, [{ locationId: "global", rankingType: "players", intervalHours: 12, enabled: true }]);
+    assert.deepEqual(await gateway.getOwnerRankingConfigurations(), saved);
+    await assert.rejects(gateway.setOwnerRankingConfigurations([{
+      locationId: "global",
+      rankingType: "players",
+      intervalHours: 2
+    }]), /interval/);
+
+    const baseline = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(baseline.state, "complete");
+    assert.equal(baseline.endpoint, "rank_p_global");
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].path, "/v1/locations/global/rankings/players");
+    const firstState = await storage.get("global_api_catalogue_state");
+    assert.ok(firstState.definitions.some((item) => item.key === "rank_p_global"));
+    assert.ok(!firstState.definitions.some((item) => item.key === "rank_c_global"));
+
+    firstState.jobs.rank_p_global.nextPollAt = 0;
+    await storage.put("global_api_catalogue_state", firstState);
+    const changed = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(changed.state, "complete");
+    assert.equal(mock.requests.length, 2);
+
+    const globalHistory = await storage.list({ prefix: "global_api_history_event:" });
+    const rankEvent = [...globalHistory.values()]
+      .flatMap((event) => Array.isArray(event.changes) ? event.changes : [])
+      .find((change) => String(change.key || "").includes("RANK_CHANGED"));
+    assert.ok(rankEvent);
+    assert.equal(rankEvent.before, "5");
+    assert.equal(rankEvent.after, "2");
+    assert.match(rankEvent.key, /\.rank\.RANK_CHANGED$/);
+    const pending = await storage.get("coc_api_snapshot:global:rank_p_global:pending_schema");
+    assert.ok(!Array.isArray(pending) || pending.length === 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("Worker delivers an oversized single API field across continuation parts without losing Unicode", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const fullValue = "START-" + "🧙".repeat(1200) + "-END";
+    await gateway.queueChangeNotification({
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Long Field Player",
+      subscribers: [],
+      locale: "vi",
+      content: "🔔 Placeholder",
+      changes: [{
+        key: "test.extended_field",
+        type: "text",
+        labelVi: "Trường dữ liệu dài",
+        labelEn: "Long API field",
+        before: "old",
+        after: fullValue
+      }],
+      previousLastPollAt: 9000,
+      previousSnapshot: { version: 1 },
+      nextSnapshot: { version: 2 },
+      batchIndex: 0,
+      batchCount: 1
+    });
+
+    const queued = [...(await storage.list({ prefix: "change_alert_outbox:" })).values()][0];
+    assert.ok(queued, "the long-field event must be stored in the outbox");
+    const queuedOwner = queued.targets.find((target) => target.kind === "owner_channel");
+    const queuedVisibleContent = String(queuedOwner?.content || "").replaceAll("\\-", "-");
+    assert.ok(queuedVisibleContent.includes(fullValue), "the complete Unicode value must survive rendering before chunking");
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
+    assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
+    assert.ok(ownerMessages.every((message) => message.length <= 1700));
+    assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
+
+    const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("→ "));
+    assert.ok(firstValueLine, "the first message must include the field label and value");
+    const fragments = [
+      firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
+      ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
+    ];
+    const reconstructed = fragments.join("").replaceAll("\\-", "-");
+    assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
+    assert.ok(reconstructed.endsWith("-END"));
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+
+
+test("global collector blocks terminal 403 and respects Retry-After on 429", async () => {
+  const makeState = () => new MemoryStorage({
+    global_api_catalogue_state: {
+      version: 1,
+      cursor: 0,
+      sequence: 0,
+      definitions: [{ key: "leagues", path: "/leagues?limit=50", intervalMs: 7 * 24 * 60 * 60 * 1000, expand: "leagues" }],
+      jobs: {}
+    }
+  });
+
+  const forbiddenStorage = makeState();
+  const forbiddenMock = installCocStatusMock(403);
+  try {
+    const gateway = await instantiateGateway(forbiddenStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "blocked");
+    assert.equal(forbiddenMock.calls, 1);
+    const state = await forbiddenStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 23 * 60 * 60 * 1000);
+    assert.equal(await forbiddenStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    forbiddenMock.restoreFetch();
+  }
+
+  const limitedStorage = makeState();
+  const limitedMock = installCocStatusMock(429, { "Retry-After": "300" });
+  try {
+    const gateway = await instantiateGateway(limitedStorage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "retry");
+    assert.equal(limitedMock.calls, 1);
+    const state = await limitedStorage.get("global_api_catalogue_state");
+    assert.ok(state.jobs.leagues.nextAttemptAt >= Date.now() + 295000);
+    assert.equal(await limitedStorage.get("coc_api_snapshot:global:leagues:head"), undefined);
+  } finally {
+    limitedMock.restoreFetch();
+  }
+});
+
+test("Worker schema snapshots use stable identity for War Tags and typed Player House elements", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const firstWar = { rounds: [{ warTags: ["#2PP", "#8VV"] }] };
+  const nextWar = { rounds: [{ warTags: ["#8VV", "#2PP"] }] };
+  const firstProfile = {
+    playerHouseElements: [
+      { type: "roof", id: 7, name: "Decoration", level: 1 },
+      { type: "ground", id: 7, name: "Decoration", level: 2 }
+    ]
+  };
+  const nextProfile = {
+    playerHouseElements: [
+      { type: "ground", id: 7, name: "Decoration", level: 2 },
+      { type: "roof", id: 7, name: "Decoration", level: 1 }
+    ]
+  };
+
+  await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", firstWar, true);
+  await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", firstProfile, true);
+  const warChanges = await gateway.captureApiResponseSnapshot("clan", GUILD, PLAYER_TAG, "cwlgroup", nextWar, true);
+  const playerChanges = await gateway.captureApiResponseSnapshot("player", GUILD, PLAYER_TAG, "profile", nextProfile, true);
+
+  assert.equal(warChanges.length, 0, "War Tag ordering is not a data change");
+  assert.equal(playerChanges.length, 0, "Player House elements use (type, id), not array position or name alone");
+});
+
+test("global API schema removal history distinguishes separate disappearance cycles", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 0, 0, 0);
+  Date.now = () => clock++;
+
+  try {
+    const initial = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", { customField: "present" }, true
+    );
+    assert.equal(initial.length, 0);
+
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
+    const firstRemovalBatch = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", {}, true
+    );
+    const firstRemoval = firstRemovalBatch.find((change) =>
+      String(change.apiSchemaEventKey || "").startsWith("schema-removed|")
+    );
+    assert.ok(firstRemoval, "the first disappearance must emit a schema-removal event");
+
+    const firstPersist = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", [firstRemoval], Date.now()
+    );
+    assert.equal(firstPersist.persisted, 1);
+    await gateway.acknowledgeApiSchemaChanges(
+      "global", "", "", "labels_players", [firstRemoval.apiSchemaEventKey]
+    );
+
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", { customField: "present" }, true
+    );
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
+    const secondRemovalBatch = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", {}, true
+    );
+    const secondRemoval = secondRemovalBatch.find((change) =>
+      String(change.apiSchemaEventKey || "").startsWith("schema-removed|")
+    );
+    assert.ok(secondRemoval, "the second disappearance must emit a schema-removal event");
+    assert.notEqual(
+      secondRemoval.apiSchemaEventKey,
+      firstRemoval.apiSchemaEventKey,
+      "a later disappearance cycle must not reuse the earlier event identity"
+    );
+
+    const secondPersist = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", [secondRemoval], Date.now()
+    );
+    const secondReplay = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", [secondRemoval], Date.now()
+    );
+    assert.equal(secondPersist.persisted, 1);
+    assert.equal(secondReplay.persisted, 0);
+    assert.equal(secondReplay.duplicate, 1);
+
+    const history = await storage.list({ prefix: "global_api_history_event:" });
+    assert.equal(history.size, 2);
+    assert.equal(new Set([...history.values()].map((event) => event.eventId)).size, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("report outbox cleanup expires delivered reports but keeps pending and active reports", async () => {
+  const storage = new MemoryStorage();
+  const originalNow = Date.now;
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  Date.now = () => now;
+  const old = now - 100 * 24 * 60 * 60 * 1000;
+  const recent = now - 10 * 24 * 60 * 60 * 1000;
+  const activeCwlKey = "cwl_season_report_outbox:" + GUILD + ":8VV:ACTIVE";
+  try {
+    await storage.put("tracking_daily_report_outbox:2026-07-01", {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put("tracking_daily_report_outbox:2026-07-02", {
+      status: "pending", createdAt: old, nextAttemptAt: now + 1000
+    });
+    await storage.put("tracking_weekly_entity_report_outbox:2026-11-16", {
+      status: "delivered", createdAt: recent, deliveredAt: recent
+    });
+    await storage.put("cwl_season_report_outbox:" + GUILD + ":8VV:OLD", {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put(activeCwlKey, {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put("cwl_season_report_active_outbox_key", activeCwlKey);
+
+    const gateway = await instantiateGateway(storage);
+    const result = await gateway.cleanupTrackingReportOutboxesBatch();
+    assert.equal(result.deleted, 2);
+    assert.equal(result.retentionDays, 90);
+    assert.equal(await storage.get("tracking_daily_report_outbox:2026-07-01"), undefined);
+    assert.ok(await storage.get("tracking_daily_report_outbox:2026-07-02"));
+    assert.ok(await storage.get("tracking_weekly_entity_report_outbox:2026-11-16"));
+    assert.equal(await storage.get("cwl_season_report_outbox:" + GUILD + ":8VV:OLD"), undefined);
+    assert.ok(await storage.get(activeCwlKey));
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("report outbox cleanup cursor finishes exact and multi-page batches", async () => {
+  const storage = new MemoryStorage();
+  const originalNow = Date.now;
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  Date.now = () => now;
+  const old = now - 100 * 24 * 60 * 60 * 1000;
+  try {
+    for (let index = 0; index < 51; index++) {
+      const suffix = String(index).padStart(3, "0");
+      await storage.put("tracking_daily_report_outbox:old-" + suffix, {
+        status: "delivered",
+        createdAt: old,
+        deliveredAt: old
+      });
+    }
+    const gateway = await instantiateGateway(storage);
+    const first = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(first.deleted, 50);
+    assert.equal(await storage.get("tracking_daily_report_cleanup_cursor"), "tracking_daily_report_outbox:old-049");
+
+    const second = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(second.deleted, 1);
+    assert.equal(await storage.get("tracking_daily_report_cleanup_cursor"), undefined);
+
+    const third = await gateway.cleanupTrackingReportOutboxesBatch(50);
+    assert.equal(third.deleted, 0);
+    assert.equal(third.scanned, 0);
+    assert.equal((await storage.list({ prefix: "tracking_daily_report_outbox:" })).size, 0);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("tracked Player polling fetches current and previous Ranked League Groups from profile identifiers", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    const gateway = await instantiateGateway(storage);
+    const seed = await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Ranked Player" },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+    assert.equal(seed.added, true);
+
+    const requests = [];
+    let pollStage = 0;
+    gateway.cocTrackingRequest = async (path) => {
+      requests.push(path);
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return {
+          tag: PLAYER_TAG,
+          name: "Ranked Player",
+          currentLeagueGroupTag: "#2P2",
+          currentLeagueSeasonId: 202612,
+          previousLeagueGroupTag: "#8VV",
+          previousLeagueSeasonId: 202611,
+          trophies: 5800
+        };
+      }
+      if (path.endsWith("/battlelog")) return { items: [] };
+      if (path.endsWith("/leaguehistory")) return { items: [] };
+      if (path.startsWith("/leaguegroup/")) {
+        const current = path.includes("/%232P2/");
+        return {
+          members: [{
+            playerTag: PLAYER_TAG,
+            playerName: "Ranked Player",
+            clanTag: "#8VV",
+            clanName: "LIO Clan",
+            leagueTrophies: current ? (pollStage ? 6220 : 6120) : 5980,
+            attackWinCount: current ? (pollStage ? 9 : 8) : 7,
+            attackLoseCount: 2,
+            defenseWinCount: current ? 3 : 2,
+            defenseLoseCount: 1
+          }],
+          attackLogs: [
+            {
+              opponentPlayerTag: current ? "#P9Q" : "#2PP",
+              opponentName: current ? "Opponent Current" : "Opponent Previous",
+              stars: 3,
+              destructionPercentage: 100,
+              trophies: 40,
+              creationTime: current ? "2026-12-01T10:00:00.000Z" : "2026-11-01T10:00:00.000Z"
+            },
+            ...(current && pollStage ? [{
+              opponentPlayerTag: "#2PP",
+              opponentName: "New Ranked Opponent",
+              stars: 2,
+              destructionPercentage: 88,
+              trophies: 25,
+              creationTime: "2026-12-01T16:05:00.000Z"
+            }] : [])
+          ],
+          defenseLogs: []
+        };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    const result = await gateway.pollTrackedPlayersBatch();
+    assert.equal(result.checked, 1);
+    const groupPaths = requests.filter((path) => path.startsWith("/leaguegroup/"));
+    assert.equal(groupPaths.length, 2);
+    assert.ok(groupPaths.includes("/leaguegroup/%232P2/202612?playerTag=%232PP"));
+    assert.ok(groupPaths.includes("/leaguegroup/%238VV/202611?playerTag=%232PP"));
+
+    const record = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+    assert.equal(record.snapshot.rankedLeagueGroups.length, 2);
+    assert.deepEqual(
+      record.snapshot.rankedLeagueGroups.map((group) => group.slot).sort(),
+      ["current", "previous"]
+    );
+    assert.ok(record.snapshot.rankedLeagueGroups.some((group) => group.members?.[0]?.leagueTrophies === 6120));
+    assert.ok(record.snapshot.rankedLeagueGroups.some((group) => group.members?.[0]?.leagueTrophies === 5980));
+    assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:2P2:202612"));
+    assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:8VV:202611"));
+
+    // A later poll should detect changed member stats and a newly recorded attack.
+    clock += 6 * 60 * 60 * 1000 + 1000;
+    pollStage = 1;
+    requests.length = 0;
+    const later = await gateway.pollTrackedPlayersBatch();
+    assert.equal(later.checked, 1);
+    assert.equal(requests.filter((path) => path.startsWith("/leaguegroup/")).length, 2);
+    const updated = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+    const currentGroup = updated.snapshot.rankedLeagueGroups.find((group) => group.slot === "current");
+    assert.equal(currentGroup.members[0].leagueTrophies, 6220);
+    assert.equal(updated.snapshot.tag, PLAYER_TAG);
+    assert.equal(currentGroup.attackLogs.length, 2);
+
+    const history = await storage.list({
+      prefix: "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":"
+    });
+    const historyChanges = [...history.values()].flatMap((event) => event.changes || []);
+    assert.ok(historyChanges.some((change) => change.key.endsWith(".leagueTrophies")));
+    assert.ok(historyChanges.some((change) => change.key.includes(".attackLogs.")));
+
+    // A second pass inside the interval must not request the same groups again.
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.startsWith("/leaguegroup/")).length, 0);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("Ranked League Group failures use retry backoff instead of a six-hour success cooldown", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Ranked Retry Player" },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+
+    let failRanked = true;
+    let rankedCalls = 0;
+    gateway.cocTrackingRequest = async (path) => {
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return {
+          tag: PLAYER_TAG,
+          name: "Ranked Retry Player",
+          currentLeagueGroupTag: "#2P2",
+          currentLeagueSeasonId: 202612,
+          trophies: 5800
+        };
+      }
+      if (path.endsWith("/battlelog") || path.endsWith("/leaguehistory")) return { items: [] };
+      if (path.startsWith("/leaguegroup/")) {
+        rankedCalls++;
+        if (failRanked) {
+          const error = new Error("mock forbidden ranked endpoint");
+          error.status = 403;
+          error.code = "COC_HTTP_403";
+          throw error;
+        }
+        return { members: [], attackLogs: [], defenseLogs: [] };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    const first = await gateway.pollTrackedPlayersBatch();
+    assert.equal(first.checked, 1);
+    assert.equal(rankedCalls, 1);
+    const key = "coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:2P2:202612";
+    const failedState = await storage.get(key);
+    assert.equal(failedState.lastSuccessAt, 0);
+    assert.equal(failedState.attempts, 1);
+    assert.equal(failedState.lastErrorCode, "COC_HTTP_403");
+    assert.equal(failedState.nextAttemptAt, clock + 24 * 60 * 60 * 1000);
+
+    // The six-hour success interval alone must not make a failed route appear successful.
+    clock += 6 * 60 * 60 * 1000 + 1000;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(rankedCalls, 1, "terminal 403 should respect the longer retry interval");
+
+    // Retry becomes due at the persisted retryAt even though there is no prior success timestamp.
+    clock = failedState.nextAttemptAt;
+    failRanked = false;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(rankedCalls, 2);
+    const recoveredState = await storage.get(key);
+    assert.equal(recoveredState.lastSuccessAt, clock);
+    assert.equal(recoveredState.nextAttemptAt, 0);
+    assert.equal(recoveredState.attempts, 0);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const reportNow = Date.UTC(2026, 11, 6, 17, 10, 0);
+    Date.now = () => reportNow;
+    const weekStartAt = Date.UTC(2026, 10, 30, 0, 0, 0) - 7 * 60 * 60 * 1000;
+    const weekEvents = [
+      {
+        key: "tracked_player_history_event:" + GUILD + ":#P2P:0001",
+        event: {
+          eventId: "111111111111111111111111",
+          kind: "player",
+          guildId: GUILD,
+          tag: "#P2P",
+          entityName: "Player Two",
+          detectedAt: weekStartAt + 3600000,
+          changes: [
+            { key: "player.trophies", labelEn: "Trophies", labelVi: "Cúp", before: 5000, after: 5100 },
+            { key: "player.townHallLevel", labelEn: "Town Hall", labelVi: "Nhà chính", before: 17, after: 18 }
+          ]
+        }
+      },
+      {
+        key: "tracked_player_history_event:" + GUILD + ":#P2P:0002",
+        event: {
+          eventId: "222222222222222222222222",
+          kind: "player",
+          guildId: GUILD,
+          tag: "#P2P",
+          entityName: "Player Two",
+          detectedAt: weekStartAt + 86400000,
+          changes: [{ key: "player.trophies", labelEn: "Trophies", labelVi: "Cúp", before: 5100, after: 5200 }]
+        }
+      },
+      {
+        key: "tracked_clan_history_event:" + GUILD + ":#8VV:0001",
+        event: {
+          eventId: "333333333333333333333333",
+          kind: "clan",
+          guildId: GUILD,
+          tag: "#8VV",
+          entityName: "LIO Clan",
+          detectedAt: weekStartAt + 2 * 86400000,
+          changes: [{ key: "clan.level", labelEn: "Clan level", labelVi: "Cấp Clan", before: 24, after: 25 }]
+        }
+      }
+    ];
+    for (const item of weekEvents) await storage.put(item.key, item.event);
+
+    const result = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.events, 3);
+    assert.equal(result.entities, 2);
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    const text = mock.calls[0].body.content;
+    assert.ok(text.includes("WEEKLY PLAYER / CLAN REPORT"));
+    assert.match(text, /2026-11-30/);
+    assert.match(text, /2026-12-06/);
+    assert.match(text, /PLAYER.*Player Two/s);
+    assert.match(text, /CLAN.*LIO Clan/s);
+    assert.match(text, /Trophies/);
+    assert.match(text, /Clan level/);
+    assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
+
+    const replay = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(replay.state, "idle");
+    assert.equal(mock.calls.length, 1, "the same completed week must not be reported twice");
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("weekly entity report catches up when the Worker resumes after Monday", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    // Tuesday in Vietnam time: Monday's scheduler window has already been missed.
+    Date.now = () => Date.UTC(2026, 11, 8, 2, 0, 0);
+    const result = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.weekStart, "2026-11-30");
+    assert.equal(result.weekEnd, "2026-12-06");
+    assert.equal(mock.calls.length, 1);
+    assert.match(mock.calls[0].body.content, /2026-11-30/);
+    assert.match(mock.calls[0].body.content, /2026-12-06/);
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("weekly entity report retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  const originalNow = Date.now;
+  Date.now = () => Date.UTC(2026, 11, 6, 17, 10, 0);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await storage.put(
+      "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001",
+      {
+        eventId: "444444444444444444444444",
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        entityName: "Retry Weekly Player",
+        detectedAt: Date.UTC(2026, 10, 30, 9, 0, 0),
+        changes: [{
+          key: "townHallLevel",
+          labelVi: "Nhà chính",
+          labelEn: "Town Hall",
+          before: 18,
+          after: 19
+        }]
+      }
+    );
+
+    const failed = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportKey = "tracking_weekly_entity_report_outbox:2026-11-30";
+    let state = await storage.get(reportKey);
+    assert.ok(state);
+    assert.equal(state.partIndex, 0);
+    assert.equal(state.status, "pending");
+    const failedNonce = state.currentNonce;
+    assert.ok(failedNonce);
+
+    state.nextAttemptAt = 0;
+    state.leaseUntil = 0;
+    await storage.put(reportKey, state);
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.runWeeklyEntityTrackingReport();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 1);
+    assert.equal(state.status, "delivered");
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+    assert.equal(await storage.get("tracking_weekly_entity_report_active_week"), undefined);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("completed CWL seasons queue a durable full report and deliver it once", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const makeWar = (warTag, opponentTag, roundIndex) => ({
+      state: "warEnded",
+      warTag,
+      roundIndexes: [roundIndex],
+      result: "win",
+      clan: {
+        tag: "#8VV",
+        name: "LIO Clan",
+        stars: 40,
+        destructionPercentage: 95,
+        attacks: 10,
+        members: [{
+          tag: "#P2P",
+          name: "Player Two",
+          mapPosition: 1,
+          townhallLevel: 18,
+          attacks: [{
+            order: 1,
+            attackerTag: "#P2P",
+            defenderTag: opponentTag,
+            stars: 3,
+            destructionPercentage: 100,
+            duration: 200
+          }]
+        }]
+      },
+      opponent: {
+        tag: opponentTag,
+        name: "Opponent",
+        stars: 35,
+        destructionPercentage: 90,
+        attacks: 10,
+        members: []
+      }
+    });
+    const group = {
+      state: "ended",
+      season: "2026-11",
+      clans: [
+        {
+          tag: "#8VV",
+          name: "LIO Clan",
+          clanLevel: 25,
+          members: [{ tag: "#P2P", name: "Player Two", townHallLevel: 18 }]
+        },
+        {
+          tag: "#2PP",
+          name: "Opponent",
+          clanLevel: 20,
+          members: [{ tag: "#9Q2", name: "Opponent Member", townHallLevel: 18 }]
+        }
+      ],
+      rounds: [
+        { warTags: ["#Q2P"] },
+        { warTags: ["#P9Q"] }
+      ],
+      wars: [
+        makeWar("#Q2P", "#2PP", 0),
+        makeWar("#P9Q", "#2PP", 1)
+      ]
+    };
+
+    const groupStillRunning = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group: { ...group, state: "inWar" }
+    });
+    assert.equal(groupStillRunning.state, "incomplete");
+    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
+
+    const incomplete = {
+      ...group,
+      wars: [{ ...group.wars[0], state: "inWar" }]
+    };
+    const notReady = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group: incomplete
+    });
+    assert.equal(notReady.state, "incomplete");
+    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
+
+    const queued = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(queued.state, "queued");
+    assert.equal(queued.wars, 2);
+    const entries = await storage.list({ prefix: "cwl_season_report_outbox:" });
+    assert.equal(entries.size, 1);
+    const persisted = [...entries.values()][0];
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), [queued.reportKey]);
+    // Simulate a stale legacy cursor with a later delivered record still after it.
+    await storage.put("cwl_season_report_delivery_cursor", "cwl_season_report_outbox:Z");
+    await storage.put("cwl_season_report_outbox:ZZ", { status: "delivered" });
+    const reportText = persisted.parts.join("\n");
+    assert.match(reportText, /CWL SEASON REPORT/);
+    assert.match(reportText, /2026-11/);
+    assert.match(reportText, /GROUP CLANS AND ROSTERS/);
+    assert.match(reportText, /ROUND MATCHES AND RESULTS/);
+    assert.match(reportText, /Round 1/);
+    assert.match(reportText, /Round 2/);
+    assert.match(reportText, /Player Two/);
+    assert.match(reportText, /3-star 2/);
+    assert.match(reportText, /#Q2P/);
+    assert.match(reportText, /#P9Q/);
+
+    const delivered = await gateway.flushCwlSeasonReportOutbox();
+    assert.equal(delivered.state, "delivered");
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    assert.match(mock.calls[0].body.content, /CWL SEASON REPORT/);
+    assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
+
+    const replay = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(replay.state, "already_delivered");
+    const finalReports = await storage.list({ prefix: "cwl_season_report_outbox:" });
+    assert.equal(finalReports.get(queued.reportKey).status, "delivered");
+    assert.equal(mock.calls.length, 1, "a completed season report must not be sent twice");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("CWL season report fails closed on invalid group membership and incomplete match data", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await configureOwner(gateway, "en");
+  const makeWar = (overrides = {}) => ({
+    state: "warEnded",
+    warTag: "#Q2P",
+    clan: {
+      tag: "#8VV",
+      name: "LIO Clan",
+      stars: 40,
+      destructionPercentage: 95,
+      attacks: 10,
+      members: [{
+        tag: "#P2P",
+        name: "Player Two",
+        attacks: [{
+          order: 1,
+          attackerTag: "#P2P",
+          defenderTag: "#2PP",
+          stars: 3,
+          destructionPercentage: 100
+        }]
+      }]
+    },
+    opponent: {
+      tag: "#2PP",
+      name: "Opponent",
+      stars: 35,
+      destructionPercentage: 90,
+      attacks: 10,
+      members: []
+    },
+    ...overrides
+  });
+  const baseGroup = {
+    state: "ended",
+    season: "2026-11",
+    clans: [
+      { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two" }] },
+      { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [{ tag: "#9Q2", name: "Opponent Member" }] }
+    ],
+    rounds: [{ warTags: ["#Q2P"] }],
+    wars: [makeWar()]
+  };
+  const queue = (group, clanTag = "#8VV") => gateway.maybeQueueCwlSeasonReport({
+    guildId: GUILD,
+    clanTag,
+    clanName: "LIO Clan",
+    group
+  });
+
+  const missingRoster = {
+    ...baseGroup,
+    clans: baseGroup.clans.map((clan) => clan.tag === "#2PP" ? { ...clan, members: [] } : clan)
+  };
+  const rosterIncomplete = await queue(missingRoster);
+  assert.equal(rosterIncomplete.state, "incomplete");
+  assert.equal(rosterIncomplete.reason, "group_roster_incomplete");
+
+  const fourClanPartialRound = {
+    ...baseGroup,
+    clans: [
+      ...baseGroup.clans,
+      { tag: "#P9Q", name: "Third Clan", clanLevel: 18, members: [{ tag: "#V2P", name: "Third Member" }] },
+      { tag: "#Y2P", name: "Fourth Clan", clanLevel: 17, members: [{ tag: "#L2P", name: "Fourth Member" }] }
+    ]
+  };
+  const missingRoundMatchups = await queue(fourClanPartialRound);
+  assert.equal(missingRoundMatchups.state, "incomplete");
+  assert.equal(missingRoundMatchups.reason, "round_group_coverage_incomplete");
+  assert.equal(missingRoundMatchups.coveredClans, 2);
+  assert.equal(missingRoundMatchups.expectedClans, 4);
+
+  const notInGroup = await queue(baseGroup, "#P9Q");
+  assert.equal(notInGroup.state, "not_ready");
+  assert.equal(notInGroup.reason, "tracked_clan_not_in_group");
+
+  const foreignOpponent = {
+    ...baseGroup,
+    wars: [makeWar({ opponent: { tag: "#P9Q", name: "Outside Group", stars: 30, destructionPercentage: 80, members: [] } })]
+  };
+  const invalidParticipants = await queue(foreignOpponent);
+  assert.equal(invalidParticipants.state, "incomplete");
+  assert.equal(invalidParticipants.reason, "war_participants_do_not_match_group");
+
+  const missingScore = {
+    ...baseGroup,
+    wars: [makeWar({ clan: { ...makeWar().clan, stars: null } })]
+  };
+  const scoreMissing = await queue(missingScore);
+  assert.equal(scoreMissing.state, "incomplete");
+  assert.equal(scoreMissing.reason, "final_match_score_missing");
+
+  const missingAttackData = {
+    ...baseGroup,
+    wars: [makeWar({
+      clan: {
+        ...makeWar().clan,
+        members: [{ tag: "#P2P", name: "Player Two" }]
+      }
+    })]
+  };
+  const attacksMissing = await queue(missingAttackData);
+  assert.equal(attacksMissing.state, "incomplete");
+  assert.equal(attacksMissing.reason, "tracked_clan_member_attack_data_missing");
+
+  assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
+});
+
+test("CWL season report retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const group = {
+      state: "ended",
+      season: "2026-11",
+      clans: [
+        { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two", townHallLevel: 18 }] },
+        { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [{ tag: "#9Q2", name: "Opponent Member" }] }
+      ],
+      rounds: [{ warTags: ["#Q2P"] }],
+      wars: [{
+        warTag: "#Q2P",
+        state: "warEnded",
+        clan: {
+          tag: "#8VV",
+          name: "LIO Clan",
+          stars: 40,
+          destructionPercentage: 95,
+          attacks: 10,
+          members: [{
+            tag: "#P2P",
+            name: "Player Two",
+            townhallLevel: 18,
+            attacks: [{ order: 1, attackerTag: "#P2P", defenderTag: "#2PP", stars: 3, destructionPercentage: 100 }]
+          }]
+        },
+        opponent: {
+          tag: "#2PP",
+          name: "Opponent",
+          stars: 35,
+          destructionPercentage: 90,
+          attacks: 10,
+          members: []
+        }
+      }]
+    };
+    const queued = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(queued.state, "queued");
+
+    const failed = await gateway.flushCwlSeasonReportOutbox();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportState = await storage.get(queued.reportKey);
+    assert.equal(reportState.status, "pending");
+    const failedNonce = reportState.currentNonce;
+    const failedPart = reportState.parts[reportState.partIndex];
+    assert.ok(failedNonce);
+
+    await storage.put(queued.reportKey, {
+      ...reportState,
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.flushCwlSeasonReportOutbox();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    assert.equal(mock.calls[0].body.content, failedPart);
+    assert.equal(mock.calls[1].body.content, failedPart);
+    assert.equal(mock.calls[1].body.enforce_nonce, true);
+    assert.equal(await storage.get(queued.reportKey).then((state) => state.status), "delivered");
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const detectedAt = Date.UTC(2026, 11, 1, 12, 34, 56);
+    await storage.put({
+      ["tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001"]: {
+        eventId: "aaaaaaaaaaaaaaaaaaaaaaaa",
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        entityName: "Daily Player",
+        detectedAt,
+        deliveryStatus: "delivered",
+        changes: [{
+          key: "api.profile.newField.FIELD_DISCOVERED",
+          apiSchemaEndpoint: "profile",
+          labelVi: "Trường API mới",
+          labelEn: "New API field",
+          before: "missing",
+          after: "true"
+        }]
+      },
+      ["tracked_clan_history_event:" + GUILD + ":#8VV:0002"]: {
+        eventId: "bbbbbbbbbbbbbbbbbbbbbbbb",
+        kind: "clan",
+        guildId: GUILD,
+        tag: "#8VV",
+        entityName: "Daily Clan",
+        detectedAt: detectedAt + 1000,
+        deliveryStatus: "delivered",
+        changes: [{
+          key: "api.rank_p_global.rank.RANK_CHANGED",
+          apiSchemaEndpoint: "rank_p_global",
+          labelVi: "Thứ hạng thay đổi",
+          labelEn: "Ranking changed",
+          before: "5",
+          after: "2"
+        }]
+      },
+      ["api_metrics_daily:2026-12-01"]: {
+        day: "2026-12-01",
+        services: {
+          coc: {
+            requests: 10,
+            successes: 8,
+            clientErrors: 1,
+            serverErrors: 1,
+            transportErrors: 1,
+            invalidPayloads: 0,
+            rateLimited: 2,
+            timeouts: 1,
+            retries: 3,
+            endpointMetrics: {
+              "/players/{playerTag}": {
+                requests: 5,
+                successes: 3,
+                clientErrors: 2,
+                serverErrors: 0,
+                rateLimited: 2,
+                transportErrors: 0,
+                timeouts: 0,
+                invalidPayloads: 0,
+                latencyTotalMs: 100,
+                latencyMaxMs: 50,
+                statusCodes: { "200": 3, "429": 2 }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const result = await gateway.runDailyTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.reportDay, "2026-12-01");
+    assert.equal(result.events, 2);
+    assert.equal(result.parts, 1);
+    assert.equal(mock.calls.length, 1);
+    const sent = mock.calls[0].body;
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    assert.equal(sent.enforce_nonce, true);
+    assert.deepEqual(sent.allowed_mentions, { parse: [] });
+    assert.match(sent.content, /DAILY TRACKING REPORT/);
+    assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Global API: 0 \| Changes: 2/);
+    assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
+    assert.match(sent.content, /Clash API requests: 10 \| Success: 8 \| Errors: 3 \| 429: 2 \| Timeouts: 1 \| Retries: 3/);
+    assert.match(sent.content, /Top Clash API endpoints/);
+    assert.match(sent.content, /\/players\/\{playerTag\}: 5 \/ 2 \/ 2 \/ 20 \| HTTP 200=3,429=2/);
+    assert.match(sent.content, /Daily Player/);
+    assert.match(sent.content, /Daily Clan/);
+    assert.match(sent.content, /New API field: missing → true/);
+    assert.match(sent.content, /Ranking changed: 5 → 2/);
+    assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
+
+    const again = await gateway.runDailyTrackingReport();
+    assert.equal(again.state, "idle");
+    assert.equal(mock.calls.length, 1, "a completed day must not be sent twice");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("daily report resumes the same part and nonce after a Discord failure and restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await storage.put("tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001", {
+      eventId: "cccccccccccccccccccccccc",
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      entityName: "Retry Daily Player",
+      detectedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      changes: [{
+        key: "townHallLevel",
+        labelVi: "Nhà chính",
+        labelEn: "Town Hall",
+        before: "18",
+        after: "19"
+      }]
+    });
+
+    const failed = await gateway.runDailyTrackingReport();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportKey = "tracking_daily_report_outbox:2026-12-01";
+    let state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 0);
+    assert.equal(state.status, "pending");
+    const failedNonce = state.currentNonce;
+    assert.ok(failedNonce);
+
+    state.nextAttemptAt = 0;
+    state.leaseUntil = 0;
+    await storage.put(reportKey, state);
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.runDailyTrackingReport();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 1);
+    assert.equal(state.status, "delivered");
+    assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
+test("Clash API metrics aggregate normalized endpoint and preserve HTTP status breakdown", async () => {
+  const storage = new MemoryStorage();
+  const fixedNow = Date.UTC(2026, 11, 2, 10, 0, 0);
+  const originalNow = Date.now;
+  Date.now = () => fixedNow;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%232PP/battlelog?limit=10",
+      statusCode: 200,
+      latencyMs: 100,
+      attempt: 1
+    });
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%23ABC/battlelog?limit=10",
+      statusCode: 403,
+      latencyMs: 200,
+      attempt: 1
+    });
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%23XYZ/battlelog?limit=10",
+      statusCode: 429,
+      latencyMs: 300,
+      retryAfterMs: 5000,
+      attempt: 2
+    });
+
+    const stored = await storage.get("api_metrics_daily:2026-12-02");
+    const endpoint = stored.services.coc.endpointMetrics["/players/{playerTag}/battlelog"];
+    assert.ok(endpoint);
+    assert.equal(endpoint.requests, 3);
+    assert.equal(endpoint.successes, 1);
+    assert.equal(endpoint.clientErrors, 2);
+    assert.equal(endpoint.rateLimited, 1);
+    assert.equal(endpoint.retries, 1);
+    assert.deepEqual(endpoint.statusCodes, { "200": 1, "403": 1, "429": 1 });
+    assert.equal(JSON.stringify(endpoint).includes("2PP"), false);
+    assert.equal(JSON.stringify(endpoint).includes("ABC"), false);
+
+    const summary = await gateway.getApiMetricsSummary(1);
+    const summarized = summary.daily[0].endpointMetrics["/players/{playerTag}/battlelog"];
+    assert.equal(summarized.requests, 3);
+    assert.equal(summarized.failedRequests, 2);
+    assert.equal(summarized.errorRatePercent, 66.67);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+
+
+test("global API changes are persisted once and included in the owner daily digest", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const localToday = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const reportDay = new Date(Date.parse(localToday + "T00:00:00.000Z") - 86400000)
+      .toISOString().slice(0, 10);
+    const reportStart = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const detectedAt = reportStart + 12 * 60 * 60 * 1000;
+    const change = {
+      key: "api.labels_players.items[#123].name.UPDATED",
+      type: "text",
+      labelVi: "Tên nhãn người chơi thay đổi",
+      labelEn: "Player label name changed",
+      before: "Old Label",
+      after: "New Label",
+      apiSchemaEventKey: "diff|0123456789abcdef01234567|abcdef0123456789abcdef01|items.name|UPDATED|"
+    };
+
+    const first = await gateway.persistGlobalApiChangeEvents("labels_players", [change], detectedAt);
+    const replay = await gateway.persistGlobalApiChangeEvents("labels_players", [change], detectedAt);
+    assert.equal(first.persisted, 1);
+    assert.equal(replay.persisted, 0);
+    assert.equal(replay.duplicate, 1);
+
+    const history = await storage.list({ prefix: "global_api_history_event:" });
+    assert.equal(history.size, 1);
+    const event = [...history.values()][0];
+    assert.equal(event.kind, "global");
+    assert.equal(event.endpoint, "labels_players");
+    assert.equal(event.detectedAt, detectedAt);
+    assert.equal(event.changes[0].before, "Old Label");
+    assert.equal(event.changes[0].after, "New Label");
+
+    const report = await gateway.runDailyTrackingReport();
+    assert.ok(["pending", "delivered"].includes(report.state));
+    const ownerMessages = mock.calls.filter((call) => call.channelId === OWNER_CHANNEL);
+    assert.ok(ownerMessages.length >= 1);
+    const allText = ownerMessages.map((call) => String(call.body?.content || messageText(call.body))).join("\n");
+    assert.match(allText, /Global API: 1/);
+    assert.match(allText, /labels_players/);
+    assert.match(allText, /Old Label/);
+    assert.match(allText, /New Label/);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+}

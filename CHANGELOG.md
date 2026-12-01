@@ -1,8 +1,109 @@
+## 2026-12-01 — Clan transition correctness and durable Player Battle Log archive (feature branch only)
+
+- Sửa Player snapshot: successful full profile không có trường `clan` được hiểu là hiện không thuộc Clan; regression test bao phủ Clan A → rời và Clan A → Clan B.
+- Thêm Battle Log archive bền vững theo Player ngoài cửa sổ 30 trận API gần đây; hash dedupe, first/last observed timestamps, cursor read API, retention mặc định 365 ngày và cleanup theo batch.
+- Thêm SQLite integration test cho rolling API window, duplicate observations, Available Loot, phân trang và phục hồi sau Durable Object eviction.
+- Thêm regression fixture v298 outbox v2 → v3, giữ nội dung DM/owner channel riêng biệt sau migration; test xác nhận không gửi sớm target chưa tới hạn.
+- CI code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests, 4/4 SQLite tests**, Worker syntax check và Wrangler local dry-run đạt; full-history secret scan cũng đạt (runs `46606170826`, `46606170703`).
+- Cập nhật PR #8, README, TODO, API_CATALOG và BOT_SPEC để ghi đúng code/test evidence và các gate còn thiếu.
+- **Không áp dụng production:** PR #8 vẫn Draft; Worker production vẫn v298, traffic 100%; không đổi DO namespace/SQLite, secrets, bindings, Cron hoặc Alarm. Live API, Discord thật, fixture SQLite production và resource/load tests vẫn phải nghiệm thu.
+
+## 2026-12-01 — Xác nhận CI trên head tài liệu cuối (feature branch only)
+
+- Workflow [46604570473](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570473) trên head PR hiện tại trước ghi chú này: **74/74 regression tests**, **3/3 SQLite integration tests**, Worker syntax check và Wrangler local dry-run đều thành công.
+- Workflow [46604570463](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570463): secret scan thành công.
+- Runtime Worker bundle không đổi kể từ test commit `3f83d34338cc2596ddfdcf28d96d5202868788da`; các commit sau đó chỉ cập nhật TODO/CHANGELOG/PR notes.
+- Các bài SQLite chạy trong namespace cô lập với fixture tổng hợp tương thích record v298, chưa đụng tới SQLite production.
+- PR #8 vẫn Draft; Worker production vẫn v298. Không merge hoặc deploy.
+
+## 2026-12-01 — Sửa và xác nhận migration outbox v298 trên SQLite (feature branch only)
+
+- Bổ sung integration test dựng record outbox v2 theo dạng v298 trong Durable Object SQLite cô lập, sau đó gọi pipeline thật để xác nhận lazy migration sang v3.
+- Test xác nhận content cũ được giữ nguyên thành một phần duy nhất, cursor ở phần 0, event/history không mất sau DO eviction/restart và target chưa tới hạn không bị gửi sớm.
+- Lượt CI sau sửa: [run 46604400027](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604400027) — **74/74 regression tests**, **3/3 SQLite integration tests**, syntax check và Wrangler local dry-run đều đạt.
+- Secret scan [run 46604399921](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604399921) đạt.
+- Lần CI trước test mới bị lỗi do test kỳ vọng `checked >= 1` trong khi target có `nextAttemptAt` ở tương lai; sửa kỳ vọng về không gửi sớm và kiểm tra trạng thái migration trực tiếp. Không cần sửa Worker runtime cho lỗi test này.
+- Đây vẫn là SQLite test cô lập bằng fixture, chưa phải phép thử trên SQLite production hoặc Discord thật. Production giữ v298; PR #8 vẫn Draft.
+
+## 2026-12-01 — Xác nhận CI cuối sau cập nhật PR (feature branch only)
+
+- Validation run `46604022742`: **74/74** regression tests; **2/2** SQLite integration tests; Worker syntax check; Wrangler local dry-run — tất cả thành công.
+- Secret scan run `46604022709`: thành công.
+- Đây là test/local SQLite cô lập, không phải live API/Discord hoặc database production.
+- TODO đầu file đã được trỏ tới hai run này. Production vẫn v298 và PR #8 vẫn Draft.
+
+## 2026-12-01 — CI xác nhận lại sau khi cập nhật ghi chú (feature branch only)
+
+- Head PR mới nhất sau hai cập nhật tài liệu: `c169a4776710434e4c96459fcd961746f6ea5de1`.
+- Workflow [46603856162](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856162): thành công; `node --check`, **74/74** regression tests, **2/2** SQLite Durable Object integration tests và Wrangler 4 dry-run đều đạt. Bundle dry-run khoảng 1.26 MiB (gzip khoảng 270 KiB).
+- Workflow [46603856148](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856148): repository history secret scan thành công.
+- Cập nhật đầu `TODO.md` với run mới nhất và 2 SQLite tests để lần sau truy cập nhanh.
+- Vẫn là kiểm thử cô lập/mock/local; chưa phải live Clash API, Discord thật hoặc kiểm thử với SQLite production v298. PR #8 vẫn Draft, Worker live vẫn v298.
+
+## 2026-12-01 — Tiếp tục hoàn thiện, ghi trạng thái và cổng phát hành (feature branch only)
+
+- Kiểm tra lại PR #8: `work/spec-completion-main-reconciled`, 72 commit ahead / 0 behind so với `main`, PR Draft chưa merge.
+- Xác minh head PR workflow `46598935725`: 74/74 regression tests đạt, 1/1 Durable Object SQLite integration test đạt, Worker syntax check đạt và Wrangler local dry-run đạt.
+- Xác minh head PR secret scan `46598935701` thành công.
+- Đọc Cloudflare Worker settings/bindings/deployments: `bot-coc-lio` v298 tiếp tục nhận 100% traffic; DO `DiscordGateway` và SQLite namespace hiện hữu giữ nguyên; 16 bindings còn nguyên. Chỉ đọc tên/loại binding, không đọc secret value.
+- Thêm mục trạng thái tiếp tục công việc lên đầu `TODO.md`, gồm liên kết PR/run CI, phần đã xác minh, phần còn thiếu và lệnh tìm nhanh.
+- Production chưa đổi: chưa merge, chưa deploy, chưa ghi SQLite production, không thay secrets/bindings/Cron/Alarm.
+- **Còn chặn phát hành:** API thật từng route bằng credential production mà không lộ token; Discord E2E thật; fixture/migration/failure injection tương thích record v298; đo hiệu năng/tài nguyên; đối chiếu báo cáo/backfill. Chỉ deploy sau khi từng cổng được xác minh.
+
+## 2026-12-01 — Ranked League retry and strict CWL round completeness (feature branch only)
+
+- Ranked League polling now stores last successful fetch separately from failed-attempt state. Successful calls update `lastSuccessAt`; 5xx/network failures use exponential backoff up to 6h; 400/401/403/404 retry after 24h; 429 continues to honor the shared tracking cooldown. Existing numeric poll timestamps remain compatible.
+- CWL season report now requires a non-empty, valid, unique roster for every Clan in the group.
+- Every CWL round must include enough War Tags for all group Clans, and each Clan must appear exactly once in that round. Partial round/match coverage fails closed.
+- Regression coverage added for Ranked League 403 recovery/backoff, missing Clan roster and missing round matchups.
+- CI at commit `90bd573000cd952dbbc021629175ab76026c401f`: **74/74 regression tests passed**; Worker syntax check, Wrangler local SQLite dry-run and repository secret scan passed (test runs 46597674041 / 46597663651; secret scan 46597674033).
+- Feature branch only; PR #8 remains Draft and production Worker v298 is unchanged. Live API/Discord E2E, production SQLite compatibility and production resource measurement remain open.
+
+## 2026-12-01 — CWL report FIFO, validation and final CI hardening (feature branch only)
+
+- CWL season report now rejects missing final scores, unknown/duplicate group participants, missing tracked-clan attack data and duplicate/invalid round records before queueing.
+- Added a durable FIFO pending-report queue so new seasons cannot be hidden behind a stale legacy lexical cursor; legacy queued outboxes remain discoverable through the cursor scan.
+- CWL report delivery retains the same multipart part and nonce across Discord failure and Worker restart.
+- Weekly Player/Clan report now catches up the most recent fully completed Monday-Sunday week even when the Worker resumes after Monday; queued weeks advance one at a time.
+- Ranked League Group current/previous polling now uses identifiers returned by Player profile and includes the required playerTag query; live API permission remains unverified.
+- CI at commit `51c1ddf7d35f4993baf2085f64c0434aa82fb428`: **73/73 regression tests passed**, Worker syntax check, Wrangler local SQLite dry-run and repository secret scan passed (tests run 46596519890; secret scan 46596519922).
+- Feature branch only; PR #8 remains Draft and production Worker v298 is unchanged. Live API, Discord E2E, production SQLite compatibility and production resource measurement remain open.
+
+## 2026-12-01 — Report outbox retention and bounded cleanup (feature branch only)
+
+- Bổ sung cleanup cho daily, weekly Player/Clan và CWL season report outbox: chỉ xóa record `delivered` quá 90 ngày; giữ pending/retry và CWL report đang được active pointer tham chiếu.
+- Cleanup giới hạn 50 record mỗi prefix mỗi alarm mặc định, cursor theo prefix; xử lý chính xác trường hợp trang cuối có đúng kích thước batch mà không lặp vô hạn.
+- CI tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`: **69/69 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (tests run 46550048303; secret scan run 46550048338).
+
+## 2026-12-01 — CWL season and weekly Player/Clan reports (feature branch only)
+
+- Bổ sung báo cáo CWL theo mùa với gate `group.state === "ended"`, xác nhận mọi War Tag/war detail; tổng hợp roster, standings, từng round, kết quả và thống kê đòn đánh thành viên.
+- Bảng điểm CWL xếp theo tổng sao rồi tổng phá hủy; các Clan bằng nhau theo hai tiêu chí được đồng hạng.
+- Bổ sung báo cáo Player/Clan theo tuần Việt Nam, nhóm theo Guild và tag, đếm sự kiện/thay đổi, trường thay đổi thường gặp và tối đa 5 quan sát gần nhất.
+- Cả hai báo cáo có durable multipart outbox, cursor, retry cùng nonce, khôi phục sau restart và chống gửi lặp.
+- CI tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`: **67/67 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (tests run 46549273691; secret scan run 46549273517).
+- Chỉ ở nhánh PR #8, chưa merge/deploy; production v298 unchanged. Live API/Discord E2E, production DO SQLite compatibility và resource measurement vẫn là release gates.
+
+## 2026-12-01 — Schema event history idempotency fix (feature branch only)
+
+- Sửa mã định danh sự kiện schema field bị xóa để phân biệt các chu kỳ xóa → xuất hiện lại → xóa; retry cùng chu kỳ vẫn được khử trùng lặp, nhưng chu kỳ mới không bị gộp vào event cũ.
+- Bổ sung regression test tích hợp cho hai chu kỳ xóa riêng biệt và replay cùng event.
+- CI tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`: **64/64 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (runs 46547531595, 46547531614).
+- Chỉ nằm trên nhánh `work/spec-completion-main-reconciled`; chưa merge/deploy. Production vẫn v298. API/Discord E2E thật, SQLite production compatibility và resource measurements vẫn chưa nghiệm thu.
+
+## 2026-12-01 — API tracking and no-loss notification integration (feature branch only)
+
+- Tích hợp recursive endpoint snapshots/schema registry, global catalogue và configured ranking collector; thay đổi API toàn cục được ghi event history chống trùng và vào owner daily digest; CWL round/War Tag queue, War Log/Capital Raid pagination và outbox v3 chia phần có checkpoint.
+- Sửa semantics collection Player để không giữ mục đã bị xóa và không suy ra xóa từ collection bị thiếu trong partial response.
+- Sửa Battle Log để không bỏ entry thiếu timestamp; giữ khóa nhận diện tương thích cho record cũ và Available Loot.
+- GitHub Actions tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`: **63/63 regression tests passed**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều pass.
+- Phạm vi phiên bản này không tích hợp AI. Chỉ nằm trên nhánh `work/spec-completion-main-reconciled`; chưa merge hoặc deploy Cloudflare. Discord E2E, API thật, Durable Object SQLite compatibility/failure injection và resource measurement vẫn còn.
+
 # CHANGELOG — BOT-COC-LIO
 
 ## 2026-12-01 — Canonical BOT-COC-LIO specification v1.1 (29 chapters)
 
-- Hợp nhất nguyên vẹn 20 chương đặc tả người dùng cung cấp với 9 chương bổ sung về kiến trúc Discord/Guild, owner/DM isolation, song ngữ và bố cục ảnh, field registry đệ quy, stable identity, paging/error handling, scheduler/budget, event store/outbox, AI độc lập, bảo mật, trạng thái và release gates.
+- Hợp nhất nguyên vẹn 20 chương đặc tả người dùng cung cấp với 9 chương bổ sung về kiến trúc Discord/Guild, owner/DM isolation, song ngữ và bố cục ảnh, field registry đệ quy, stable identity, paging/error handling, scheduler/budget, event store/outbox, ranh giới AI ngoài phạm vi, bảo mật, trạng thái và release gates.
 - BOT_SPEC.md trở thành tài liệu chuẩn duy nhất; README và TODO đã được đồng bộ.
 - Làm rõ inventory 35 route là danh mục kiểm kê tham chiếu; Supercell Developer Portal và response API thực tế có quyền ưu tiên khi xác nhận endpoint.
 - Ghi rõ locale riêng cho owner channel, Durable Object compatibility và Discord E2E vẫn là các hạng mục chưa nghiệm thu.
@@ -11,7 +112,7 @@
 
 ## 2026-12-01 — BOT-COC-LIO specification consolidated
 
-- Bổ sung BOT_SPEC.md làm tài liệu chuẩn hợp nhất: kiến trúc, quyền Guild, theo dõi API chính thức, phát hiện schema, lịch sử, thông báo không mất dữ liệu, song ngữ, bảo mật, AI service độc lập và tiêu chí phát hành.
+- Bổ sung BOT_SPEC.md làm tài liệu chuẩn hợp nhất: kiến trúc, quyền Guild, theo dõi API chính thức, phát hiện schema, lịch sử, thông báo không mất dữ liệu, song ngữ, bảo mật, ranh giới không tích hợp AI và tiêu chí phát hành.
 - Cập nhật README và TODO để phân biệt trạng thái production v298, prototype trên nhánh feature và các hạng mục chưa nghiệm thu.
 - Đối chiếu kết quả mới nhất của nhánh prototype: 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công; chưa thay thế kiểm thử Durable Object/Discord E2E.
 - Không thay đổi mã Worker production, secrets, bindings, Durable Object namespace, Cron hoặc Alarm.
@@ -188,3 +289,22 @@
 ## Ghi chú
 
 - Chỉ ghi nhận chức năng đã được triển khai trong mã và trạng thái deployment đã xác minh. Không coi nút bấm hoặc deployment thành công là kiểm thử end-to-end.
+
+## 2026-12-01 — API tracking prototype completion pass
+
+- Added a durable daily owner-channel digest using Asia/Ho_Chi_Minh day boundaries.
+- Included Player/Clan event totals, schema/ranking changes and aggregate Clash API requests, successes, errors, 429 responses, timeouts and retries.
+- Persisted daily report parts before dispatch; retries reuse the same part nonce and restart resumes from the stored cursor.
+- Marked CWL group snapshots complete only when the response includes the expected rounds and clan arrays.
+- Removed duplicate schema capture of War Log and Capital Raid page responses.
+- Added daily report aggregation/retry integration tests; CI verified 61/61 tests, Worker syntax, local Wrangler dry-run and repository secret scan.
+- **Not a production release:** API/Discord live E2E and v298 SQLite compatibility gates remain open; production Worker remains v298.
+
+## 2026-12-01 — Per-endpoint Clash API observability
+
+- Added normalized endpoint-template counters to daily Clash API metrics; Player/Clan/War Tags are removed from endpoint labels.
+- Aggregated request/success/client-error/server-error/429/timeout/retry/cache-hit counts, latency and HTTP status-code distribution per route.
+- Daily owner digest now lists up to five routes with requests, errors, rate limits, average latency and HTTP status breakdown.
+- Added tests for tag redaction, route aggregation, exact HTTP status buckets and error-rate formatting.
+- CI verified **62/62 tests**, Worker syntax check, Wrangler local dry-run and repository history secret scanning.
+- Live API route coverage, Discord E2E, v298 SQLite compatibility/failure-injection and load/resource measurements remain release gates; production stays v298.

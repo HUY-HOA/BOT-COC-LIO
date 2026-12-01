@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-01  
 **Target:** Supercell Clash of Clans API v1 (https://api.clashofclans.com/v1)  
 **Purpose:** Complete endpoint inventory and data-coverage contract for the planned API-wide monitor.  
-**Implementation status:** Documentation and design only. This file does not claim the new collectors are implemented or deployed.
+**Implementation status:** Partial branch-level implementation exists in PR #8 and is tested with mocks/local Wrangler dry-run; API token E2E and production deployment are not complete. See Section 13.
 
 ## 1. Evidence and source hierarchy
 
@@ -60,7 +60,7 @@ The route catalogue below contains 35 documented operations in the structured ro
 | 22 | GET | /builderbaseleagues/{leagueId} | Builder Base League detail |
 | 23 | GET | /capitalleagues | Capital League catalogue |
 | 24 | GET | /capitalleagues/{leagueId} | Capital League detail |
-| 25 | GET | /leaguegroup/{leagueGroupTag}/{leagueSeasonId} | Ranked league group detail, subject to current route support |
+| 25 | GET | /leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag} | Ranked Battle League group detail; requires playerTag query and must be separately verified in the current portal |
 
 ### 2.5 Locations and rankings (7)
 
@@ -84,6 +84,8 @@ The route catalogue below contains 35 documented operations in the structured ro
 
 **Count check:** Player 4 + Clan 7 + CWL war 1 + League 13 + Location/ranking 7 + Global 3 = **35 documented operations**.
 
+**Important route distinction:** `GET /leaguegroup/{leagueGroupTag}/{leagueSeasonId}` requires a non-empty `playerTag` query parameter and belongs to Ranked Battle League group lookup. It is not the Clan War League endpoint. CWL group data is obtained from `GET /clans/{clanTag}/currentwar/leaguegroup`. Never treat these routes as interchangeable. **Implementation status:** the branch candidate now polls current and previous Ranked League Groups when the Player profile supplies `currentLeagueGroupTag`, `currentLeagueSeasonId`, `previousLeagueGroupTag`, and `previousLeagueSeasonId`; every request includes the tracked `playerTag`. The collector never invents or infers identifiers. Successful fetches update `lastSuccessAt`; 5xx/network failures use exponential retry backoff, 400/401/403/404 are retried after 24 hours, and 429 uses the shared API cooldown. Live-token permission and live response validation remain an E2E release gate.
+
 ## 3. Data-field coverage matrix
 
 The system must not use a hard-coded allowlist as the sole definition of “all fields”. For every successful response, recursively enumerate and retain every returned JSON key/value, including keys not listed below. The table gives minimum named coverage expected by the current design; runtime discovery covers additions and fields not yet catalogued.
@@ -96,7 +98,7 @@ The system must not use a hard-coded allowlist as the sole definition of “all 
 | Player House | All elements[] values and properties such as element ID/type when returned |
 | Clan | tag, name, type, description, location.*, badgeUrls.*, clanLevel, clanPoints, clanBuilderBasePoints, clanCapitalPoints, requiredTrophies, requiredBuilderBaseTrophies, requiredTownhallLevel, warFrequency, warWinStreak, warWins, warTies, warLosses, isFamilyFriendly, isWarLogPublic, chatLanguage.*, warLeague.*, capitalLeague.*, labels[], members[], memberList[], clanCapital.* |
 | Clan member | All fields returned in the member response; key each member by normalized tag, not display name |
-| Player Battle Log | battleType, battleTimestamp, attack, opponentPlayerTag, opponentName, opponentTownHallLevel, stars, destructionPercentage, duration/battleTime when returned, lootedResources[], extraLootedResources[], availableLoot[], armyShareCode |
+| Player Battle Log | Documented core fields: battleType, attack, armyShareCode, opponentPlayerTag, stars, destructionPercentage, lootedResources[], extraLootedResources[], availableLoot[]. Optional only when actually present in the live response: battleTimestamp, opponentName, opponentTownHallLevel, duration/battleTime. A missing timestamp must not cause the battle record to be discarded. |
 | War / CWL War | state, teamSize, attacksPerMember, battleModifier, startTime, preparationStartTime, endTime, clan.*, opponent.* |
 | War side | tag, name, badgeUrls.*, clanLevel, attacks, stars, destructionPercentage, expEarned, members[] |
 | War member | tag, name, mapPosition, townhallLevel, opponentAttacks, bestOpponentAttack.*, attacks[] |
@@ -291,4 +293,16 @@ The official API does not provide a supported way to read:
 
 ## 13. Release status
 
-As of 2026-12-01, existing Discord Worker v298 and its Player/Clan tracking path are the baseline. API-wide collection, dynamic field discovery, additional collectors, full event history and the acceptance tests in this document are **not marked implemented**. Do not deploy a partial implementation as if the entire API monitor were complete.
+**Verified branch implementation (PR #8, not production):**
+- Recursive JSON snapshot/schema discovery is integrated into the Worker Player/Clan/CWL/War-detail and Global collector paths that are currently wired to the scheduler.
+- Global catalogue/detail polling and owner-configured ranking jobs use a persisted round-robin cursor and publish aggregate snapshots only after complete pagination.
+- CWL War Tags are collected across all returned rounds, with a bounded durable queue; War Log and Capital Raid use separate persisted page cursors.
+- Player/Clan event history and multipart outbox are durable; the outbox stores part cursor, retries the same nonce, resumes after restart and separates owner-channel locale/content from DM locale/content.
+- Daily owner report is persisted before dispatch, uses Asia/Ho_Chi_Minh day boundaries, includes tracked event details plus aggregate Clash API request/success/error/429/timeout/retry metrics and normalized per-route HTTP status/latency counters, and resumes multipart delivery with the same nonce. Route keys redact Player/Clan/War Tags.
+- Player collection semantics distinguish a missing collection from an authoritative empty collection. A successful full Player profile now treats an omitted/null `clan` as no current Clan, so Clan leave/transfer transitions are diffed instead of silently preserving the old Clan.
+- Battle Log entries missing timestamps are retained with fallback identity, and `availableLoot` is retained. Every successfully observed Battle Log entry is also archived separately from the API's rolling recent-battle window, keyed by a stable hash, deduplicated across polls, retained for 365 days by default, and readable through a protected paginated Worker route: `GET /api/v1/players/battle-history`.
+- PR head `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests passed**, **4/4 isolated Durable Object SQLite tests passed**, Worker syntax check and Wrangler local dry-run passed, and full repository secret scan passed (test run 46606170826; secret scan run 46606170703). This includes a v298 v2 outbox migration fixture preserving separate DM/owner target content and an archived Battle Log persistence/pagination/eviction test.
+
+**Still not complete / not accepted:** the current build does not yet prove live access and response coverage for all 35 documented operations; seasonal CWL and full per-Clan/per-Player report generation, historical backfill where API permits, live route coverage proof and per-route API telemetry validation under load, API/Discord E2E, and production-like SQLite compatibility/failure-injection/resource measurements remain open.
+
+Worker production remains v298. PR #8 is still draft. No production deployment, namespace migration, secret/binding/Cron/Alarm change or production SQLite write has been performed. Do not merge or deploy until every required release gate is verified. A local dry-run is a build check, not a live runtime or compatibility test.
