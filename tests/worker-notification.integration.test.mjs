@@ -1417,6 +1417,83 @@ test("CWL season report fails closed on invalid group membership and incomplete 
   assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
 });
 
+test("CWL season report retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const group = {
+      state: "ended",
+      season: "2026-11",
+      clans: [
+        { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two", townHallLevel: 18 }] },
+        { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [] }
+      ],
+      rounds: [{ warTags: ["#Q2P"] }],
+      wars: [{
+        warTag: "#Q2P",
+        state: "warEnded",
+        clan: {
+          tag: "#8VV",
+          name: "LIO Clan",
+          stars: 40,
+          destructionPercentage: 95,
+          attacks: 10,
+          members: [{
+            tag: "#P2P",
+            name: "Player Two",
+            townhallLevel: 18,
+            attacks: [{ order: 1, attackerTag: "#P2P", defenderTag: "#2PP", stars: 3, destructionPercentage: 100 }]
+          }]
+        },
+        opponent: {
+          tag: "#2PP",
+          name: "Opponent",
+          stars: 35,
+          destructionPercentage: 90,
+          attacks: 10,
+          members: []
+        }
+      }]
+    };
+    const queued = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(queued.state, "queued");
+
+    const failed = await gateway.flushCwlSeasonReportOutbox();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportState = await storage.get(queued.reportKey);
+    assert.equal(reportState.status, "pending");
+    const failedNonce = reportState.currentNonce;
+    const failedPart = reportState.parts[reportState.partIndex];
+    assert.ok(failedNonce);
+
+    await storage.put(queued.reportKey, {
+      ...reportState,
+      nextAttemptAt: 0,
+      leaseUntil: 0
+    });
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.flushCwlSeasonReportOutbox();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    assert.equal(mock.calls[0].body.content, failedPart);
+    assert.equal(mock.calls[1].body.content, failedPart);
+    assert.equal(mock.calls[1].body.enforce_nonce, true);
+    assert.equal(await storage.get(queued.reportKey).then((state) => state.status), "delivered");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
