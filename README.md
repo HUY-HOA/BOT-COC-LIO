@@ -17,7 +17,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Tỷ lệ traffic đã xác minh: **100% vào v304**
 - Bundle triển khai lấy từ `worker/index.js` trên `main`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
 - PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15), squash commit `f0112a6327b2ef094abde8244efc354e678fe597`, bổ sung endpoint owner-only `GET /health/coc/coverage?days=7` để đọc metrics 35 thao tác API đã lưu trong 1–30 ngày.
-- Endpoint coverage không gọi Supercell API, không thay dữ liệu; phân biệt `observed`, `not_observed` và `manual_only`. Route chưa quan sát không có nghĩa là API không hỗ trợ hoặc từ chối route. Các ranking dùng chung một metric template; `POST /players/{playerTag}/verifytoken` luôn manual-only.
+- Endpoint coverage không gọi Supercell API, không thay dữ liệu; phân biệt `observed`, `not_observed` và `manual_only`. Xác thực bằng header `X-Bot-Control: <BOT_CONTROL_SECRET>`; không đặt secret trong URL. Route chưa quan sát không có nghĩa là API không hỗ trợ hoặc từ chối route. Các ranking dùng chung một metric template; `POST /players/{playerTag}/verifytoken` luôn manual-only.
 - CI PR #15 đạt: tests run [46641274331](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274331) (regression, SQLite integration, syntax, Wrangler dry-run); secret scan [46641274334](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274334).
 - v304 giữ toàn bộ thông báo song ngữ VI–EN và xử lý 429/Retry-After từ v303; PR #14 đã được triển khai trước đó.
 - Cloudflare xác nhận **16/16 bindings** còn đủ (7 secret-text, 8 plain-text, 1 Durable Object namespace); không đưa secret values vào repo hay log.
