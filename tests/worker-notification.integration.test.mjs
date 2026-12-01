@@ -1327,7 +1327,8 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
       group
     });
     assert.equal(replay.state, "already_delivered");
-    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 1);
+    const finalReports = await storage.list({ prefix: "cwl_season_report_outbox:" });
+    assert.equal(finalReports.get(queued.reportKey).status, "delivered");
     assert.equal(mock.calls.length, 1, "a completed season report must not be sent twice");
   } finally {
     mock.restoreFetch();
