@@ -53,7 +53,7 @@ test('Tracking alerts use a compact left-side icon and readable embed text', () 
   const body = functionBody(
     source,
     'function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {',
-    "__name(buildTrackingChangeMessage, 'buildTrackingChangeMessage');",
+    '__name(buildTrackingChangeMessage, "buildTrackingChangeMessage");',
   );
   assert.ok(body.includes('squareImageUrl(safeTrackingIconUrl(iconUrl), 96)'));
   assert.ok(body.includes('author:'));
