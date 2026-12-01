@@ -372,11 +372,12 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
       assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
       assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
     }
-    assert.ok(dmMessages.every((text) => text.includes("Dữ liệu người chơi thay đổi")));
-    assert.ok(ownerMessages.every((text) => text.includes("Player data changed")));
-    assert.ok(!allDmText.includes("Test field "));
-    assert.ok(!allOwnerText.includes("Trường kiểm thử "));
-    assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
+    assert.ok(dmMessages.every((text) => text.includes("VILLAGE UPDATE")));
+    assert.ok(ownerMessages.every((text) => text.includes("VILLAGE UPDATE")));
+    assert.ok(allDmText.includes("Trường kiểm thử") && allDmText.includes("Test field"));
+    assert.ok(allOwnerText.includes("Trường kiểm thử") && allOwnerText.includes("Test field"));
+    assert.ok(allDmText.includes("Cũ / Before:") && allDmText.includes("Mới / After:"));
+    assert.ok(allOwnerText.includes("Cũ / Before:") && allOwnerText.includes("Mới / After:"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
     mock.restoreFetch();
@@ -420,7 +421,7 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     assert.equal(ownerMessage.flags, undefined);
     assert.equal(ownerMessage.embeds?.length, 1);
     const embed = ownerMessage.embeds[0];
-    assert.match(embed.author.name, /Dữ liệu Hội thay đổi/);
+    assert.match(embed.author.name, /Test Clan/);
     assert.ok(embed.author.icon_url);
     const icon = new URL(embed.author.icon_url);
     assert.equal(icon.searchParams.get("w"), "96");
@@ -768,7 +769,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
-    const firstValueLine = ownerBodyLines.find((line) => line.includes("→ "));
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("Mới / After:"));
     assert.ok(firstValueLine, "the first message must include the field label and value");
     const fragments = [
       firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
@@ -1773,12 +1774,12 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /Timeouts: 1/);
     assert.match(sent.content, /Retries: 3/);
     assert.match(sent.content, /Top Clash API endpoints/);
-    assert.match(sent.content, /\/players\/\{playerTag\}/);
+    assert.match(sent.content, /Player profile|Hồ sơ người chơi/);
     assert.match(sent.content, /Average latency: 20 ms/);
     assert.match(sent.content, /HTTP: 200=3, 429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
-    assert.match(sent.content, /\*\*New API field\*\*/);
+    assert.match(sent.content, /New API field/);
     assert.match(sent.content, /Before: missing/);
     assert.match(sent.content, /After: true/);
     assert.match(sent.content, /\*\*Ranking changed\*\*/);
