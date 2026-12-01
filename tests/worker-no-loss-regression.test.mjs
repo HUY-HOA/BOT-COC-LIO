@@ -53,7 +53,7 @@ test('Components V2 notification renderer uses compact Section thumbnails instea
   const body = functionBody(
     source,
     "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {",
-    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');',
+    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');"
   );
   assert.ok(body.includes('buildCocIconSection({ content: headerContent'));
   assert.ok(body.includes('const headerSection ='));
@@ -61,6 +61,7 @@ test('Components V2 notification renderer uses compact Section thumbnails instea
   assert.ok(body.includes('buildCocTextDisplay'));
   assert.ok(!body.includes('MEDIA_GALLERY'));
   assert.ok(body.includes('Notification part is empty'));
+  assert.ok(!body.includes('.slice(0,'));
 });
 
 test('tracked text values are escaped without length truncation', () => {
