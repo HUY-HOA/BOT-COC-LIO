@@ -316,3 +316,59 @@ test('slower historical API endpoints establish their own silent baseline after 
   assert.ok(clanPoller.includes('if (fresh.cwlGroup && record.notificationBaselinePending !== true &&'));
   assert.ok(clanPoller.includes('Number(record.lastPollAt || 0) >= notificationEpoch'));
 });
+
+
+test('global API catalogue first complete scan after the live epoch is a silent baseline', () => {
+  const poller = functionBody(
+    source,
+    'async pollGlobalApiCatalogueBatch() {',
+    'async getTrackingNotificationEpoch()',
+  );
+  assert.ok(poller.includes('const notificationBaselineOnly = Boolean(progress?.notificationBaselineOnly)'));
+  assert.ok(poller.includes('Number(job.lastSuccessAt || 0) < notificationEpoch'));
+  assert.ok(poller.includes('notificationBaselineOnly'));
+  assert.ok(poller.includes('if (!notificationBaselineOnly)'));
+  assert.ok(poller.includes('notificationBaselineOnly\n        };'));
+});
+
+test('daily and weekly digests never replay pre-epoch or empty history', () => {
+  const daily = functionBody(
+    source,
+    'async runDailyTrackingReport() {',
+    'async maybeQueueCwlSeasonReport(input) {',
+  );
+  for (const token of [
+    'report_day_before_live_epoch',
+    'state.liveEpoch',
+    'Math.max(dayStartAt, notificationEpoch)',
+    'event.changes.length > 0',
+    'reason: "no_live_changes"',
+    'liveEpoch: notificationEpoch'
+  ]) assert.ok(daily.includes(token), 'Missing daily report baseline rule: ' + token);
+
+  const weekly = functionBody(
+    source,
+    'async runWeeklyEntityTrackingReport() {',
+    'async scheduled(',
+  );
+  for (const token of [
+    'report_week_before_live_epoch',
+    'state.liveEpoch',
+    'Math.max(weekStartAt, notificationEpoch)',
+    'reason: "no_live_changes"',
+    'liveEpoch: notificationEpoch'
+  ]) assert.ok(weekly.includes(token), 'Missing weekly report baseline rule: ' + token);
+});
+
+test('CWL season report outbox cancels queued reports from before the live epoch', () => {
+  const queue = functionBody(
+    source,
+    'async flushCwlSeasonReportOutbox() {',
+    'async runWeeklyEntityTrackingReport() {',
+  );
+  assert.ok(queue.includes('const notificationEpoch = await this.getTrackingNotificationEpoch()'));
+  assert.ok(queue.includes('isStaleCwlReport'));
+  assert.ok(queue.includes('status: "cancelled"'));
+  assert.ok(queue.includes('candidate.status === "cancelled"'));
+  assert.ok(queue.includes('state.liveEpoch !== notificationEpoch'));
+});
