@@ -1085,27 +1085,25 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 
 ## 1. Song ngữ đầy đủ
 
-- Toàn bộ nội dung do bot tạo ra phải hỗ trợ tiếng Việt và tiếng Anh.
-- Mỗi người nhận DM sử dụng ngôn ngữ đã chọn trong cài đặt của chính họ.
-- Kênh chủ bot có lựa chọn ngôn ngữ riêng, không phụ thuộc ngôn ngữ của subscriber đầu tiên hoặc ngôn ngữ nền của một DM.
-- Một báo cáo chỉ sử dụng một ngôn ngữ từ tiêu đề đến nội dung, thông tin phụ, nhãn trạng thái và tất cả các phần được chia. Không trộn tiếng Việt và tiếng Anh trong cùng một báo cáo.
-- Không dịch Player Tag, Clan Tag, War Tag, ID hoặc tên game chính thức nếu không có bản địa hóa chính thức.
-- Ngôn ngữ phải được xác định trước khi render và chia phần; không dịch từng phần rời rạc sau khi đã tạo nội dung.
+- Mọi thông báo thay đổi Player/Clan và các thông báo sự kiện theo dõi phải hiển thị song ngữ Việt–Anh trong cùng một thông báo.
+- Tên nhóm, tên trường dữ liệu, nhãn trạng thái, tiêu đề và thông tin phụ phải có cặp tiếng Việt / English rõ ràng; không để một phần chỉ có một ngôn ngữ.
+- Giá trị enum/trạng thái chỉ dịch khi có ánh xạ xác định; khi có bản dịch, hiển thị cả hai ngôn ngữ. Số liệu, tên riêng, Player Tag, Clan Tag, War Tag và ID giữ nguyên giá trị API.
+- Locale của subscriber hoặc owner không được làm mất một trong hai ngôn ngữ của thông báo theo dõi.
+- Tất cả các phần được chia của cùng một sự kiện phải giữ nguyên cùng quy chuẩn song ngữ; ngôn ngữ không được dịch hoặc thay đổi sau khi bắt đầu gửi.
 
 ## 2. Ảnh và nội dung chữ
 
-- Phần chữ phải được gửi đầy đủ và đọc được độc lập.
-- Ảnh, thumbnail hoặc hình minh họa phải xuất hiện bên dưới phần chữ, không chen ngang, không làm chữ bị co, che hoặc mất.
-- Nếu Components V2 hoặc Discord client không bảo đảm được bố cục chữ trước ảnh trên cả điện thoại và máy tính, gửi ảnh ở một message tiếp theo sau khi phần chữ đã gửi thành công.
-- Nếu tải hoặc gửi ảnh lỗi, giữ nguyên nội dung chữ và đánh dấu trạng thái ảnh riêng.
-- Không dùng ảnh để thay thế thông tin quan trọng chỉ có trong chữ.
+- Thông báo thay đổi Player/Clan dùng một Discord Embed gọn: icon Nhà chính/Clan 96px nằm bên trái tên đối tượng; tiêu đề cho biết loại sự kiện; phần mô tả dùng Markdown.
+- Không dùng Media Gallery hoặc ảnh lớn thay thế nội dung; nếu ảnh lỗi, phần chữ và dữ liệu thay đổi vẫn phải đọc được độc lập.
+- Mỗi trường thay đổi trình bày trên một dòng: nhãn song ngữ, giá trị cũ → giá trị mới; mức tăng/giảm số học được đặt gọn trong ngoặc ngay sau giá trị mới.
+- Các trường được nhóm theo loại dữ liệu để dễ quét; chỉ giữ thông tin cần thiết, không lặp riêng các dòng “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”.
+- Nội dung dài phải chia thành nhiều phần có số thứ tự, giữ nguyên Unicode và toàn bộ giá trị; tuyệt đối không cắt bỏ âm thầm.
 
 ## 3. Locale của kênh chủ bot
 
-- Chủ bot có một cài đặt VI/EN riêng cho kênh thông báo chung.
-- Thay đổi locale của một subscriber không thay đổi locale kênh chủ bot.
-- Thay đổi locale owner không làm thay đổi nội dung DM đã được render và lưu một phần.
-- Khoảng trống đã biết: v298 và prototype nhánh feature chưa hoàn thiện lựa chọn locale riêng cho owner channel; trạng thái hiện tại của prototype còn dựa vào locale nền của event. Đây là hạng mục bắt buộc trước khi nghiệm thu song ngữ toàn hệ thống.
+- Cài đặt locale của subscriber/owner có thể tiếp tục điều khiển giao diện tương tác và bảng quản trị, nhưng không được thay đổi thông báo thay đổi Player/Clan: các thông báo này luôn có đủ tiếng Việt và tiếng Anh.
+- DM của từng subscriber và kênh owner là hai đích gửi độc lập; thay đổi locale của một bên không làm thay đổi nội dung bên còn lại.
+- Nội dung/parts đã được lưu trong outbox phải bất biến trong khi gửi; thay đổi cấu hình không được làm sửa phần đang chờ hoặc làm mất dữ liệu.
 
 # XXIII. QUY TẮC KỸ THUẬT CHO COLLECTOR, SNAPSHOT VÀ DIFF
 
