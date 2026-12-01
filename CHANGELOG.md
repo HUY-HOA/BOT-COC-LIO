@@ -1,3 +1,15 @@
+## 2026-12-01 — Triển khai BOT-COC-LIO v304: owner API route coverage
+
+- PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) squash-merge vào `main`: `f0112a6327b2ef094abde8244efc354e678fe597`.
+- Worker `bot-coc-lio` lên Cloudflare version **304**: version ID `4f79b7c0-bb0a-4ef3-a155-5fd04141518e`; deployment ID `e1c69413-a224-4c2d-920c-df77b42f2470`; xác nhận **100% traffic**.
+- Bundle nguồn `worker/index.js`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
+- Thêm endpoint owner-only `GET /health/coc/coverage?days=7`, hỗ trợ 1–30 ngày; tổng hợp 35 operation từ API catalogue dựa trên metrics Durable Object đã lưu.
+- Kết quả thể hiện observed/not_observed/manual_only, requests, successes, failures, 429, retry, latency và HTTP status. `not_observed` không có nghĩa route unsupported/denied; 5 ranking operations dùng chung một normalized metric template; Player verify-token là manual-only.
+- Endpoint chỉ đọc metrics, không gọi Supercell API, không ghi vào snapshot/outbox/history và không thay SQLite schema.
+- CI PR #15: tests run [46641274331](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274331) và secret scan [46641274334](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274334) đều thành công.
+- Xác nhận **16/16 bindings** giữ nguyên; Durable Object `DiscordGateway`, SQLite namespace/data, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *` không thay đổi.
+- Live route permission/schema/paging, Discord E2E và đo tài nguyên dưới tải vẫn là các mục nghiệm thu chưa hoàn tất.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v303: PR #14 API retry reliability
 
 - PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) squash-merge vào `main`: `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
