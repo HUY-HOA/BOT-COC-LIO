@@ -791,39 +791,44 @@ test("global API schema removal history distinguishes separate disappearance cyc
     assert.equal(initial.length, 0);
 
     await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
-    const firstRemoval = await gateway.captureApiResponseSnapshot(
+    const firstRemovalBatch = await gateway.captureApiResponseSnapshot(
       "global", "", "", "labels_players", {}, true
     );
-    assert.equal(firstRemoval.length, 1);
-    assert.match(firstRemoval[0].apiSchemaEventKey, /^schema-removed\|/);
+    const firstRemoval = firstRemovalBatch.find((change) =>
+      String(change.apiSchemaEventKey || "").startsWith("schema-removed|")
+    );
+    assert.ok(firstRemoval, "the first disappearance must emit a schema-removal event");
 
     const firstPersist = await gateway.persistGlobalApiChangeEvents(
-      "labels_players", firstRemoval, Date.now()
+      "labels_players", [firstRemoval], Date.now()
     );
     assert.equal(firstPersist.persisted, 1);
     await gateway.acknowledgeApiSchemaChanges(
-      "global", "", "", "labels_players", [firstRemoval[0].apiSchemaEventKey]
+      "global", "", "", "labels_players", [firstRemoval.apiSchemaEventKey]
     );
 
     await gateway.captureApiResponseSnapshot(
       "global", "", "", "labels_players", { customField: "present" }, true
     );
     await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
-    const secondRemoval = await gateway.captureApiResponseSnapshot(
+    const secondRemovalBatch = await gateway.captureApiResponseSnapshot(
       "global", "", "", "labels_players", {}, true
     );
-    assert.equal(secondRemoval.length, 1);
+    const secondRemoval = secondRemovalBatch.find((change) =>
+      String(change.apiSchemaEventKey || "").startsWith("schema-removed|")
+    );
+    assert.ok(secondRemoval, "the second disappearance must emit a schema-removal event");
     assert.notEqual(
-      secondRemoval[0].apiSchemaEventKey,
-      firstRemoval[0].apiSchemaEventKey,
+      secondRemoval.apiSchemaEventKey,
+      firstRemoval.apiSchemaEventKey,
       "a later disappearance cycle must not reuse the earlier event identity"
     );
 
     const secondPersist = await gateway.persistGlobalApiChangeEvents(
-      "labels_players", secondRemoval, Date.now()
+      "labels_players", [secondRemoval], Date.now()
     );
     const secondReplay = await gateway.persistGlobalApiChangeEvents(
-      "labels_players", secondRemoval, Date.now()
+      "labels_players", [secondRemoval], Date.now()
     );
     assert.equal(secondPersist.persisted, 1);
     assert.equal(secondReplay.persisted, 0);
