@@ -1309,7 +1309,7 @@ Quy trình:
 | Production bindings / secrets | 16 binding giữ nguyên: 7 secret-text, 8 plain-text, 1 Durable Object namespace; không thay/đọc secret value |
 | Durable Object | Giữ class `DiscordGateway`, SQLite, namespace hiện tại và migration tag `v1`; không reset/migrate sang namespace mới |
 | Cron / compatibility / observability | Cron `*/1 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
-| Post-deploy telemetry | Lần truy vấn đầu theo version v300 chưa có event; cần theo dõi lượt Alarm/JS RPC kế tiếp |
+| Post-deploy telemetry | Truy vấn theo version v300 trong cửa sổ 10 phút ghi nhận 6 event: 1 Alarm, 1 Scheduled, 4 JS RPC; tất cả `outcome=ok`, 0 error event. Chưa phải Discord E2E |
 | Live Clash API E2E | Chưa nghiệm thu mọi route, token permission, query, paging, schema và lỗi upstream bằng dữ liệu live |
 | Discord DM / owner channel E2E | Chưa xác nhận đầy đủ DM/owner channel, locale, multipart order, rate limit, retry/nonce và restart trên Discord thật |
 | Resource/performance budget | Chưa đo đủ tải đại diện dài hạn cho API volume, CPU, SQLite read/write, storage growth, queue lag và latency |
