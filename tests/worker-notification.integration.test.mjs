@@ -1322,7 +1322,7 @@ test("Ranked League Group failures use retry backoff instead of a six-hour succe
 });
 
 test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock();
   const originalNow = Date.now;
   try {
@@ -1401,7 +1401,7 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
 });
 
 test("weekly entity report catches up when the Worker resumes after Monday", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock();
   const originalNow = Date.now;
   try {
@@ -1424,7 +1424,7 @@ test("weekly entity report catches up when the Worker resumes after Monday", asy
 });
 
 test("weekly entity report retries the same part and nonce after restart", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock([500]);
   const originalNow = Date.now;
   Date.now = () => Date.UTC(2026, 11, 6, 17, 10, 0);
@@ -1482,7 +1482,7 @@ test("weekly entity report retries the same part and nonce after restart", async
 });
 
 test("completed CWL seasons queue a durable full report and deliver it once", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock();
   try {
     const gateway = await instantiateGateway(storage);
@@ -1820,7 +1820,7 @@ test("CWL season report retries the same part and nonce after restart", async ()
 });
 
 test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock();
   const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
   const originalNow = Date.now;
@@ -1945,7 +1945,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
 });
 
 test("daily report resumes the same part and nonce after a Discord failure and restart", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock([500]);
   const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
   const originalNow = Date.now;
@@ -2056,7 +2056,7 @@ test("Clash API metrics aggregate normalized endpoint and preserve HTTP status b
 
 
 test("global API changes are persisted once and included in the owner daily digest", async () => {
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({ tracking_notifications_live_since: 1 });
   const mock = installDiscordMock();
   try {
     const gateway = await instantiateGateway(storage);
@@ -3012,7 +3012,7 @@ test("historical API snapshot differences are silently rebased and only later li
     "global", "", "", "rank_p_global", { revision: 4 }, true
   );
   assert.equal(live.length, 1, "a change after the baseline must be reported");
-  assert.equal(live[0].before, 5, "compare against the current baseline, not the stale historical value");
+  assert.equal(live[0].before, "5", "compare against the current baseline, not the stale historical value");
   assert.equal(live[0].after, 4);
 });
 
