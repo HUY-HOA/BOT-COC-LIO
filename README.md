@@ -24,15 +24,15 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 
 ## Đặc tả tổng thể
 
-- [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương: giữ toàn bộ 20 chương yêu cầu gốc và hợp nhất thêm kiến trúc Discord/Guild, song ngữ và bố cục ảnh, schema động, paging, outbox không mất thông báo, AI service độc lập, trạng thái thực tế và các cổng nghiệm thu. Đây là tài liệu yêu cầu, không phải bằng chứng chức năng đã triển khai.
+- [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương, giữ đủ 20 chương yêu cầu gốc và bổ sung các quy tắc vận hành, schema động, phân trang, outbox và cổng nghiệm thu. Phiên bản này **không tích hợp AI** và không phụ thuộc AI API/service.
 
 ## Đặc tả theo dõi toàn bộ API
 
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Prototype no-loss notification và recursive schema diff có 31 test đạt ở nhánh [feature/notification-chunking-safe](https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notification-chunking-safe); prototype chưa tích hợp vào Worker production.
-- Đây là đặc tả/audit/prototype, **không phải bằng chứng collector API-wide đã được triển khai**. Worker v298 vẫn là baseline.
+- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; CI tại PR head ghi nhận 62/62 tests đạt, Worker syntax check, Wrangler local dry-run và secret scan thành công.
+- PR #8 vẫn là nhánh thử nghiệm, chưa merge/deploy. Kiểm thử API thật, Discord thật, Durable Object SQLite tương thích v298 và đo tài nguyên vẫn còn mở. Worker production v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
