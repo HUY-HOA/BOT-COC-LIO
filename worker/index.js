@@ -12648,10 +12648,15 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
     .replace(/\*\*$/, "")
     .trim();
   const isClan = kind === "clan";
-  const authorName = safeDiscordText(heading || (
+  const authorName = String(heading || (
     isClan ? "HỘI thay đổi dữ liệu (" + String(tag || "") + ")" :
       "Người chơi thay đổi dữ liệu (" + String(tag || "") + ")"
-  )).slice(0, 256);
+  ))
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/@/g, "@\u200b")
+    .slice(0, 256);
 
   const descriptionLines = [];
   for (const rawLine of sourceLines) {
@@ -16338,12 +16343,14 @@ var DiscordGateway = class extends DurableObject {
             "/channels/" + encodeURIComponent(channelId) + "/messages",
             "POST",
             {
-              ...buildTrackingChangeMessage({
-                kind: item.kind,
-                tag,
-                content: partContent,
-                iconUrl: target.iconUrl || item.iconUrl || ""
-              }),
+              ...(target.legacySinglePart === true
+                ? { content: partContent, allowed_mentions: { parse: [] } }
+                : buildTrackingChangeMessage({
+                    kind: item.kind,
+                    tag,
+                    content: partContent,
+                    iconUrl: target.iconUrl || item.iconUrl || ""
+                  })),
               nonce: String(target.nonce),
               enforce_nonce: true
             },

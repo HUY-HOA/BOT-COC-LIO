@@ -49,17 +49,26 @@ test('Player and Clan pollers persist deterministic change batches', () => {
   assert.ok(source.includes('batchIndex: Number.isInteger(Number(input.batchIndex))'));
 });
 
-test('Components V2 renderer does not slice notification text and puts media after text', () => {
+test('Tracking alerts use a compact left-side icon and readable embed text', () => {
   const body = functionBody(
     source,
-    "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {",
-    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');",
+    'function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {',
+    "__name(buildTrackingChangeMessage, 'buildTrackingChangeMessage');",
   );
-  assert.ok(body.includes('buildCocTextDisplay(raw)'));
-  assert.ok(body.includes('children.push({'));
-  assert.ok(body.includes('MEDIA_GALLERY'));
-  assert.ok(!body.includes('.slice(0,'));
+  assert.ok(body.includes('squareImageUrl(safeTrackingIconUrl(iconUrl), 96)'));
+  assert.ok(body.includes('author:'));
+  assert.ok(body.includes('icon_url: icon'));
+  assert.ok(body.includes('description,'));
   assert.ok(body.includes('Notification part is empty'));
+  assert.ok(!body.includes('MEDIA_GALLERY'));
+  assert.ok(!source.includes('function buildTrackingChangeComponents('));
+  const sender = functionBody(
+    source,
+    'function buildTrackingChangeMessage(',
+    'async function discord(env, path',
+  );
+  assert.ok(sender.includes('authorName'));
+  assert.ok(source.includes('target.legacySinglePart === true'));
 });
 
 test('tracked text values are escaped without length truncation', () => {

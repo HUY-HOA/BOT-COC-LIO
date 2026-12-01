@@ -215,6 +215,7 @@ async function configureOwner(gateway, locale = "en") {
 
 function messageText(messageBody) {
   const result = [];
+  if (typeof messageBody?.content === "string") result.push(messageBody.content);
   const walk = (component) => {
     if (!component || typeof component !== "object") return;
     if (component.type === 10 && typeof component.content === "string") result.push(component.content);
