@@ -1733,7 +1733,7 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /Timeouts: 1/);
     assert.match(sent.content, /Retries: 3/);
     assert.match(sent.content, /players\/\{playerTag\}/);
-    assert.match(sent.content, /HTTP 200=3,429=2/);
+    assert.match(sent.content, /HTTP: 200=3,429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
     assert.match(sent.content, /New API field: missing → true/);
