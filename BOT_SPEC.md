@@ -1286,7 +1286,7 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | Ranked League Group `/leaguegroup/...` | Đã kiểm kê route và query `playerTag`, nhưng chưa bật polling nền vì cần đủ `leagueGroupTag`, `leagueSeasonId`, `playerTag` từ nguồn hợp lệ và xác minh quyền API thật; không phải CWL Group |
 | Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
 | Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | **63/63 regression tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan thành công tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` |
+| CI nhánh PR #8 | **64/64 regression tests đạt** tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`; Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Có regression cho nhiều chu kỳ xóa/khôi phục schema để không mất event lịch sử |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
 | Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
 | Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |

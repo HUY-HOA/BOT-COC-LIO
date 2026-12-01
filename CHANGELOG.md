@@ -1,3 +1,10 @@
+## 2026-12-01 — Schema event history idempotency fix (feature branch only)
+
+- Sửa mã định danh sự kiện schema field bị xóa để phân biệt các chu kỳ xóa → xuất hiện lại → xóa; retry cùng chu kỳ vẫn được khử trùng lặp, nhưng chu kỳ mới không bị gộp vào event cũ.
+- Bổ sung regression test tích hợp cho hai chu kỳ xóa riêng biệt và replay cùng event.
+- CI tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`: **64/64 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (runs 46547531595, 46547531614).
+- Chỉ nằm trên nhánh `work/spec-completion-main-reconciled`; chưa merge/deploy. Production vẫn v298. API/Discord E2E thật, SQLite production compatibility và resource measurements vẫn chưa nghiệm thu.
+
 ## 2026-12-01 — API tracking and no-loss notification integration (feature branch only)
 
 - Tích hợp recursive endpoint snapshots/schema registry, global catalogue và configured ranking collector; thay đổi API toàn cục được ghi event history chống trùng và vào owner daily digest; CWL round/War Tag queue, War Log/Capital Raid pagination và outbox v3 chia phần có checkpoint.

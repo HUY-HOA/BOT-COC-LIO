@@ -81,3 +81,25 @@ GitHub Actions evidence at the verified PR head:
 - Representative production CPU, request volume, SQLite read/write units, storage growth and end-to-end latency.
 
 The 63 tests include mocked Worker integration tests; they do not represent live Discord/API E2E or production SQLite tests. The candidate branch is not merged or deployed. **Production remains Worker v298. No AI integration is included.**
+
+
+## Latest integrated candidate verification — 2026-12-01
+
+**Branch:** `work/spec-completion-main-reconciled`  
+**Commit:** `908f09b91061b705fc1b54511ebc30eb7f75e21a`  
+**Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
+
+| Check | Result |
+|---|---|
+| Worker/API regression suite | **64/64 passed** |
+| Worker JavaScript syntax check | Passed |
+| Wrangler local SQLite dry-run | Passed |
+| Repository history secret scan | Passed |
+
+GitHub Actions evidence:
+- [Prototype tests — run 46547531595](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46547531595)
+- [Secret scan — run 46547531614](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46547531614)
+
+New regression coverage verifies that two distinct schema disappearance cycles each create a durable global API history event, while replaying the same cycle is deduplicated. This fixes a case where a stable removal key could suppress a later removal after the field had returned.
+
+These checks run against mocked API/Discord and isolated in-memory storage plus a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with the existing production Durable Object SQLite data, or production performance. PR #8 remains draft; production stays v298 and is unchanged.

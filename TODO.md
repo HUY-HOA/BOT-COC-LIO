@@ -10,7 +10,7 @@
 - [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
-- [x] GitHub Actions tại commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`: **63/63 tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan đều thành công. Runs: 46544233828 (tests), 46544234373 (secret scan).
+- [x] CI mới nhất tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`: **64/64 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46547531595 (tests), 46547531614 (secret scan). Bổ sung regression cho chu kỳ schema field bị xóa → xuất hiện lại → xóa lần nữa.
 - [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
