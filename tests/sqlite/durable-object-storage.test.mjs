@@ -346,4 +346,100 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
     expect(restored.history[0].eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
   });
 
+
+  it("archives Player Battle Log records beyond the rolling API window and survives eviction", async () => {
+    const instanceName = "sqlite-player-battle-archive-" + crypto.randomUUID();
+    const stub = env.BOT_GATEWAY.get(env.BOT_GATEWAY.idFromName(instanceName));
+    const firstBattle = {
+      key: "2026-12-01T10:00:00.000Z|A|#2P0|ranked",
+      battleTimestamp: "2026-12-01T10:00:00.000Z",
+      battleType: "ranked",
+      attack: true,
+      opponentPlayerTag: "#2P0",
+      stars: 2,
+      destructionPercentage: 76,
+      availableLoot: [{ name: "Gold", amount: 120000 }]
+    };
+    const secondBattle = {
+      key: "2026-12-01T10:05:00.000Z|D|#9Q2|ranked",
+      battleTimestamp: "2026-12-01T10:05:00.000Z",
+      battleType: "ranked",
+      attack: false,
+      opponentPlayerTag: "#9Q2",
+      stars: 1,
+      destructionPercentage: 45,
+      availableLoot: [{ name: "Elixir", amount: 90000 }]
+    };
+    const thirdBattle = {
+      key: "2026-12-01T10:10:00.000Z|A|#V2P|ranked",
+      battleTimestamp: "2026-12-01T10:10:00.000Z",
+      battleType: "ranked",
+      attack: true,
+      opponentPlayerTag: "#V2P",
+      stars: 3,
+      destructionPercentage: 100,
+      availableLoot: [{ name: "Dark Elixir", amount: 800 }]
+    };
+
+    const seeded = await runInDurableObject(stub, async (instance) => {
+      const first = await instance.persistTrackedPlayerBattleHistory(
+        GUILD_ID,
+        PLAYER_TAG,
+        [firstBattle, secondBattle]
+      );
+      expect(first.inserted).toBe(2);
+      expect(first.refreshed).toBe(0);
+
+      const pageOne = await instance.getTrackedPlayerBattleHistory(GUILD_ID, PLAYER_TAG, 1);
+      expect(pageOne.items).toHaveLength(1);
+      expect(pageOne.hasMore).toBe(true);
+      expect(typeof pageOne.nextCursor).toBe("string");
+
+      const pageTwo = await instance.getTrackedPlayerBattleHistory(
+        GUILD_ID,
+        PLAYER_TAG,
+        1,
+        pageOne.nextCursor
+      );
+      expect(pageTwo.items).toHaveLength(1);
+      expect(pageTwo.hasMore).toBe(false);
+
+      const replay = await instance.persistTrackedPlayerBattleHistory(
+        GUILD_ID,
+        PLAYER_TAG,
+        [firstBattle, secondBattle]
+      );
+      expect(replay.inserted).toBe(0);
+      expect(replay.refreshed).toBe(2);
+
+      // The latest API response no longer includes the first battle.
+      const nextWindow = await instance.persistTrackedPlayerBattleHistory(
+        GUILD_ID,
+        PLAYER_TAG,
+        [secondBattle, thirdBattle]
+      );
+      expect(nextWindow.inserted).toBe(1);
+      expect(nextWindow.refreshed).toBe(1);
+
+      const all = await instance.getTrackedPlayerBattleHistory(GUILD_ID, PLAYER_TAG, 100);
+      expect(all.items).toHaveLength(3);
+      expect(all.items.map((entry) => entry.battle.key)).toContain(firstBattle.key);
+      expect(all.items.map((entry) => entry.battle.key)).toContain(secondBattle.key);
+      expect(all.items.map((entry) => entry.battle.key)).toContain(thirdBattle.key);
+      const archivedFirst = all.items.find((entry) => entry.battle.key === firstBattle.key);
+      expect(archivedFirst.battle.availableLoot[0].amount).toBe(120000);
+      return { firstBattleKey: firstBattle.key, secondBattleKey: secondBattle.key, thirdBattleKey: thirdBattle.key };
+    });
+
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (instance) => {
+      const all = await instance.getTrackedPlayerBattleHistory(GUILD_ID, PLAYER_TAG, 100);
+      return all.items.map((entry) => entry.battle.key);
+    });
+    expect(restored).toHaveLength(3);
+    expect(restored).toContain(seeded.firstBattleKey);
+    expect(restored).toContain(seeded.secondBattleKey);
+    expect(restored).toContain(seeded.thirdBattleKey);
+  });
+
 });
