@@ -12648,6 +12648,11 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
     .replace(/\*\*$/, "")
     .trim();
   const isClan = kind === "clan";
+  const preserveDiscordText = (value) => String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/@/g, "@\u200b");
   const authorName = String(heading || (
     isClan ? "HỘI thay đổi dữ liệu (" + String(tag || "") + ")" :
       "Người chơi thay đổi dữ liệu (" + String(tag || "") + ")"
@@ -12667,7 +12672,7 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
     }
     const bullet = line.match(/^[•*\-]\s*(.*)$/);
     if (!bullet) {
-      descriptionLines.push(safeDiscordText(line));
+      descriptionLines.push(preserveDiscordText(line));
       continue;
     }
 
@@ -12675,24 +12680,24 @@ function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", i
     const colon = body.indexOf(":");
     const arrow = colon >= 0 ? body.indexOf("→", colon + 1) : -1;
     if (colon <= 0 || arrow <= colon) {
-      descriptionLines.push("• " + safeDiscordText(body));
+      descriptionLines.push("• " + preserveDiscordText(body));
       continue;
     }
 
     const label = safeDiscordText(body.slice(0, colon).trim()).slice(0, 180);
-    const before = safeDiscordText(body.slice(colon + 1, arrow).trim());
+    const before = preserveDiscordText(body.slice(colon + 1, arrow).trim());
     let afterRaw = body.slice(arrow + 1).trim();
     let delta = "";
     let deltaLabel = "";
     for (const marker of [" | Chênh lệch:", " | Delta:", " | Difference:"]) {
       const position = afterRaw.lastIndexOf(marker);
       if (position >= 0 && position + marker.length > deltaLabel.length) {
-        delta = safeDiscordText(afterRaw.slice(position + marker.length).trim()).slice(0, 120);
+        delta = preserveDiscordText(afterRaw.slice(position + marker.length).trim());
         deltaLabel = marker.includes("Chênh lệch") ? "Chênh lệch" : marker.includes("Delta") ? "Delta" : "Difference";
         afterRaw = afterRaw.slice(0, position).trim();
       }
     }
-    const after = safeDiscordText(afterRaw);
+    const after = preserveDiscordText(afterRaw);
     descriptionLines.push("• **" + label + "**\n  " + before + " → " + after +
       (delta ? "\n  " + deltaLabel + ": " + delta : ""));
   }
