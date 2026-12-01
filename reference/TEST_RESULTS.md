@@ -49,7 +49,7 @@ GitHub Actions now syntax-checks the recovered bundle with Node 22. The final in
 ## Integrated API-wide candidate — PR #8
 
 **Branch:** `work/spec-completion-main-reconciled`  
-**Verified head:** `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`  
+**Verified implementation commit:** `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`  
 **Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
 
 | Check | Result |
