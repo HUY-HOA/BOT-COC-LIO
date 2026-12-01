@@ -1,4 +1,14 @@
-## 2026-12-01 — Triển khai BOT-COC-LIO v303: API retry reliability
+## 2026-12-01 — Triển khai BOT-COC-LIO v303: PR #14 API retry reliability
+
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) squash-merge vào `main`: `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
+- Worker `bot-coc-lio` lên Cloudflare version **303**: version ID `7b076682-046e-4940-8dc8-96b1fed0661a`; deployment ID `c936451c-5af5-4d66-8f33-4bce15aee0ab`; lúc `2026-12-01T11:42:41.472741Z`; xác nhận **100% traffic**.
+- Bundle nguồn: `worker/index.js` trên `main`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
+- Hỗ trợ `Retry-After` dạng số giây và HTTP-date, giới hạn tối đa 24 giờ; thêm jitter ±10% cho exponential cooldown 429, không retry sớm hơn thời gian server yêu cầu.
+- Thêm regression tests chuẩn hóa 35 mẫu route tài liệu thành tên metric ổn định; không coi kiểm thử tên route là xác nhận live permission/API response.
+- CI PR #14: **80/80 regression tests**, **4/4 Durable Object SQLite integration tests**, Worker syntax check và Wrangler dry-run đều đạt; secret scan cũng đạt. Runs: [CI — 46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179), [secret scan — 46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193).
+- Xác nhận **16/16 bindings** giữ nguyên (7 secret-text, 8 plain-text, 1 DO namespace); class `DiscordGateway`, cùng namespace SQLite so với v302, migration tag `v1`, compatibility date `2026-11-24`, usage model `standard` và Cron `*/1 * * * *` không thay đổi.
+- Live Clash API permission/schema/paging, Discord E2E thực tế và đo tài nguyên dưới tải vẫn là các mục nghiệm thu chưa hoàn tất.
+
 
 - PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) squash-merge vào `main`: `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
 - Worker `bot-coc-lio` lên Cloudflare version **303**: version ID `7b076682-046e-4940-8dc8-96b1fed0661a`; deployment ID `c936451c-5af5-4d66-8f33-4bce15aee0ab`; xác nhận **100% traffic**.
@@ -8,15 +18,6 @@
 - CI PR #14: tests run [46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179) và secret scan [46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193) đều thành công.
 - Xác nhận **16/16 bindings** giữ nguyên; Durable Object `DiscordGateway`, namespace SQLite hiện tại, migration/data, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *` không thay đổi.
 - Live Clash API permission/schema/paging, Discord E2E thực tế và đo tài nguyên dưới tải vẫn là các mục nghiệm thu chưa hoàn tất.
-
-## 2026-12-01 — Merge PR #14: Retry-After và kiểm thử 35 route (GitHub source only, chưa deploy)
-
-- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) được squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
-- Worker xử lý `Retry-After` dưới dạng số giây hoặc HTTP-date; giá trị được giới hạn tối đa 24 giờ. Cooldown 429 dùng jitter ±10% và vẫn tôn trọng thời gian server yêu cầu như một cận dưới.
-- Bổ sung regression test chuẩn hóa endpoint metric cho toàn bộ 35 route trong catalogue, kiểm thử HTTP-date và jitter.
-- Không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
-- Blob `worker/index.js` mới trên `main`: `d04872a066716e5fcb25108066fcf7d1463ec3c3`. Trạng thái CI của commit merge chưa trả về check/workflow run trong lần đối chiếu; không ghi nhận là đã đạt.
-- **Không deploy:** Cloudflare production vẫn v302, đang nhận 100% traffic, sử dụng bundle blob `3e7c2e7f031574e5a817b451c4ac64a0f6265777`. PR #14 hiện chỉ là cập nhật GitHub source.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v302: thông báo song ngữ Player/Clan
 
