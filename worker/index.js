@@ -16797,7 +16797,7 @@ var DiscordGateway = class extends DurableObject {
         let removedAt = Number(prior.removedAt || 0);
         if (missingCount >= 2 && !removedAt && !schemaChangesByPath.has(path)) {
           const event = {
-            eventKey: "schema-removed|" + safeEndpoint + "|" + path,
+            eventKey: "schema-removed|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + path + "|" + String(Number(prior.lastSeenAt || prior.firstSeenAt || 0)) + "|" + String(Number(prior.observations || 0)),
             endpoint: safeEndpoint,
             path,
             eventType: "FIELD_REMOVED",

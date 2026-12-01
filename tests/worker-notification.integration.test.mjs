@@ -777,6 +777,66 @@ test("Worker schema snapshots use stable identity for War Tags and typed Player 
   assert.equal(playerChanges.length, 0, "Player House elements use (type, id), not array position or name alone");
 });
 
+test("global API schema removal history distinguishes separate disappearance cycles", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 0, 0, 0);
+  Date.now = () => clock++;
+
+  try {
+    const initial = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", { customField: "present" }, true
+    );
+    assert.equal(initial.length, 0);
+
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
+    const firstRemoval = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", {}, true
+    );
+    assert.equal(firstRemoval.length, 1);
+    assert.match(firstRemoval[0].apiSchemaEventKey, /^schema-removed\|/);
+
+    const firstPersist = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", firstRemoval, Date.now()
+    );
+    assert.equal(firstPersist.persisted, 1);
+    await gateway.acknowledgeApiSchemaChanges(
+      "global", "", "", "labels_players", [firstRemoval[0].apiSchemaEventKey]
+    );
+
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", { customField: "present" }, true
+    );
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", {}, true);
+    const secondRemoval = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players", {}, true
+    );
+    assert.equal(secondRemoval.length, 1);
+    assert.notEqual(
+      secondRemoval[0].apiSchemaEventKey,
+      firstRemoval[0].apiSchemaEventKey,
+      "a later disappearance cycle must not reuse the earlier event identity"
+    );
+
+    const secondPersist = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", secondRemoval, Date.now()
+    );
+    const secondReplay = await gateway.persistGlobalApiChangeEvents(
+      "labels_players", secondRemoval, Date.now()
+    );
+    assert.equal(secondPersist.persisted, 1);
+    assert.equal(secondReplay.persisted, 0);
+    assert.equal(secondReplay.duplicate, 1);
+
+    const history = await storage.list({ prefix: "global_api_history_event:" });
+    assert.equal(history.size, 2);
+    assert.equal(new Set([...history.values()].map((event) => event.eventId)).size, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
