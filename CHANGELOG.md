@@ -1,11 +1,14 @@
-## 2026-12-01 — Ứng viên PR #20: thông báo Player/Clan song ngữ gọn hơn
+## 2026-12-01 — Triển khai BOT-COC-LIO v309: chuẩn hóa thông báo song ngữ gọn
 
-- Nhánh `perf/compact-bilingual-notifications` chuẩn hóa phần mô tả Embed: mỗi trường thay đổi hiển thị trên một dòng theo dạng `giá trị cũ → giá trị mới (+/- chênh lệch)`.
-- Bỏ ba dòng lặp “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”; vẫn giữ nhãn trường và nhóm dữ liệu song ngữ, tiêu đề ngắn, Markdown, icon 96px bên trái tên đối tượng và timestamp.
-- Giá trị boolean/enum có ánh xạ được hiển thị VI/EN; số liệu, tên riêng và tag được giữ nguyên, không tự dịch.
-- Giữ nguyên bộ chia multipart, outbox, nonce, retry, bộ lọc DM và kênh owner độc lập; không thay polling, API collectors hoặc dữ liệu Durable Object.
-- Cập nhật integration/regression tests cho format mới và bảo toàn giá trị Unicode rất dài qua nhiều phần.
-- Đây là thay đổi mã nguồn trên nhánh PR, **chưa phải bản Cloudflare production**. v308 vẫn là phiên bản live cho tới khi CI đạt và bản mới được triển khai; kiểm tra Discord thật phải đợi quota Cloudflare được cấp lại.
+- PR [#20](https://github.com/HUY-HOA/BOT-COC-LIO/pull/20) squash-merge vào `main`: `18e1189f4e2a44652a7f4472df0431572dd4f061`.
+- Worker `bot-coc-lio` lên Cloudflare version **309**: version ID `3a55ab54-251d-403c-acf6-2186c59dc0ce`; deployment ID `1b0f04b7-523d-4fef-8c19-fcb644074036`; xác nhận **100% traffic**.
+- Mỗi trường thay đổi Player/Clan hiển thị trên một dòng: `giá trị cũ → giá trị mới (+/- chênh lệch)`; bỏ ba dòng lặp “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”.
+- Giữ tiêu đề Embed, icon 96px bên trái tên đối tượng, nhãn và nhóm VI/EN, Markdown, timestamp, tag API và tên riêng. Boolean/enum chỉ dịch khi có ánh xạ xác định; số liệu và định danh không bị dịch phỏng đoán.
+- Giữ nguyên outbox, chia multipart, thứ tự phần, nonce, retry, bộ lọc DM/owner, polling, collectors và history.
+- CI PR #20: **95/95 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests [46674244642](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46674244642), secret scan [46674243886](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46674243886)).
+- So sánh version trước/sau triển khai: **16/16 bindings giữ nguyên**, gồm 7 secret bindings và 8 plain-text; DO class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *` giữ nguyên.
+- Không reset namespace, không tạo namespace thay thế, không thay secrets hoặc xóa dữ liệu Durable Object.
+- Cloudflare Free quota ngày 01/12 đã ghi nhận 102.471 rows written so với 100.000. v309 đã triển khai nhưng chưa thể xác minh gửi thật trên Discord khi tác vụ storage bị giới hạn; kiểm thử production cần làm lại sau khi quota được cấp lại.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v308: gom API metrics để giảm SQLite writes
 
