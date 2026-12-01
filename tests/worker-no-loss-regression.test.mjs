@@ -82,7 +82,7 @@ test('tracked text values are escaped without length truncation', () => {
   const clanRenderer = functionBody(
     source,
     'function buildTrackedClanNotificationContent(',
-    '__name(buildTrackedClanNotificationContent, "buildTrackedClanNotificationContent");',
+    '__name(buildTrackedClanNotificationContent,"buildTrackedClanNotificationContent");',
   );
   assert.ok(source.includes('function buildStructuredTrackingNotification('));
   assert.ok(source.includes('getBilingualNotificationLabel(change)'));
