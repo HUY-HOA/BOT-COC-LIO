@@ -3,6 +3,9 @@
 **Branch:** feature/notification-chunking-safe  
 **Status:** Standalone helper and state-transition tests only. Not wired into production Worker v298.
 
+> **Current status (2026-12-01):** This file is a historical design/audit document based on the v298 baseline, not the current production state. The integrated no-loss/outbox implementation is now in `worker/index.js` on `main` and deployed in Worker v303. PR #8/#10/#12/#13/#14 and the v302/v303 releases supersede the old statements below that described the recovered integration as branch-only. The helper files under `reference/` remain standalone reference/test modules; they are not imported as production modules. Current live deployment and remaining gaps are recorded in `README.md`, `TODO.md`, `API_CATALOG.md` and `BOT_SPEC.md`.
+
+
 ## Why this patch exists
 
 Live v298 contains several independent content limits. Removing only the Player 35-line limit would still lose data because the diff builder, event storage, delivery target creation and V2 message renderer also impose limits.
