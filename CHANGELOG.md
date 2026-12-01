@@ -1,3 +1,11 @@
+## 2026-12-01 — CI xác nhận lại sau khi cập nhật ghi chú (feature branch only)
+
+- Head PR mới nhất sau hai cập nhật tài liệu: `c169a4776710434e4c96459fcd961746f6ea5de1`.
+- Workflow [46603856162](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856162): thành công; `node --check`, **74/74** regression tests, **2/2** SQLite Durable Object integration tests và Wrangler 4 dry-run đều đạt. Bundle dry-run khoảng 1.26 MiB (gzip khoảng 270 KiB).
+- Workflow [46603856148](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856148): repository history secret scan thành công.
+- Cập nhật đầu `TODO.md` với run mới nhất và 2 SQLite tests để lần sau truy cập nhanh.
+- Vẫn là kiểm thử cô lập/mock/local; chưa phải live Clash API, Discord thật hoặc kiểm thử với SQLite production v298. PR #8 vẫn Draft, Worker live vẫn v298.
+
 ## 2026-12-01 — Tiếp tục hoàn thiện, ghi trạng thái và cổng phát hành (feature branch only)
 
 - Kiểm tra lại PR #8: `work/spec-completion-main-reconciled`, 72 commit ahead / 0 behind so với `main`, PR Draft chưa merge.
