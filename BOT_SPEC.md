@@ -1116,6 +1116,8 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 - Subscriber mới trên một entity đang được theo dõi có một lượt baseline riêng: không nhận các event schema/API đã tồn tại trước lúc đăng ký; diff hồ sơ mới vẫn được xử lý.
 - Khi hủy theo dõi toàn bộ rồi đăng ký lại, outbox của phiên theo dõi cũ không được phát lại. Khi một người dùng hủy rồi đăng ký lại trong lúc entity vẫn được theo dõi, DM cũ của người đó cũng bị hủy.
 - Lịch sử tiếp tục được lưu để tra cứu; không tự động biến history thành hàng loạt thông báo mới.
+- Legacy record thiếu snapshot hoặc snapshot rỗng cũng phải qua một lần baseline im lặng trước khi phát alert.
+- Outbox thuộc entity đã hủy theo dõi phải bị hủy, không gửi bản tin tồn dư đến kênh owner.
 - Mỗi subscriber nhận đúng nội dung đã lọc theo thời điểm đăng ký và notification preferences. Không dựng lại DM từ toàn bộ change list sau bước lọc.
 - Snapshot ban đầu được ghi một lần khi hoàn tất; không ghi lại trạng thái baseline ở mỗi scheduler tick.
 
