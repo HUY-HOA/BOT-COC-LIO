@@ -3,7 +3,7 @@
 - Tích hợp recursive endpoint snapshots/schema registry, global catalogue và configured ranking collector; thay đổi API toàn cục được ghi event history chống trùng và vào owner daily digest; CWL round/War Tag queue, War Log/Capital Raid pagination và outbox v3 chia phần có checkpoint.
 - Sửa semantics collection Player để không giữ mục đã bị xóa và không suy ra xóa từ collection bị thiếu trong partial response.
 - Sửa Battle Log để không bỏ entry thiếu timestamp; giữ khóa nhận diện tương thích cho record cũ và Available Loot.
-- GitHub Actions tại PR head `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`: **63/63 regression tests passed**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều pass.
+- GitHub Actions tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`: **63/63 regression tests passed**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều pass.
 - Phạm vi phiên bản này không tích hợp AI. Chỉ nằm trên nhánh `work/spec-completion-main-reconciled`; chưa merge hoặc deploy Cloudflare. Discord E2E, API thật, Durable Object SQLite compatibility/failure injection và resource measurement vẫn còn.
 
 # CHANGELOG — BOT-COC-LIO
