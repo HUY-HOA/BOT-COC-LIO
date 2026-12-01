@@ -330,9 +330,9 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(dm);
     assert.ok(owner);
     assert.match(dm.content, /Mã người chơi \/ Player Tag/);
-    assert.match(dm.content, /Changed fields/);
+    assert.match(dm.content, /Changes/);
     assert.equal(owner.locale, "en");
-    assert.match(owner.content, /Changed fields/);
+    assert.match(owner.content, /Changes/);
     assert.ok(owner.content.includes("→"), "owner notification should render each change as one compact before-to-after line");
 
     await gateway.flushChangeNotificationOutbox();
