@@ -1,3 +1,14 @@
+## 2026-12-01 — Triển khai BOT-COC-LIO v308: gom API metrics để giảm SQLite writes
+
+- PR [#19](https://github.com/HUY-HOA/BOT-COC-LIO/pull/19) squash-merge vào `main`: `7533dc7667d17d8a6fb0efc87f94a89b2fe8499f`.
+- Worker `bot-coc-lio` lên Cloudflare version **308**: version ID `9c7fe9b8-1137-4fe9-896b-0be1ca69efc4`; deployment ID `02a0cdc2-3a5f-4236-8277-239cfd0a64e7`; xác nhận **100% traffic**.
+- API metrics không còn ghi daily aggregate cho từng upstream request. Worker giữ buffer trong bộ nhớ tối đa 5.000 mẫu và flush một lần mỗi lượt Alarm; giữ nguyên nhịp polling, Player/Clan batch, thay đổi snapshots và notification outbox.
+- Batch lưu metrics theo ngày nếu lô đi qua ranh giới ngày Việt Nam. Khi storage lỗi, batch được đưa lại hàng đợi và retry ở Alarm sau; khi buffer đạt giới hạn, chỉ loại mẫu metrics chẩn đoán cũ và ghi nhận bộ đếm dropped.
+- Regression tests chứng minh **120 API request metrics → 1 lần ghi SQLite**; có kiểm thử storage failure/retry, queue bound và Alarm integration.
+- CI PR #19: **95/95 regression tests**, Durable Object SQLite integration, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests [46664935758](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46664935758), secret scan [46664935767](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46664935767)).
+- So sánh v308 với v307: **16/16 bindings giống nhau**, giữ nguyên namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, migration `v1`, compatibility date, usage model và Cron `*/1 * * * *`.
+- Sau deploy, quan sát 37 giây đầu không có error mới; cửa sổ quá ngắn và quota ngày đã cạn nên chưa được coi là nghiệm thu hoạt động đầy đủ.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v307: checkpoint restart-safe
 
 - PR [#18](https://github.com/HUY-HOA/BOT-COC-LIO/pull/18) squash-merge vào `main`: `54a2d0e4dd9cf5ffc952d71baa52ea98e10bcc43`.
