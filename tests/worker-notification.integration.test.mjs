@@ -1321,8 +1321,10 @@ test("Ranked League Group failures use retry backoff instead of a six-hour succe
   }
 });
 
-test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
-  const storage = new MemoryStorage();
+test("weekly entity report groups Player and Clan changes detected after the live epoch", async () => {
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: Date.UTC(2026, 10, 29, 16, 59, 59)
+  });
   const mock = installDiscordMock();
   const originalNow = Date.now;
   try {
@@ -1400,7 +1402,7 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
   }
 });
 
-test("weekly entity report catches up when the Worker resumes after Monday", async () => {
+test("weekly entity report skips fully historical weeks after a long outage", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
   const originalNow = Date.now;
@@ -1410,12 +1412,11 @@ test("weekly entity report catches up when the Worker resumes after Monday", asy
     // Tuesday in Vietnam time: Monday's scheduler window has already been missed.
     Date.now = () => Date.UTC(2026, 11, 8, 2, 0, 0);
     const result = await gateway.runWeeklyEntityTrackingReport();
-    assert.equal(result.state, "delivered");
+    assert.equal(result.state, "skipped");
+    assert.equal(result.reason, "report_week_before_live_epoch");
     assert.equal(result.weekStart, "2026-11-30");
     assert.equal(result.weekEnd, "2026-12-06");
-    assert.equal(mock.calls.length, 1);
-    assert.match(mock.calls[0].body.content, /2026-11-30/);
-    assert.match(mock.calls[0].body.content, /2026-12-06/);
+    assert.equal(mock.calls.length, 0, "a completed week entirely before live tracking must not be sent");
     assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
   } finally {
     Date.now = originalNow;
@@ -1423,8 +1424,10 @@ test("weekly entity report catches up when the Worker resumes after Monday", asy
   }
 });
 
-test("weekly entity report retries the same part and nonce after restart", async () => {
-  const storage = new MemoryStorage();
+test("weekly report created from post-epoch changes retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: Date.UTC(2026, 10, 30, 8, 59, 59)
+  });
   const mock = installDiscordMock([500]);
   const originalNow = Date.now;
   Date.now = () => Date.UTC(2026, 11, 6, 17, 10, 0);
@@ -1819,8 +1822,10 @@ test("CWL season report retries the same part and nonce after restart", async ()
   }
 });
 
-test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
-  const storage = new MemoryStorage();
+test("daily report summarizes Player and Clan changes detected after the live epoch", async () => {
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: Date.UTC(2026, 11, 1, 12, 34, 55)
+  });
   const mock = installDiscordMock();
   const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
   const originalNow = Date.now;
@@ -1944,8 +1949,10 @@ test("daily report summarizes Player and Clan history once and stores owner loca
   }
 });
 
-test("daily report resumes the same part and nonce after a Discord failure and restart", async () => {
-  const storage = new MemoryStorage();
+test("daily report created from post-epoch changes retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: Date.UTC(2026, 11, 1, 8, 59, 59)
+  });
   const mock = installDiscordMock([500]);
   const fixedNow = Date.UTC(2026, 11, 2, 0, 6, 0);
   const originalNow = Date.now;
@@ -2066,6 +2073,7 @@ test("global API changes are persisted once and included in the owner daily dige
       .toISOString().slice(0, 10);
     const reportStart = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
     const detectedAt = reportStart + 12 * 60 * 60 * 1000;
+    await storage.put("tracking_notifications_live_since", detectedAt - 1000);
     const change = {
       key: "api.labels_players.items[#123].name.UPDATED",
       type: "text",
