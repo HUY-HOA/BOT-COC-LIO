@@ -1,10 +1,22 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
+## Cập nhật mã nguồn mới nhất — PR #14 đã merge, chưa deploy
+
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
+- `worker/index.js` trên `main` hiện có blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`; đây là mã nguồn mới hơn bundle production v302.
+- Nội dung: hỗ trợ `Retry-After` dạng số giây và HTTP-date; áp dụng jitter ±10% cho cooldown 429 nhưng không thấp hơn thời gian máy chủ yêu cầu; thêm regression test ánh xạ 35 route API vào endpoint metric ổn định.
+- Không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
+- Trạng thái CI sau merge: GitHub connector không trả về check status/workflow run cho commit này; **chưa có bằng chứng CI đạt**.
+- **Production không thay đổi:** Cloudflare Worker vẫn v302, 100% traffic, bundle blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`. Không triển khai v303 trong lần cập nhật này.
+- Việc tiếp theo: xác nhận CI trên `main`; sau đó mới chạy các cổng nghiệm thu API live, Discord E2E, SQLite failure/restart và đo tài nguyên trước khi phát hành.
+
+---
+
 ## Cập nhật production — v302 đã triển khai
 
 - PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) đã squash-merge vào `main`: `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
 - Worker `bot-coc-lio` đang chạy **v302**, version ID `0307afb2-92af-47f6-915f-4c96629f5c03`, deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`, **100% traffic**.
-- Source bundle: `worker/index.js`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`; version tạo từ `main`.
+- Production bundle snapshot: `worker/index.js`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777` (nguồn dùng để tạo v302; không còn là blob mới nhất trên `main`).
 - Nội dung lên production: thông báo Player/Clan VI–EN cho cả DM và owner channel; nhãn Before/After/Difference; Unicode dài/multipart; cải thiện nhãn báo cáo ngày/tuần/CWL.
 - CI PR #13 đạt: tests run `46633402278` (regression, SQLite, syntax, Wrangler dry-run); secret scan run `46633402288`.
 - Cloudflare xác nhận **16/16 bindings**, giữ nguyên các secret bindings, plain-text vars, Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *`.
