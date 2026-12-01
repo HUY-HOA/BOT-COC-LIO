@@ -1120,6 +1120,10 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 - Outbox thuộc entity đã hủy theo dõi phải bị hủy, không gửi bản tin tồn dư đến kênh owner.
 - Mỗi subscriber nhận đúng nội dung đã lọc theo thời điểm đăng ký và notification preferences. Không dựng lại DM từ toàn bộ change list sau bước lọc.
 - Snapshot ban đầu được ghi một lần khi hoàn tất; không ghi lại trạng thái baseline ở mỗi scheduler tick.
+- Worker lưu một mốc bền vững `tracking_notifications_live_since` đúng một lần khi phiên bản có quy tắc này khởi chạy thành công. Không dịch mốc khi DO restart.
+- Entity có `lastPollAt` trước mốc này được đồng bộ im lặng ở poll thành công đầu tiên sau khi nâng cấp hoặc hết quota; không phát một bản tổng hợp các thay đổi tích lũy trong thời gian gián đoạn.
+- Outbox có thời điểm tạo trước mốc live được đánh dấu cancelled và xóa khỏi hàng đợi gửi; history vẫn được giữ để tra cứu. Chỉ event được tạo sau mốc live mới được gửi.
+- Nếu chưa lưu được mốc live do Durable Object hết quota, Alarm không chạy poller hoặc flush outbox; thử lại ở tick sau để tránh phát lại backlog.
 
 # XXIII. QUY TẮC KỸ THUẬT CHO COLLECTOR, SNAPSHOT VÀ DIFF
 
