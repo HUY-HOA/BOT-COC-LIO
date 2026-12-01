@@ -7,7 +7,7 @@
 - Regression tests chứng minh **120 API request metrics → 1 lần ghi SQLite**; có kiểm thử storage failure/retry, queue bound và Alarm integration.
 - CI PR #19: **95/95 regression tests**, Durable Object SQLite integration, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests [46664935758](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46664935758), secret scan [46664935767](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46664935767)).
 - So sánh v308 với v307: **16/16 bindings giống nhau**, giữ nguyên namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, migration `v1`, compatibility date, usage model và Cron `*/1 * * * *`.
-- Sau deploy, quan sát 37 giây đầu không có error mới; cửa sổ quá ngắn và quota ngày đã cạn nên chưa được coi là nghiệm thu hoạt động đầy đủ.
+- Telemetry trong 37 giây đầu không có error; tuy nhiên Cron lúc `2026-12-01T14:17:04Z` (21:17:04 giờ Việt Nam) vẫn gọi được nhưng các RPC cần storage báo `Exceeded allowed rows written in Durable Objects free tier.` Quota ngày vẫn cạn; v308 chưa được coi là nghiệm thu hoạt động đầy đủ cho tới khi allowance reset và kiểm tra lại.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v307: checkpoint restart-safe
 
