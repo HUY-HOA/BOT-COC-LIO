@@ -19320,6 +19320,46 @@ var DiscordGateway = class extends DurableObject {
       return { state: "retry", weekStart, weekEnd, part: partIndex + 1, parts: state.parts.length, error: message };
     }
   }
+  async cleanupTrackingReportOutboxesBatch(batchSize = 50) {
+    const now = Date.now();
+    const cutoff = now - 90 * 24 * 60 * 60 * 1000;
+    const limit = Math.max(1, Math.min(100, Math.floor(Number(batchSize) || 50)));
+    const definitions = [
+      { prefix: "tracking_daily_report_outbox:", cursorKey: "tracking_daily_report_cleanup_cursor" },
+      { prefix: "tracking_weekly_entity_report_outbox:", cursorKey: "tracking_weekly_entity_report_cleanup_cursor" },
+      { prefix: "cwl_season_report_outbox:", cursorKey: "cwl_season_report_cleanup_cursor" }
+    ];
+    const activeCwlKey = String(await this.ctx.storage.get("cwl_season_report_active_outbox_key") || "");
+    let scanned = 0;
+    let deleted = 0;
+    for (const definition of definitions) {
+      const previousCursor = String(await this.ctx.storage.get(definition.cursorKey) || "");
+      const options = { prefix: definition.prefix, limit };
+      if (previousCursor.startsWith(definition.prefix)) options.startAfter = previousCursor;
+      let entries = await this.ctx.storage.list(options);
+      if (!entries.size && options.startAfter) {
+        await this.ctx.storage.delete(definition.cursorKey);
+        entries = await this.ctx.storage.list({ prefix: definition.prefix, limit });
+      }
+      let lastKey = "";
+      const deleteKeys = [];
+      for (const [key, state] of entries) {
+        lastKey = key;
+        scanned++;
+        if (!state || typeof state !== "object" || state.status !== "delivered") continue;
+        if (definition.prefix === "cwl_season_report_outbox:" && key === activeCwlKey) continue;
+        const deliveredAt = Number(state.deliveredAt || state.lastPartDeliveredAt || state.createdAt || 0);
+        if (deliveredAt > 0 && deliveredAt <= cutoff) deleteKeys.push(key);
+      }
+      if (deleteKeys.length) {
+        await this.ctx.storage.delete(deleteKeys);
+        deleted += deleteKeys.length;
+      }
+      if (entries.size >= limit && lastKey) await this.ctx.storage.put(definition.cursorKey, lastKey);
+      else await this.ctx.storage.delete(definition.cursorKey);
+    }
+    return { scanned, deleted, retentionDays: 90, cutoff };
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -19362,8 +19402,10 @@ var DiscordGateway = class extends DurableObject {
     const weeklyEntityReport = await run(() => this.runWeeklyEntityTrackingReport());
     // CWL season reports use their own durable multipart outbox and run after the daily digest.
     const cwlSeasonReports = await run(() => this.flushCwlSeasonReportOutbox());
+    // Delivered report outboxes are retained for 90 days; pending/retrying and active CWL reports are preserved.
+    const reportOutboxCleanup = await run(() => this.cleanupTrackingReportOutboxesBatch());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports
+      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports, reportOutboxCleanup
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);

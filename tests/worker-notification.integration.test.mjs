@@ -842,6 +842,46 @@ test("global API schema removal history distinguishes separate disappearance cyc
   }
 });
 
+test("report outbox cleanup expires delivered reports but keeps pending and active reports", async () => {
+  const storage = new MemoryStorage();
+  const originalNow = Date.now;
+  const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+  Date.now = () => now;
+  const old = now - 100 * 24 * 60 * 60 * 1000;
+  const recent = now - 10 * 24 * 60 * 60 * 1000;
+  const activeCwlKey = "cwl_season_report_outbox:" + GUILD + ":8VV:ACTIVE";
+  try {
+    await storage.put("tracking_daily_report_outbox:2026-07-01", {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put("tracking_daily_report_outbox:2026-07-02", {
+      status: "pending", createdAt: old, nextAttemptAt: now + 1000
+    });
+    await storage.put("tracking_weekly_entity_report_outbox:2026-11-16", {
+      status: "delivered", createdAt: recent, deliveredAt: recent
+    });
+    await storage.put("cwl_season_report_outbox:" + GUILD + ":8VV:OLD", {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put(activeCwlKey, {
+      status: "delivered", createdAt: old, deliveredAt: old
+    });
+    await storage.put("cwl_season_report_active_outbox_key", activeCwlKey);
+
+    const gateway = await instantiateGateway(storage);
+    const result = await gateway.cleanupTrackingReportOutboxesBatch();
+    assert.equal(result.deleted, 2);
+    assert.equal(result.retentionDays, 90);
+    assert.equal(await storage.get("tracking_daily_report_outbox:2026-07-01"), undefined);
+    assert.ok(await storage.get("tracking_daily_report_outbox:2026-07-02"));
+    assert.ok(await storage.get("tracking_weekly_entity_report_outbox:2026-11-16"));
+    assert.equal(await storage.get("cwl_season_report_outbox:" + GUILD + ":8VV:OLD"), undefined);
+    assert.ok(await storage.get(activeCwlKey));
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
