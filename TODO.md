@@ -4,11 +4,12 @@
 - [x] Thêm mốc baseline riêng cho subscriber mới trên entity đang theo dõi; loại event schema/API cũ khỏi DM mới.
 - [x] Lọc schema/API event theo thời điểm đăng ký entity và subscriber.
 - [x] Hủy DM cũ khi người dùng đăng ký lại; hủy outbox của phiên theo dõi đã bị xóa rồi tạo lại.
+- [x] Thêm mốc live bền vững; lần poll đầu tiên sau nâng cấp/hết quota đồng bộ nền, hủy outbox cũ trước mốc và giữ history để tra cứu.
 - [x] Legacy record thiếu/rỗng snapshot qua baseline im lặng; outbox entity không còn theo dõi bị hủy trước khi gửi.
 - [x] Giữ nguyên nội dung DM đã lọc theo từng người dùng; tránh dựng lại từ toàn bộ change list.
 - [x] Giảm Alarm bình thường còn 60 giây khi Gateway online; giữ 15 giây khi Gateway offline.
-- [x] Giảm Cron bảo trì/health-check từ mỗi phút xuống mỗi 5 phút; giữ Alarm làm bộ điều phối tracking.
-- [ ] Chạy regression/integration/SQLite tests, Wrangler dry-run và secret scan (CI PR #23).
+- [x] Giảm Cron production từ mỗi phút xuống mỗi 5 phút qua Cloudflare API; xác minh lịch `*/5 * * * *`, giữ Alarm làm bộ điều phối tracking.
+- [ ] Chạy regression/integration/SQLite tests, Wrangler dry-run và secret scan trên commit hiện tại của PR #23; các CI pass trước đó chưa bao gồm mốc live mới.
 - [ ] Merge, triển khai Worker và kiểm tra quota/Discord E2E sau khi Cloudflare phục hồi hạn mức.
 
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
