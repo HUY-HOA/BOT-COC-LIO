@@ -267,6 +267,7 @@ test('new tracking uses a silent baseline and suppresses changes observed before
   assert.ok(source.includes('const localizedContent = person.preRendered === true'));
   assert.ok(source.includes('!Array.isArray(target.parts) && !String(target.content || "").trim()'));
   assert.ok(source.includes('itemCreatedAt >= Number(subscriber.addedAt || 0)'));
+  assert.ok(source.includes('if (!activeSubscription || !activeSubscribers.length ||'));
 });
 
 test('normal tracking Alarm interval is reduced while Gateway recovery remains fast', () => {
