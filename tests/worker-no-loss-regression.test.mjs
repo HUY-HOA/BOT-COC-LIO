@@ -132,7 +132,7 @@ test('Clan member collector fails closed when the roster response is incomplete'
 test('recursive API snapshot capture stores raw versions and fail-closes on budget errors', () => {
   const body = functionBody(
     source,
-    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {',
+    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true, options = {}) {',
     'async acknowledgeApiSchemaChanges(',
   );
   for (const field of ['crypto.subtle.digest("SHA-256"', 'currentVersion', 'FIELD_DISCOVERED', 'FIELD_REMOVED', 'FIELD_TYPE_CHANGED', 'if (!complete) return', '512 KiB per-response safety budget', 'pending-event queue exceeds its safe budget']) {
