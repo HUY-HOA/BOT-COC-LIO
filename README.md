@@ -8,22 +8,23 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - **GitHub** là nơi lưu bản sao mã nguồn, yêu cầu, ghi chú và lịch sử thay đổi.
 - Repo này **không kết nối tự động với Cloudflare Workers Builds**. Việc commit mã nguồn vào GitHub chỉ tạo bản sao lưu, không triển khai bot.
 
-## Bản sao mã nguồn hiện tại
+## Bản triển khai production hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **311**
-- Live Version ID: `7327345c-e9e0-47f3-bf45-41daf138f102`
-- Live Deployment ID: `7b3beac3-0b56-4b61-b3e5-7a0bad105e72`
-- Tỷ lệ traffic đã xác minh: **100% vào v311**
-- Deployment lúc `2026-12-01T17:39:59.398061Z` (01:39:59 ngày 02/12/2026 giờ Singapore; 00:39:59 ngày 02/12/2026 giờ Việt Nam).
-- Bundle `worker/index.js` trên `main` có blob SHA `04728c6b9540829fd61281e871016c9690b203ae`, theo PR [#22](https://github.com/HUY-HOA/BOT-COC-LIO/pull/22), merge commit `44539ea0b1f8723981af04c790cd6293011fbf4f`.
-- **Quy tắc theo dõi mới:** lần theo dõi Player/Clan mới có một lượt poll nền im lặng; chỉ các diff tiếp theo mới tạo thông báo. Người đăng ký mới trên đối tượng đang theo dõi cũng có mốc nền riêng. Lịch sử chỉ dùng tra cứu, không tự phát thành loạt thông báo.
-- Outbox cũ trước phiên theo dõi mới hoặc trước lần đăng ký lại của người nhận bị loại khỏi DM; nội dung đã lọc theo từng người được giữ nguyên đến lúc Discord gửi.
-- Alarm bình thường giảm từ 15 giây xuống **60 giây khi Gateway online** (giảm 75% số lượt Alarm); khi Gateway offline vẫn phục hồi mỗi 15 giây. Cron `*/1 * * * *` giữ nguyên, không thay batch size Player/Clan.
-- CI PR #22 đạt regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan (tests [46704985430](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46704985430), secret scan [46704985147](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46704985147)).
-- Giữ nguyên **16/16 bindings** gồm 7 secret bindings, 8 plain-text bindings và 1 Durable Object namespace; class `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron.
-- Không reset/thay thế namespace, không xóa snapshot/history/outbox, không đọc hoặc ghi đè secret values.
-- **Quota Free:** telemetry trước khi phát hành ghi nhận vượt ngưỡng 100.000 rows written/ngày và 90 lần tác vụ giao thông báo lỗi do hết quota. v311 không xóa lịch sử và không chuyển toàn bộ history thành thông báo. Chưa xác minh Discord E2E hoặc số lượng pending thực tế khi allowance được cấp lại; phải đối chiếu outbox sau lần reset quota tiếp theo.
+- Phiên bản Cloudflare đang chạy: **313**
+- Live Version ID: `ee9fe922-bb73-4f65-9463-c72e0e9b8fad`
+- Live Deployment ID: `f52e7971-34ee-4cb6-a948-edcb158c8c38`
+- Tỷ lệ traffic đã xác minh: **100% vào v313**
+- Deployment lúc `2026-12-01T18:56:30.732637Z` (02:56:30 ngày 02/12/2026 giờ Singapore; 01:56:30 giờ Việt Nam).
+- Mã nguồn `worker/index.js` trên `main` có blob SHA `486f394af45b1bc01880f69f49cdbda73e33fa21`; PR [#26](https://github.com/HUY-HOA/BOT-COC-LIO/pull/26), merge commit `723298bd1845b8d1ea6f16850f940faeda3dad47`.
+- **Chỉ thông báo thay đổi mới:** Player/Clan đang theo dõi cũ được baseline im lặng sau khi quota phục hồi; Player/Clan mới và subscriber mới cũng có baseline riêng. Không phát lại lịch sử.
+- Outbox có thời điểm trước mốc live được hủy khỏi hàng gửi; history được giữ và đánh dấu `cancelled` để tra cứu. Nếu chưa ghi được mốc live vì hết quota, Worker dừng poll/flush và thử lại ở Alarm tiếp theo.
+- Alarm bình thường là **60 giây khi Gateway online**, 15 giây khi Gateway offline. Cron production là `*/5 * * * *` (5 phút/lần, giảm 80% lượt Cron so với mỗi phút). Batch Player/Clan không tăng.
+- CI PR #26 đạt regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan (tests [46719917205](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46719917205), secret scan [46719917276](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46719917276)).
+- Giữ nguyên **16/16 bindings**: 7 secret-text, 8 plain-text và 1 Durable Object namespace. Class `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron đều được giữ.
+- Không reset/thay thế namespace, không xóa snapshot/history, không ghi đè secret values.
+- **Quota Free:** telemetry ngày 01/12 ghi nhận 102.471 rows written so với giới hạn 100.000. Số outbox pending thực tế và Discord E2E chưa xác minh được khi quota còn cạn; sau khi Cloudflare cấp lại allowance, cần kiểm tra Gateway, Clash API và kết quả gửi Discord. Không phát bù lịch sử.
+
 ## Đặc tả tổng thể
 
 - [BOT_SPEC.md](BOT_SPEC.md) là đặc tả chuẩn duy nhất gồm 29 chương, giữ đủ 20 chương yêu cầu gốc và bổ sung các quy tắc vận hành, schema động, phân trang, outbox và cổng nghiệm thu. Phiên bản này **không tích hợp AI** và không phụ thuộc AI API/service.
@@ -33,10 +34,10 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v311: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
+- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v313: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
 - Bản ứng viên đã sửa logic Player rời/chuyển Clan khi profile thành công không còn trường `clan`; đã thêm kho Battle Log bền vững ngoài cửa sổ 30 trận gần đây, dedupe, lưu mặc định 365 ngày và API đọc phân trang được bảo vệ.
 - CI PR #10 đạt **76/76 regression tests + 4/4 Durable Object SQLite tests**. PR #12 bổ sung kiểm thử retry Battle Log/League History; CI PR #12 đã hoàn tất thành công gồm regression tests, SQLite tests, Worker syntax check, Wrangler dry-run và secret scanning (runs `46617037392`, `46617037411`). Các kiểm thử này không thay thế live API/Discord E2E.
-- PR #8, #10, #12, #13, #14, #15, #16, #17, #18, #19, #20 và #21 đã merge; Worker production hiện là **v311**. Live Clash API, Discord thật và đo tài nguyên dưới tải thật vẫn là các mục theo dõi/nghiệm thu còn mở.
+- PR #8, #10, #12, #13, #14, #15, #16, #17, #18, #19, #20 và #21 đã merge; Worker production hiện là **v313**. Live Clash API, Discord thật và đo tài nguyên dưới tải thật vẫn là các mục theo dõi/nghiệm thu còn mở.
 - **Cảnh báo hạn mức:** Cloudflare ghi nhận 102.471 rows written ngày 01/12, vượt Free daily quota 100.000; lỗi bắt đầu trước khi v303 được deploy. v305–v308 giảm ghi lặp ở snapshot, checkpoint và API metrics; mức tiết kiệm thực tế vẫn cần xác minh qua telemetry sau khi quota reset. Không reset namespace vì có nguy cơ mất lịch sử.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
