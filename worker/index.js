@@ -5884,7 +5884,8 @@ function formatTrackingChangeMovement(change) {
   if (hasBefore && !hasAfter) return " · 🗑️ Đã bị xóa / Removed";
   if (!numeric) {
     if (String(beforeValue) === String(afterValue)) return "";
-    return " · 🔄 Thay đổi / Changed";
+    const isStatus = /(status|state|role|type|trang thai|vai tro|warpreference|loai)/.test(tokens);
+    return isStatus ? " · 🔄 Trạng thái thay đổi / Status changed" : "";
   }
   const delta = afterNumber - beforeNumber;
   if (delta === 0) return "";
