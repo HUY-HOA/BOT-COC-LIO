@@ -1,5 +1,15 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
+## Cập nhật tiếp tục — PR #13 đã merge, production chưa deploy
+
+- PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) đã squash-merge vào `main`: `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
+- Thay đổi: thông báo Player/Clan VI–EN cho DM và owner, nhóm trường và Before/After/Difference, bảo toàn Unicode dài qua multipart, cải thiện báo cáo ngày/tuần/CWL.
+- CI trên head PR trước merge: tests run `46633402278` (regression + SQLite + syntax + Wrangler dry-run đều đạt); secret scan run `46633402288` đạt.
+- Cloudflare production vẫn là v300, version `39dd597a-4d94-4af3-9f61-c658da3be685`, deployment `5133dfb0-0121-472e-859d-c41bdfba5d5d`, 100% traffic. Merge GitHub không tự deploy.
+- **Chưa cho phép phát hành production:** live Clash API route/permission/query/paging chưa nghiệm thu toàn bộ; Discord DM/owner E2E song ngữ, multipart, retry/nonce chưa nghiệm thu; chưa có fixture/failure-injection đối chiếu dữ liệu SQLite production v300; chưa đo CPU/DO units/storage/outbox dưới tải thực tế.
+- Không đổi bindings, secret, Cron, Durable Object class/namespace hay dữ liệu hiện có trong bước merge này.
+
+
 **Đã áp dụng:** Worker `bot-coc-lio` chạy **v300**, nhận **100% traffic**.
 - Merge commit: `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9` (PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10); PR #8 đã merge trước đó).
 - Cloudflare Version ID: `39dd597a-4d94-4af3-9f61-c658da3be685`.
