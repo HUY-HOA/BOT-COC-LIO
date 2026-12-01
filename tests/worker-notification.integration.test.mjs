@@ -604,6 +604,7 @@ test("pending v298 legacy target migrates as one exact part without re-rendering
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
+    await gateway.getTrackingNotificationEpoch();
     const eventId = "0123456789abcdef01234567";
     const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
     const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
@@ -2715,7 +2716,11 @@ test("DM delivery preserves the already-filtered per-subscriber notification bod
 
 test("a pending DM from before a user's re-subscription is cancelled, not replayed", async () => {
   const now = Date.now();
-  const storage = new MemoryStorage();
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: now - 20000
+  });
+  const gateway = await instantiateGateway(storage);
+  assert.equal(await gateway.getTrackingNotificationEpoch(), now - 20000);
   await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
     tag: PLAYER_TAG, name: "Re-subscribed Player", addedAt: now - 60000, lastPollAt: now - 5000,
     subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: now - 1000 }],
@@ -2731,7 +2736,6 @@ test("a pending DM from before a user's re-subscription is cancelled, not replay
 
   const mock = installDiscordMock();
   try {
-    const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
     await gateway.flushChangeNotificationOutbox();
     assert.equal(mock.calls.length, 0, "the stale event must not be sent to the re-subscribed user");
@@ -2740,5 +2744,220 @@ test("a pending DM from before a user's re-subscription is cancelled, not replay
     mock.restoreFetch();
   }
 });
+
+test("a new subscriber gets an independent silent baseline on an already-tracked Player", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Shared Player", townHallLevel: 19, trophies: 5400 },
+    "vi",
+    { userId: SUBSCRIBER, displayName: "Existing Subscriber" }
+  );
+  const key = "tracked_player:" + GUILD + ":" + PLAYER_TAG;
+  const existing = await storage.get(key);
+  existing.notificationBaselinePending = false;
+  existing.subscribers = existing.subscribers.map((subscriber) => ({
+    ...subscriber,
+    notificationBaselinePending: false
+  }));
+  await storage.put(key, existing);
+
+  const secondSubscriber = "345678901234567891";
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Shared Player", townHallLevel: 19, trophies: 5400 },
+    "en",
+    { userId: secondSubscriber, displayName: "New Subscriber" }
+  );
+  const updated = await storage.get(key);
+  assert.equal(updated.notificationBaselinePending, false, "the entity baseline must remain active for existing subscribers");
+  assert.equal(updated.subscribers.find((item) => item.userId === SUBSCRIBER).notificationBaselinePending, false);
+  assert.equal(updated.subscribers.find((item) => item.userId === secondSubscriber).notificationBaselinePending, true);
+});
+
+
+test("an old queued notification is cancelled when the tracked entity no longer exists", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: now - 20000
+  });
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    assert.equal(await gateway.getTrackingNotificationEpoch(), now - 20000);
+    const eventId = "abcdef0123456789abcdef01";
+    const outboxKey = "change_alert_outbox:" + String(now - 10000).padStart(13, "0") + ":" + eventId;
+    await storage.put(outboxKey, {
+      version: 3,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      content: "OLD_TRACKING_EVENT",
+      ownerContent: "OLD_TRACKING_EVENT",
+      createdAt: now - 10000,
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: "OLD_TRACKING_EVENT",
+        state: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }]
+    });
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "an outbox item must not be replayed after its tracking record was removed");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("legacy empty Player and Clan snapshots are upgraded through a silent baseline", async () => {
+  const storage = new MemoryStorage({
+    ["tracked_player:" + GUILD + ":" + PLAYER_TAG]: {
+      tag: PLAYER_TAG,
+      name: "Legacy Player",
+      addedAt: Date.now() - 60000,
+      lastPollAt: Date.now() - 5000,
+      snapshot: {},
+      subscribers: [{
+        userId: SUBSCRIBER,
+        displayName: "Legacy Subscriber",
+        channelId: SUBSCRIBER_CHANNEL,
+        locale: "vi",
+        addedAt: Date.now() - 60000
+      }]
+    },
+    tracked_clans: {
+      [GUILD]: {
+        "#8VV": {
+          tag: "#8VV",
+          name: "Legacy Clan",
+          addedAt: Date.now() - 60000,
+          lastPollAt: Date.now() - 5000,
+          snapshot: {},
+          subscribers: [{
+            userId: SUBSCRIBER,
+            displayName: "Legacy Subscriber",
+            channelId: SUBSCRIBER_CHANNEL,
+            locale: "vi",
+            addedAt: Date.now() - 60000
+          }]
+        }
+      }
+    }
+  });
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Legacy Player", townHallLevel: 19, trophies: 5400 },
+    "vi", { userId: SUBSCRIBER, displayName: "Legacy Subscriber" }
+  );
+  const player = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+  assert.equal(player.notificationBaselinePending, true);
+
+  await gateway.trackClan(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: "#8VV", name: "Legacy Clan", clanLevel: 10, members: 10 },
+    "vi", { userId: SUBSCRIBER, displayName: "Legacy Subscriber" }
+  );
+  const clans = await storage.get("tracked_clans");
+  assert.equal(clans[GUILD]["#8VV"].notificationBaselinePending, true);
+});
+
+
+test("the live-notification epoch persists across Durable Object restarts", async () => {
+  const storage = new MemoryStorage();
+  const first = await instantiateGateway(storage);
+  const firstEpoch = await first.getTrackingNotificationEpoch();
+  assert.ok(Number.isSafeInteger(firstEpoch) && firstEpoch > 0);
+  assert.equal(await storage.get("tracking_notifications_live_since"), firstEpoch);
+
+  const restarted = await instantiateGateway(storage);
+  const secondEpoch = await restarted.getTrackingNotificationEpoch();
+  assert.equal(secondEpoch, firstEpoch, "restarts must not move the live boundary forward and discard new alerts");
+});
+
+
+test("pre-epoch outbox notifications are cancelled while history remains available", async () => {
+  const now = Date.now();
+  const epoch = now - 10000;
+  const eventId = "fedcba9876543210fedcba98";
+  const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
+  const storage = new MemoryStorage({
+    tracking_notifications_live_since: epoch,
+    ["tracked_player:" + GUILD + ":" + PLAYER_TAG]: {
+      tag: PLAYER_TAG,
+      name: "Existing Player",
+      addedAt: epoch - 60000,
+      lastPollAt: epoch - 1000,
+      snapshot: { trophies: 5400 },
+      subscribers: [{
+        userId: SUBSCRIBER,
+        displayName: "Subscriber",
+        channelId: SUBSCRIBER_CHANNEL,
+        locale: "vi",
+        addedAt: epoch - 60000,
+        notificationBaselinePending: false
+      }]
+    },
+    [historyKey]: [{
+      eventId,
+      detectedAt: epoch - 1000,
+      deliveryStatus: "pending",
+      changes: [{ key: "trophies", before: 5300, after: 5400 }]
+    }]
+  });
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const outboxKey = "change_alert_outbox:" + String(epoch - 1000).padStart(13, "0") + ":" + eventId;
+    await storage.put(outboxKey, {
+      version: 3,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      historyKey,
+      createdAt: epoch - 1000,
+      content: "PRE_EPOCH_CHANGE",
+      ownerContent: "PRE_EPOCH_CHANGE",
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: "PRE_EPOCH_CHANGE",
+        state: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }]
+    });
+
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "pre-epoch updates must not be replayed");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+    const history = await storage.get(historyKey);
+    assert.equal(history[0].deliveryStatus, "cancelled", "history remains stored for lookup");
+    assert.equal(history[0].eventId, eventId);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 
 }
