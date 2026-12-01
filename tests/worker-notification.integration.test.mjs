@@ -775,11 +775,11 @@ test("Worker delivers an oversized single API field across continuation parts wi
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
-    const firstValueLine = ownerBodyLines.find((line) => line.includes("Mới / After:"));
-    assert.ok(firstValueLine, "the first message must include the field label and value");
-    const valueMarker = "**Mới / After:** ";
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("Trường dữ liệu dài / Long API field"));
+    assert.ok(firstValueLine, "the first message must include the bilingual field label and old-to-new value");
+    const valueMarker = "**Trường dữ liệu dài / Long API field:** ";
     const markerIndex = firstValueLine.indexOf(valueMarker);
-    assert.notEqual(markerIndex, -1, "the new-value label must be present before continuation text");
+    assert.notEqual(markerIndex, -1, "the compact field label must be present before continuation text");
     const fragments = [
       firstValueLine.slice(markerIndex + valueMarker.length),
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
