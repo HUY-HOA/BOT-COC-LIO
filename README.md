@@ -15,14 +15,16 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Live Version ID: `0307afb2-92af-47f6-915f-4c96629f5c03`
 - Live Deployment ID: `bee71131-f77b-466d-aa91-ed5c631c99ea`
 - Tỷ lệ traffic đã xác minh: **100% vào v302**
-- Bundle triển khai lấy từ `worker/index.js` trên `main`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`.
-- Source commit chứa thay đổi mới nhất: PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), squash commit `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
+- Bundle thực tế đang chạy trên Cloudflare v302: `worker/index.js`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777` (bản nguồn trước PR #14).
+- Mã nguồn GitHub `main` mới nhất sau PR #14: commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`; blob `worker/index.js` là `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã merge vào GitHub `main`, nhưng **chưa nằm trong Worker production v302** và chưa triển khai lên Cloudflare. GitHub commit không tự deploy.
+- Trạng thái CI của commit PR #14 chưa có check/run được trả về khi đối chiếu; không ghi nhận là CI đã đạt.
 - Triển khai v302: 2026-12-01 11:29:17 UTC. Bao gồm thông báo Player/Clan song ngữ Việt–Anh cho DM và owner channel, nhãn/giá trị Before–After–Difference, xử lý Unicode dài qua multipart và nhãn báo cáo ngày/tuần/CWL song ngữ.
 - CI PR #13: regression + SQLite integration + Worker syntax + Wrangler dry-run đều đạt ở run [46633402278](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402278); secret scan đạt ở run [46633402288](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402288).
 - Sau deploy: Cloudflare xác nhận **16/16 bindings** còn đủ (7 secret-text, 8 plain-text, 1 Durable Object namespace); không đưa secret values vào repo hay log.
 - Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration tag `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *` được giữ nguyên.
 - Bản upload thử v301 thiếu bindings đã được rollback về v300 ngay; v302 được tạo bằng cách kế thừa rõ ràng từ v300 và chỉ sau khi xác nhận đủ 16 bindings mới chuyển 100% traffic.
-- PR #12 và PR #13 đã merge vào GitHub và các thay đổi đó hiện nằm trong Worker production v302. Repo không kết nối tự động với Cloudflare Workers Builds: commit GitHub đơn thuần không tự deploy.
+- PR #12 và PR #13 đã merge vào GitHub và các thay đổi đó hiện nằm trong Worker production v302. PR #14 chỉ mới cập nhật mã nguồn `main`; chưa được kiểm thử CI xác nhận hoặc phát hành production. Repo không kết nối tự động với Cloudflare Workers Builds: commit GitHub đơn thuần không tự deploy.
 - Còn tiếp tục theo dõi/hoàn thiện: xác minh toàn bộ route Clash API live, Discord E2E thực tế và đo CPU/SQLite/storage/outbox dưới tải đại diện. Các mục này chưa được coi là đã nghiệm thu chỉ vì CI đạt.
 
 ## Đặc tả tổng thể
