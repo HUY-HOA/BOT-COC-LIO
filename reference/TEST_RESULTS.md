@@ -36,7 +36,7 @@ These are pure Node.js helper tests. They do **not** prove:
 - live Supercell API token permissions, actual response fields, rate-limit behavior or backfill completeness;
 - production CPU/storage/request budgets.
 
-The helper modules are not imported by `worker/index.js`. Worker v298 remains deployed and unchanged. Do not merge/deploy the prototype as a production fix until the source modules, DO integration tests and Discord end-to-end tests are available and pass.
+This 31-test result is the historical standalone helper suite from `feature/notification-chunking-safe`; it is not the full integrated branch result. Worker v298 remains deployed and unchanged. Do not merge/deploy based on these helper tests alone.
 
 
 ## Recovered Worker bundle prototype (2026-12-01)
@@ -44,3 +44,40 @@ The helper modules are not imported by `worker/index.js`. Worker v298 remains de
 A branch-only patch now exists in worker/index.js. It removes the known notification renderer and queue clipping, persists numbered parts with a per-target cursor, retries the same failed part with a deterministic per-part nonce, and lazily migrates eligible pending v2 targets using their exact existing rendered text. Player/Clan diff overflow now fails explicitly instead of silently truncating at 80.
 
 GitHub Actions now syntax-checks the recovered bundle with Node 22. The final integration commit CI run (GitHub Actions run 46508348776) completed successfully: both the recovered Worker bundle syntax-check and the 31 standalone Node tests passed. The 31/31 result above covers standalone helper suites, not Worker/DO integration.
+
+
+## Integrated API-wide candidate — PR #8
+
+**Branch:** `work/spec-completion-main-reconciled`  
+**Verified head:** `4227cfca7468bf445c21e066457c67dd8461eb52`  
+**Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
+
+| Check | Result |
+|---|---|
+| Worker/API regression suite | **62/62 passed** |
+| Worker JavaScript syntax check | Passed |
+| Wrangler local SQLite dry-run | Passed |
+| Repository history secret scan | Passed |
+
+GitHub Actions evidence at the verified PR head:
+- [Prototype tests — PR run 46541069329](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541069329)
+- [Prototype tests — push run 46541061069](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541061069)
+- [Secret scan — PR run 46541069340](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541069340)
+
+### Scope covered by the integrated mocked tests
+
+- Multipart outbox ordering, same-part retry/nonce, restart continuation, owner/DM locale separation and legacy v298 target conversion.
+- Atomic history/outbox failure behavior and sharded event history.
+- Paginated global catalog scan with persisted cursor and complete-snapshot publication.
+- Configured ranking updates and `RANK_CHANGED` event generation.
+- Recursive field discovery, stable identities, Player collection empty-vs-missing rules and Battle Log entries without timestamp.
+- Daily owner report persistence/retry and normalized per-route Clash API metrics.
+
+### Still not proven
+
+- Real Supercell API token permissions, every endpoint/query, live schema variants, 403/404/429/5xx and timeout behavior.
+- Real Discord DM and owner-channel delivery, Guild permissions, locale, multipart order, Discord rate limits and nonce de-duplication after an actual Worker restart.
+- Compatibility/failure injection against the existing production Cloudflare SQLite Durable Object and actual pending v298 records.
+- Representative production CPU, request volume, SQLite read/write units, storage growth and end-to-end latency.
+
+The 62 tests include mocked Worker integration tests; they do not represent live Discord/API E2E or production SQLite tests. The candidate branch is not merged or deployed. **Production remains Worker v298. No AI integration is included.**
