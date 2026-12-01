@@ -1953,4 +1953,92 @@ test("global API changes are persisted once and included in the owner daily dige
   }
 });
 
+
+test("Player Battle Log and League History retry transient API failures and preserve legacy poll timestamps", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Retry Player", trophies: 5800 },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+
+    const battleLogKey = "coc_extra_player_poll:" + PLAYER_TAG + ":battlelog";
+    const leagueHistoryKey = "coc_extra_player_poll:" + PLAYER_TAG + ":leaguehistory";
+    const legacyBattleLogPollAt = clock - 60 * 1000;
+    const legacyLeagueHistoryPollAt = clock - 60 * 60 * 1000;
+    await storage.put(battleLogKey, legacyBattleLogPollAt);
+    await storage.put(leagueHistoryKey, legacyLeagueHistoryPollAt);
+
+    const requests = [];
+    let failExtraRoutes = false;
+    gateway.cocTrackingRequest = async (path) => {
+      requests.push(path);
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return { tag: PLAYER_TAG, name: "Retry Player", trophies: 5800 };
+      }
+      if (path.endsWith("/battlelog") || path.endsWith("/leaguehistory")) {
+        if (failExtraRoutes) {
+          const error = new Error("temporary Clash API failure");
+          error.code = "COC_API_ERROR";
+          error.status = 503;
+          throw error;
+        }
+        return { items: [] };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    // Legacy numeric timestamps keep their existing polling intervals after an upgrade.
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 0);
+
+    clock += 7 * 60 * 60 * 1000;
+    failExtraRoutes = true;
+    requests.length = 0;
+    const failedPoll = await gateway.pollTrackedPlayersBatch();
+    assert.equal(failedPoll.checked, 1);
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 2);
+
+    const battleLogFailure = await storage.get(battleLogKey);
+    const leagueHistoryFailure = await storage.get(leagueHistoryKey);
+    for (const [state, previousAt] of [
+      [battleLogFailure, legacyBattleLogPollAt],
+      [leagueHistoryFailure, legacyLeagueHistoryPollAt]
+    ]) {
+      assert.equal(state.attempts, 1);
+      assert.equal(state.lastSuccessAt, previousAt);
+      assert.equal(state.lastErrorCode, "COC_API_ERROR");
+      assert.ok(state.nextAttemptAt - clock >= 24000);
+      assert.ok(state.nextAttemptAt - clock <= 36000);
+    }
+
+    // A retry is not issued before nextAttemptAt, even though the normal interval elapsed.
+    const retryAt = Math.max(battleLogFailure.nextAttemptAt, leagueHistoryFailure.nextAttemptAt);
+    clock += 10000;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 0);
+
+    // After the backoff expires, successful polls resume and reset to legacy-compatible timestamps.
+    clock = retryAt + 1;
+    failExtraRoutes = false;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 2);
+    assert.equal(await storage.get(battleLogKey), clock);
+    assert.equal(await storage.get(leagueHistoryKey), clock);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 }
