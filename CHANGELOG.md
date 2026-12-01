@@ -1,3 +1,21 @@
+## 2026-12-01 — Triển khai BOT-COC-LIO v307: checkpoint restart-safe
+
+- PR [#18](https://github.com/HUY-HOA/BOT-COC-LIO/pull/18) squash-merge vào `main`: `54a2d0e4dd9cf5ffc952d71baa52ea98e10bcc43`.
+- Worker `bot-coc-lio` lên Cloudflare version **307**: version ID `f1d8f76b-8d65-47de-a0c0-e9f5bd203b61`; deployment ID `8f54f33c-5e34-4c68-8080-6923a96d25b7`; xác nhận **100% traffic**.
+- Lưu timestamp checkpoint Alarm, Gateway ACK và Gateway session vào trạng thái bền vững; khôi phục các cửa sổ throttle khi Durable Object khởi tạo lại. Session cũ không có `checkpointAt` vẫn tương thích và sẽ checkpoint một lần sau nâng cấp.
+- Gộp constructor read của status/session/guilds/alarm status thành multi-key storage read.
+- CI PR #18: **91/91 regression tests**, Durable Object SQLite integration, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests [46662745835](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46662745835), secret scan [46662746017](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46662746017)).
+- So sánh v307 với v306: **16/16 bindings giống nhau**, cùng namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, migration `v1`, compatibility date, usage model và Cron `*/1 * * * *` được giữ nguyên.
+- Không reset namespace, không thay secrets, không xóa dữ liệu Durable Object.
+
+## 2026-12-01 — Triển khai BOT-COC-LIO v306: giảm ghi lặp Durable Object SQLite
+
+- PR [#17](https://github.com/HUY-HOA/BOT-COC-LIO/pull/17) squash-merge vào `main`: `9789e36bf4309e939bb83714ddd3958e5c0f5a9d`.
+- Worker lên Cloudflare version **306**: version ID `258f4f82-749c-4b9f-911d-5dca70f49453`; deployment ID `5f3e5220-1a5b-4d3a-8028-cbcb2375113a`; xác nhận **100% traffic**.
+- Giảm checkpoint cursor Player/Clan xuống tối đa một lần/phút; bỏ ghi state global catalogue khi idle và không đổi; throttle Alarm diagnostics, Gateway heartbeat ACK và Gateway sequence; không đổi nhịp polling/API, schema history/outbox hay định dạng thông báo.
+- CI PR #17: **88/88 regression tests**, Durable Object SQLite integration, Worker syntax, Wrangler dry-run và secret scan đều thành công.
+- v306 giữ nguyên 16 bindings, namespace SQLite, class `DiscordGateway`, migration `v1`, compatibility date và Cron.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v304: owner API route coverage
 
 - PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) squash-merge vào `main`: `f0112a6327b2ef094abde8244efc354e678fe597`.
