@@ -1,7 +1,7 @@
 ## Ngăn thông báo lịch sử và giảm quota — đang kiểm thử trên nhánh fix/tracking-baseline-and-quota
 
 - [x] Thêm silent baseline cho lần bắt đầu theo dõi Player/Clan; poll đầu tiên chỉ lưu snapshot, không phát lịch sử.
-- [x] Thêm mốc baseline riêng cho subscriber mới trên entity đang theo dõi; loại event schema/API cũ khỏi DM mới.
+- [x] Thêm baseline riêng cho subscriber mới trên entity đang theo dõi; bỏ qua toàn bộ diff ở poll đầu tiên, chỉ gửi từ poll sau.
 - [x] Lọc schema/API event theo thời điểm đăng ký entity và subscriber.
 - [x] Hủy DM cũ khi người dùng đăng ký lại; hủy outbox của phiên theo dõi đã bị xóa rồi tạo lại.
 - [x] Thêm mốc live bền vững; lần poll đầu tiên sau nâng cấp/hết quota đồng bộ nền, hủy outbox cũ trước mốc và giữ history để tra cứu.
