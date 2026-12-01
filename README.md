@@ -23,7 +23,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - PR [#17](https://github.com/HUY-HOA/BOT-COC-LIO/pull/17) và [#18](https://github.com/HUY-HOA/BOT-COC-LIO/pull/18) cũng đã merge: giảm checkpoint SQLite lặp và khôi phục cửa sổ throttle sau Durable Object restart.
 - Cloudflare xác nhận **16/16 bindings**, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, class `DiscordGateway`, migration `v1`, compatibility date `2026-11-24`, usage model `standard` và Cron `*/1 * * * *` không đổi.
 - Không reset namespace, không đổi secrets, không xóa snapshot/history/outbox và không tạo Durable Object thay thế.
-- **Cảnh báo quota Free:** Cloudflare ghi nhận `102,471` rows written ngày 01/12, vượt mức `100,000`. Sau v308 chưa ghi nhận lỗi mới trong cửa sổ 37 giây đầu, nhưng allowance ngày đã cạn nên chưa thể xác nhận bot hoạt động đầy đủ; cần kiểm tra lại sau lần reset quota kế tiếp. Không xóa/reset namespace để xử lý quota.
+- **Cảnh báo quota Free:** Cloudflare ghi nhận `102,471` rows written ngày 01/12, vượt mức `100,000`. Sau v308, Cron lúc `21:17:04` vẫn gọi được nhưng các tác vụ cần Durable Object storage tiếp tục báo `Exceeded allowed rows written in Durable Objects free tier.` Vì quota ngày đã cạn, bot chưa thể hoạt động đầy đủ cho tới khi allowance được cấp lại; cần kiểm tra lại ngay sau reset. Không xóa/reset namespace để xử lý quota.
 - Còn tiếp tục nghiệm thu: live Clash API route/permission/query/paging; Discord E2E DM/owner, multipart/retry/nonce; xác minh dữ liệu SQLite production và đo CPU/SQLite/storage/outbox dưới tải đại diện.
 
 ## Đặc tả tổng thể
