@@ -1,3 +1,12 @@
+## 2026-12-01 — Merge PR #14: Retry-After và kiểm thử 35 route (GitHub source only, chưa deploy)
+
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) được squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
+- Worker xử lý `Retry-After` dưới dạng số giây hoặc HTTP-date; giá trị được giới hạn tối đa 24 giờ. Cooldown 429 dùng jitter ±10% và vẫn tôn trọng thời gian server yêu cầu như một cận dưới.
+- Bổ sung regression test chuẩn hóa endpoint metric cho toàn bộ 35 route trong catalogue, kiểm thử HTTP-date và jitter.
+- Không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
+- Blob `worker/index.js` mới trên `main`: `d04872a066716e5fcb25108066fcf7d1463ec3c3`. Trạng thái CI của commit merge chưa trả về check/workflow run trong lần đối chiếu; không ghi nhận là đã đạt.
+- **Không deploy:** Cloudflare production vẫn v302, đang nhận 100% traffic, sử dụng bundle blob `3e7c2e7f031574e5a817b451c4ac64a0f6265777`. PR #14 hiện chỉ là cập nhật GitHub source.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v302: thông báo song ngữ Player/Clan
 
 - Worker `bot-coc-lio` chuyển sang Cloudflare version **302**: version ID `0307afb2-92af-47f6-915f-4c96629f5c03`; deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`; xác nhận **100% traffic**.
