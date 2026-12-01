@@ -49,27 +49,27 @@ GitHub Actions now syntax-checks the recovered bundle with Node 22. The final in
 ## Integrated API-wide candidate — PR #8
 
 **Branch:** `work/spec-completion-main-reconciled`  
-**Verified head:** `4227cfca7468bf445c21e066457c67dd8461eb52`  
+**Verified head:** `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`  
 **Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
 
 | Check | Result |
 |---|---|
-| Worker/API regression suite | **62/62 passed** |
+| Worker/API regression suite | **63/63 passed** |
 | Worker JavaScript syntax check | Passed |
 | Wrangler local SQLite dry-run | Passed |
 | Repository history secret scan | Passed |
 
 GitHub Actions evidence at the verified PR head:
-- [Prototype tests — PR run 46541069329](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541069329)
-- [Prototype tests — push run 46541061069](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541061069)
-- [Secret scan — PR run 46541069340](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46541069340)
+- [Prototype tests — run 46544233828](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46544233828)
+- [Secret scan — run 46544234373](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46544234373)
 
 ### Scope covered by the integrated mocked tests
 
 - Multipart outbox ordering, same-part retry/nonce, restart continuation, owner/DM locale separation and legacy v298 target conversion.
 - Atomic history/outbox failure behavior and sharded event history.
 - Paginated global catalog scan with persisted cursor and complete-snapshot publication.
-- Configured ranking updates and `RANK_CHANGED` event generation.
+- Configured ranking updates and `RANK_CHANGED` event generation; global API changes are persisted as de-duplicated history records and included in the owner daily digest.
+- Global API history is retained for 90 days with bounded cursor cleanup.
 - Recursive field discovery, stable identities, Player collection empty-vs-missing rules and Battle Log entries without timestamp.
 - Daily owner report persistence/retry and normalized per-route Clash API metrics.
 
@@ -80,4 +80,4 @@ GitHub Actions evidence at the verified PR head:
 - Compatibility/failure injection against the existing production Cloudflare SQLite Durable Object and actual pending v298 records.
 - Representative production CPU, request volume, SQLite read/write units, storage growth and end-to-end latency.
 
-The 62 tests include mocked Worker integration tests; they do not represent live Discord/API E2E or production SQLite tests. The candidate branch is not merged or deployed. **Production remains Worker v298. No AI integration is included.**
+The 63 tests include mocked Worker integration tests; they do not represent live Discord/API E2E or production SQLite tests. The candidate branch is not merged or deployed. **Production remains Worker v298. No AI integration is included.**
