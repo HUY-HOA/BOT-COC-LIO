@@ -11,21 +11,19 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **300**
-- Live Version ID: `39dd597a-4d94-4af3-9f61-c658da3be685`
-- Live Deployment ID: `5133dfb0-0121-472e-859d-c41bdfba5d5d`
-- Tỷ lệ traffic đã xác minh: **100%**
-- Merge commit production hiện tại: `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9` (PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10)).
-- Merge source mới nhất: PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), squash commit `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`; CI PR head đạt regression, SQLite integration, syntax, Wrangler dry-run và secret scan. **Chỉ cập nhật GitHub, chưa deploy**; Cloudflare vẫn v300.
-- Ngày cập nhật: 2026-12-01
-- v300 đưa ảnh Nhà chính và huy hiệu Clan về embed Discord với biểu tượng nhỏ 96px bên trái tên; bỏ kiểu Media Gallery ảnh lớn khỏi thông báo tracking mới.
-- Báo cáo ngày và tuần được tách phần tổng quan, schema/xếp hạng, hoạt động Clash API, từng endpoint, từng Player/Clan và từng thay đổi trước/sau. Các đoạn Unicode dài vẫn được bảo toàn qua multipart continuation.
-- Kiểm thử PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và repository-history secret scan đều đạt.
-- Sau triển khai: Cloudflare xác nhận v300 nhận 100% traffic; 16 bindings, secrets, Durable Object class `DiscordGateway`, SQLite namespace hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên.
-- Kiểm tra telemetry theo version ID v300 trong cửa sổ 10 phút sau triển khai: 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`; 0 error event. Đây là bằng chứng Worker và Durable Object đang chạy, không thay thế E2E DM/owner Discord.
-- `worker/index.js` là Worker bundle có thể triển khai, không phải cấu trúc module nguồn ban đầu. PR #12 và PR #13 đã merge vào GitHub nhưng chưa phát hành lên Cloudflare. Không coi commit GitHub là cập nhật production.
-
-[CHANGELOG.md](CHANGELOG.md) ghi lại các lần triển khai và kiểm tra sau triển khai.
+- Phiên bản Cloudflare đang chạy: **302**
+- Live Version ID: `0307afb2-92af-47f6-915f-4c96629f5c03`
+- Live Deployment ID: `bee71131-f77b-466d-aa91-ed5c631c99ea`
+- Tỷ lệ traffic đã xác minh: **100% vào v302**
+- Bundle triển khai lấy từ `worker/index.js` trên `main`, blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`.
+- Source commit chứa thay đổi mới nhất: PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), squash commit `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
+- Triển khai v302: 2026-12-01 11:29:17 UTC. Bao gồm thông báo Player/Clan song ngữ Việt–Anh cho DM và owner channel, nhãn/giá trị Before–After–Difference, xử lý Unicode dài qua multipart và nhãn báo cáo ngày/tuần/CWL song ngữ.
+- CI PR #13: regression + SQLite integration + Worker syntax + Wrangler dry-run đều đạt ở run [46633402278](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402278); secret scan đạt ở run [46633402288](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46633402288).
+- Sau deploy: Cloudflare xác nhận **16/16 bindings** còn đủ (7 secret-text, 8 plain-text, 1 Durable Object namespace); không đưa secret values vào repo hay log.
+- Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration tag `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *` được giữ nguyên.
+- Bản upload thử v301 thiếu bindings đã được rollback về v300 ngay; v302 được tạo bằng cách kế thừa rõ ràng từ v300 và chỉ sau khi xác nhận đủ 16 bindings mới chuyển 100% traffic.
+- PR #12 và PR #13 đã merge vào GitHub và các thay đổi đó hiện nằm trong Worker production v302. Repo không kết nối tự động với Cloudflare Workers Builds: commit GitHub đơn thuần không tự deploy.
+- Còn tiếp tục theo dõi/hoàn thiện: xác minh toàn bộ route Clash API live, Discord E2E thực tế và đo CPU/SQLite/storage/outbox dưới tải đại diện. Các mục này chưa được coi là đã nghiệm thu chỉ vì CI đạt.
 
 ## Đặc tả tổng thể
 
@@ -36,10 +34,10 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v300: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
+- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v302: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
 - Bản ứng viên đã sửa logic Player rời/chuyển Clan khi profile thành công không còn trường `clan`; đã thêm kho Battle Log bền vững ngoài cửa sổ 30 trận gần đây, dedupe, lưu mặc định 365 ngày và API đọc phân trang được bảo vệ.
 - CI PR #10 đạt **76/76 regression tests + 4/4 Durable Object SQLite tests**. PR #12 bổ sung kiểm thử retry Battle Log/League History; CI PR #12 đã hoàn tất thành công gồm regression tests, SQLite tests, Worker syntax check, Wrangler dry-run và secret scanning (runs `46617037392`, `46617037411`). Các kiểm thử này không thay thế live API/Discord E2E.
-- PR #8 và PR #10 đã merge; Worker production vẫn là **v300**. [PR #12](https://github.com/HUY-HOA/BOT-COC-LIO/pull/12) là bản sửa retry sau v300, hiện chỉ cập nhật mã nguồn GitHub và **chưa triển khai**. Live Clash API, Discord thật, tương thích dữ liệu SQLite đang có và đo tài nguyên dưới tải thật vẫn là các release gate.
+- PR #8, #10, #12 và #13 đã merge; Worker production hiện là **v302**. PR #12 và #13 đã được đưa vào bundle production. Live Clash API, Discord thật và đo tài nguyên dưới tải thật vẫn là các mục theo dõi/nghiệm thu còn mở.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
@@ -90,4 +88,4 @@ BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tà
 - Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
 - Đã bổ sung event history riêng cho thay đổi catalogue/ranking toàn cục, chống trùng và đưa các sự kiện đó vào báo cáo ngày của kênh owner; báo cáo cũng tổng hợp Player/Clan, schema/ranking và metrics Clash API theo route template/mã HTTP/độ trễ, dùng multipart outbox và retry cùng nonce sau restart.
 - GitHub Actions tại commit kiểm thử mới nhất: **69/69 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
-- `worker/index.js` trong PR #12 chứa bundle ứng viên sau v300; production Cloudflare vẫn dùng v300 cho tới khi có quyết định triển khai riêng.
+- `worker/index.js` trên `main` là Worker bundle đang chạy trong production v302; không dùng `wrangler.local.jsonc` để deploy production.
