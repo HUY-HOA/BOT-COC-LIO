@@ -33,5 +33,9 @@ jobs:
         run: node --check worker/index.js
       - name: Run standalone regression tests
         run: node --test tests/*.test.mjs
+      - name: Install isolated SQLite test dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Run Durable Object SQLite integration tests
+        run: npm run check:sqlite
       - name: Compile isolated Worker with Wrangler dry-run
         run: npm run build:local

@@ -7,6 +7,11 @@
     "check:bundle": "node --check worker/index.js",
     "check": "npm run check:bundle && npm run check:helpers",
     "build:local": "npx --yes wrangler@latest deploy --dry-run --config wrangler.local.jsonc",
-    "dev:local": "npx --yes wrangler@latest dev --config wrangler.local.jsonc"
+    "dev:local": "npx --yes wrangler@latest dev --config wrangler.local.jsonc",
+    "check:sqlite": "vitest run --config vitest.sqlite.config.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "vitest": "5.1.2"
   }
 }
