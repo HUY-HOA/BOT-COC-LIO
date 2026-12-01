@@ -21,7 +21,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Báo cáo ngày và tuần được tách phần tổng quan, schema/xếp hạng, hoạt động Clash API, từng endpoint, từng Player/Clan và từng thay đổi trước/sau. Các đoạn Unicode dài vẫn được bảo toàn qua multipart continuation.
 - Kiểm thử PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và repository-history secret scan đều đạt.
 - Sau triển khai: Cloudflare xác nhận v300 nhận 100% traffic; 16 bindings, secrets, Durable Object class `DiscordGateway`, SQLite namespace hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên.
-- Telemetry version-scoped v300 chưa có event trong cửa sổ truy vấn ngay sau deploy; cần kiểm tra tiếp ở chu kỳ Alarm/Discord tiếp theo. Không coi deploy thành công là bằng chứng DM/owner Discord E2E đã hoàn tất.
+- Kiểm tra telemetry theo version ID v300 trong cửa sổ 10 phút sau triển khai: 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`; 0 error event. Đây là bằng chứng Worker và Durable Object đang chạy, không thay thế E2E DM/owner Discord.
 - `worker/index.js` là Worker bundle đã triển khai, không phải cấu trúc module nguồn ban đầu.
 
 [CHANGELOG.md](CHANGELOG.md) ghi lại các lần triển khai và kiểm tra sau triển khai.
