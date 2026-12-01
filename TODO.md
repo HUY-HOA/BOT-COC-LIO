@@ -11,7 +11,8 @@
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
 - [x] GitHub Actions tại commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9`: **63/63 tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan đều thành công. Runs: 46544233828 (tests), 46544234373 (secret scan).
-- [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.\n- [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
+- [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.
+- [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
 - [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
 - [ ] Hoàn thiện báo cáo theo mùa CWL, báo cáo định kỳ theo Clan/Player, backfill lịch sử Capital Raid/CWL/WarLog và xác minh các route API còn thiếu bằng token thật.
