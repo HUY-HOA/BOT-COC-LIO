@@ -293,16 +293,21 @@ The official API does not provide a supported way to read:
 
 ## 13. Release status
 
-**Verified branch implementation (PR #8, not production):**
-- Recursive JSON snapshot/schema discovery is integrated into the Worker Player/Clan/CWL/War-detail and Global collector paths that are currently wired to the scheduler.
-- Global catalogue/detail polling and owner-configured ranking jobs use a persisted round-robin cursor and publish aggregate snapshots only after complete pagination.
-- CWL War Tags are collected across all returned rounds, with a bounded durable queue; War Log and Capital Raid use separate persisted page cursors.
-- Player/Clan event history and multipart outbox are durable; the outbox stores part cursor, retries the same nonce, resumes after restart and separates owner-channel locale/content from DM locale/content.
-- Daily owner report is persisted before dispatch, uses Asia/Ho_Chi_Minh day boundaries, includes tracked event details plus aggregate Clash API request/success/error/429/timeout/retry metrics and normalized per-route HTTP status/latency counters, and resumes multipart delivery with the same nonce. Route keys redact Player/Clan/War Tags.
-- Player collection semantics distinguish a missing collection from an authoritative empty collection. A successful full Player profile now treats an omitted/null `clan` as no current Clan, so Clan leave/transfer transitions are diffed instead of silently preserving the old Clan.
-- Battle Log entries missing timestamps are retained with fallback identity, and `availableLoot` is retained. Every successfully observed Battle Log entry is also archived separately from the API's rolling recent-battle window, keyed by a stable hash, deduplicated across polls, retained for 365 days by default, and readable through a protected paginated Worker route: `GET /api/v1/players/battle-history`.
-- PR head `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests passed**, **4/4 isolated Durable Object SQLite tests passed**, Worker syntax check and Wrangler local dry-run passed, and full repository secret scan passed (test run 46606170826; secret scan run 46606170703). This includes a v298 v2 outbox migration fixture preserving separate DM/owner target content and an archived Battle Log persistence/pagination/eviction test.
+**Production deployment (2026-12-01):**
+- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) đã được merge vào `main` bằng commit `c67f1a0274bc42380f91d6487da3e232bece9691`.
+- Worker `bot-coc-lio` đang chạy version **299** (`312fb7f0-24e1-46f7-aa26-1f527262d77b`) với deployment `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57`; Cloudflare xác nhận 100% traffic.
+- Bundle có recursive JSON snapshot/schema discovery cho các collector Player/Clan/War/CWL/Global đang được nối scheduler; có collection diff, event history, global catalogue/configured ranking jobs, CWL War Tag queue, War Log/Capital Raid pagination, daily/weekly/CWL reports và multipart outbox v3.
+- Player profile thành công thiếu/null `clan` được xử lý là hiện không thuộc Clan; Battle Log giữ `availableLoot`, giữ trận thiếu timestamp và archive riêng ngoài rolling window API với dedupe/retention mặc định 365 ngày.
+- Các tính năng trên đã qua CI ở code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: 75/75 regression tests, 4/4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và repository-history secret scan.
+- Sau deploy, Cloudflare settings xác nhận 16 bindings không đổi (7 secret-text, 8 plain-text, 1 Durable Object namespace); class `DiscordGateway`, SQLite namespace/migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` vẫn giữ nguyên. Không reset namespace hoặc đọc/đổi secret value.
+- Telemetry lọc theo version v299 trong cửa sổ ngắn ghi nhận 1 Durable Object Alarm và 4 JS RPC có `outcome=ok`, không có error event được ghi nhận trong cùng cửa sổ.
 
-**Still not complete / not accepted:** the current build does not yet prove live access and response coverage for all 35 documented operations; seasonal CWL and full per-Clan/per-Player report generation, historical backfill where API permits, live route coverage proof and per-route API telemetry validation under load, API/Discord E2E, and production-like SQLite compatibility/failure-injection/resource measurements remain open.
+**Coverage/reliability gaps cần tiếp tục xác minh khi vận hành:**
+- CI sử dụng mocked API/Discord và SQLite cô lập; chưa chứng minh quyền truy cập, schema, query, paging và phản hồi lỗi của toàn bộ 35 thao tác trong catalog bằng token live.
+- Telemetry sau deploy chưa phải E2E xác nhận DM, owner channel, locale, multipart continuation/retry hoặc mọi lệnh Discord.
+- Chưa có phép đo tải đại diện đủ dài cho request volume theo endpoint, 429, CPU, SQLite read/write, storage growth, queue lag và latency.
+- Backfill chỉ lấy được dữ liệu API còn trả về; không thể phục hồi Battle Log, war hoặc lịch sử clan đã hết khả năng truy xuất.
+- Chỉ tuyên bố một route/field hoạt động khi có dữ liệu API hợp lệ đã quan sát. Route bị từ chối/không hỗ trợ phải được ghi rõ, không coi mock là live coverage.
+- Version v298 vẫn còn trong lịch sử deployment; khi cần xử lý sự cố có thể tạo deployment rollback về version này sau khi xác định nguyên nhân.
 
-Worker production remains v298. PR #8 is still draft. No production deployment, namespace migration, secret/binding/Cron/Alarm change or production SQLite write has been performed. Do not merge or deploy until every required release gate is verified. A local dry-run is a build check, not a live runtime or compatibility test.
+A local dry-run and CI pass are build/test evidence, not proof of live API coverage. Production is now v299, but API-wide live coverage and Discord delivery remain under post-deployment verification.
