@@ -52,7 +52,7 @@ test('Player and Clan pollers persist deterministic change batches', () => {
 test('Components V2 notification renderer uses compact Section thumbnails instead of a large gallery', () => {
   const body = functionBody(
     source,
-    "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {",
+    "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '', preserveRawContent = false } = {}) {",
     "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');"
   );
   assert.ok(body.includes('buildCocIconSection({ content: headerContent'));
