@@ -19336,22 +19336,26 @@ var DiscordGateway = class extends DurableObject {
     const now = Date.now();
     const localNow = new Date(now + 7 * 60 * 60 * 1000);
     const localToday = getVietnamDayKey2(now);
-    const dayNumber = new Date(Date.parse(localToday + "T00:00:00.000Z")).getUTCDay();
     const addDays = (day, amount) =>
       new Date(Date.parse(day + "T00:00:00.000Z") + amount * 86400000).toISOString().slice(0, 10);
     const activeKey = "tracking_weekly_entity_report_active_week";
     const lastKey = "tracking_weekly_entity_report_last_week";
     let weekStart = String(await this.ctx.storage.get(activeKey) || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
-      if (dayNumber !== 1 || localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
-        return { state: dayNumber === 1 ? "waiting" : "idle", reason: "weekly_boundary" };
+      if (localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
+        return { state: "waiting", reason: "weekly_boundary_grace_period" };
       }
+      // Catch up after downtime on any weekday: find the most recent fully completed
+      // Monday-Sunday week, then advance one week at a time from the last delivered report.
       const previousDay = addDays(localToday, -1);
+      const previousDayOfWeek = new Date(Date.parse(previousDay + "T00:00:00.000Z")).getUTCDay();
+      const latestCompletedWeekEnd = addDays(previousDay, -previousDayOfWeek);
+      const latestCompletedWeekStart = addDays(latestCompletedWeekEnd, -6);
       const lastReportedWeek = String(await this.ctx.storage.get(lastKey) || "");
       weekStart = /^\d{4}-\d{2}-\d{2}$/.test(lastReportedWeek)
         ? addDays(lastReportedWeek, 7)
-        : addDays(previousDay, -6);
-      if (addDays(weekStart, 6) > previousDay) return { state: "idle", lastReportedWeek };
+        : latestCompletedWeekStart;
+      if (addDays(weekStart, 6) > latestCompletedWeekEnd) return { state: "idle", lastReportedWeek };
       await this.ctx.storage.put(activeKey, weekStart);
     }
 

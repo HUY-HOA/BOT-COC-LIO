@@ -1114,6 +1114,29 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
   }
 });
 
+test("weekly entity report catches up when the Worker resumes after Monday", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    // Tuesday in Vietnam time: Monday's scheduler window has already been missed.
+    Date.now = () => Date.UTC(2026, 11, 8, 2, 0, 0);
+    const result = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.weekStart, "2026-11-30");
+    assert.equal(result.weekEnd, "2026-12-06");
+    assert.equal(mock.calls.length, 1);
+    assert.match(mock.calls[0].body.content, /2026-11-30/);
+    assert.match(mock.calls[0].body.content, /2026-12-06/);
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 test("weekly entity report retries the same part and nonce after restart", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock([500]);
