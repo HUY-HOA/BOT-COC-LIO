@@ -329,11 +329,11 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     const owner = item.targets.find((target) => target.kind === "owner_channel");
     assert.ok(dm);
     assert.ok(owner);
-    assert.match(dm.content, /Báo cáo người đăng ký/);
-    assert.match(dm.content, /Bạn nhận thông báo riêng/);
+    assert.match(dm.content, /Mã người chơi \/ Player ID/);
+    assert.match(dm.content, /Changed fields/);
     assert.equal(owner.locale, "en");
-    assert.match(owner.content, /Player data changed/);
-    assert.doesNotMatch(owner.content, /Dữ liệu người chơi thay đổi/);
+    assert.match(owner.content, /Changed fields/);
+    assert.match(owner.content, /Cũ \/ Before/);
 
     await gateway.flushChangeNotificationOutbox();
 
@@ -347,8 +347,8 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
       assert.ok(embed.author?.icon_url, "the Town Hall icon should appear beside the heading on the left");
       const icon = new URL(embed.author.icon_url);
       assert.equal(icon.searchParams.get("w"), "96", "the left-side icon source should be resized small");
-      assert.ok(embed.author.name.includes("Dữ liệu") || embed.author.name.includes("Player data changed"));
-      assert.ok(embed.description.includes("→"), "the old and new values should remain readable in the description");
+      assert.ok(embed.author.name.trim().length > 0, "the entity heading should remain in the compact left-side author slot");
+      assert.ok(embed.description.includes("Cũ / Before:") && embed.description.includes("Mới / After:"), "old and new values should be separate and bilingual");
     }
 
     const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
@@ -372,11 +372,12 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
       assert.ok(allDmText.includes("Trường kiểm thử " + String(index).padStart(3, "0")));
       assert.ok(allOwnerText.includes("Test field " + String(index).padStart(3, "0")));
     }
-    assert.ok(dmMessages.every((text) => text.includes("Dữ liệu người chơi thay đổi")));
-    assert.ok(ownerMessages.every((text) => text.includes("Player data changed")));
-    assert.ok(!allDmText.includes("Test field "));
-    assert.ok(!allOwnerText.includes("Trường kiểm thử "));
-    assert.ok(ownerMessages.every((text) => !text.includes("Before:") && !text.includes("After:")));
+    assert.ok(dmMessages.every((text) => text.includes("VILLAGE UPDATE")));
+    assert.ok(ownerMessages.every((text) => text.includes("VILLAGE UPDATE")));
+    assert.ok(allDmText.includes("Trường kiểm thử") && allDmText.includes("Test field"));
+    assert.ok(allOwnerText.includes("Trường kiểm thử") && allOwnerText.includes("Test field"));
+    assert.ok(allDmText.includes("Cũ / Before:") && allDmText.includes("Mới / After:"));
+    assert.ok(allOwnerText.includes("Cũ / Before:") && allOwnerText.includes("Mới / After:"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
     mock.restoreFetch();
@@ -420,13 +421,15 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     assert.equal(ownerMessage.flags, undefined);
     assert.equal(ownerMessage.embeds?.length, 1);
     const embed = ownerMessage.embeds[0];
-    assert.match(embed.author.name, /Dữ liệu Hội thay đổi/);
+    assert.match(embed.author.name, /Test Clan/);
     assert.ok(embed.author.icon_url);
     const icon = new URL(embed.author.icon_url);
     assert.equal(icon.searchParams.get("w"), "96");
     assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
     assert.match(embed.description, /Cấp Hội/);
-    assert.match(embed.description, /10 → 11/);
+    assert.match(embed.description, /\*\*Cũ \/ Before:\*\* 10/);
+    assert.match(embed.description, /\*\*Mới \/ After:\*\* 11/);
+    assert.match(embed.description, /\*\*Chênh lệch \/ Difference:\*\* \+1/);
   } finally {
     mock.restoreFetch();
   }
@@ -764,14 +767,21 @@ test("Worker delivers an oversized single API field across continuation parts wi
     await gateway.flushChangeNotificationOutbox();
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
     assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
-    assert.ok(ownerMessages.every((message) => message.length <= 1700));
+    const ownerDescriptions = mock.calls
+      .filter((call) => call.channelId === OWNER_CHANNEL)
+      .map((call) => String(call.body.embeds?.[0]?.description || ""));
+    assert.ok(ownerDescriptions.every((description) => description.length <= 1700),
+      "each rendered Discord description must respect the chunk budget");
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
-    const firstValueLine = ownerBodyLines.find((line) => line.includes("→ "));
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("Mới / After:"));
     assert.ok(firstValueLine, "the first message must include the field label and value");
+    const valueMarker = "**Mới / After:** ";
+    const markerIndex = firstValueLine.indexOf(valueMarker);
+    assert.notEqual(markerIndex, -1, "the new-value label must be present before continuation text");
     const fragments = [
-      firstValueLine.slice(firstValueLine.indexOf("→ ") + 2),
+      firstValueLine.slice(markerIndex + valueMarker.length),
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
     ];
     const reconstructed = fragments.join("").replaceAll("\\-", "-");
@@ -1455,15 +1465,19 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     assert.match(reportText, /Round 1/);
     assert.match(reportText, /Round 2/);
     assert.match(reportText, /Player Two/);
-    assert.match(reportText, /3-star 2/);
+    assert.match(reportText, /3 sao \/ 3-star:\*\* 2/);
     assert.match(reportText, /#Q2P/);
     assert.match(reportText, /#P9Q/);
 
-    const delivered = await gateway.flushCwlSeasonReportOutbox();
+    let delivered = await gateway.flushCwlSeasonReportOutbox();
+    for (let index = 0; index < persisted.parts.length + 1 && delivered.state !== "delivered"; index += 1) {
+      delivered = await gateway.flushCwlSeasonReportOutbox();
+    }
     assert.equal(delivered.state, "delivered");
-    assert.equal(mock.calls.length, 1);
-    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
-    assert.match(mock.calls[0].body.content, /CWL SEASON REPORT/);
+    assert.equal(mock.calls.length, persisted.parts.length);
+    assert.ok(mock.calls.every((call) => call.channelId === OWNER_CHANNEL));
+    assert.equal(mock.calls.map((call) => call.body.content).join("\n"), persisted.parts.join("\n"));
+    assert.ok(mock.calls.every((call) => /CWL SEASON REPORT/.test(call.body.content)));
     assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
     assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
 
@@ -1476,7 +1490,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     assert.equal(replay.state, "already_delivered");
     const finalReports = await storage.list({ prefix: "cwl_season_report_outbox:" });
     assert.equal(finalReports.get(queued.reportKey).status, "delivered");
-    assert.equal(mock.calls.length, 1, "a completed season report must not be sent twice");
+    assert.equal(mock.calls.length, persisted.parts.length, "a completed season report must not be sent twice");
   } finally {
     mock.restoreFetch();
   }
@@ -1655,14 +1669,20 @@ test("CWL season report retries the same part and nonce after restart", async ()
       leaseUntil: 0
     });
     const restarted = await instantiateGateway(storage);
-    const retried = await restarted.flushCwlSeasonReportOutbox();
-    assert.equal(retried.state, "delivered");
-    assert.equal(mock.calls.length, 2);
+    let retried = await restarted.flushCwlSeasonReportOutbox();
+    assert.ok(["pending", "delivered"].includes(retried.state));
+    assert.ok(mock.calls.length >= 2);
     assert.equal(mock.calls[0].body.nonce, failedNonce);
     assert.equal(mock.calls[1].body.nonce, failedNonce);
     assert.equal(mock.calls[0].body.content, failedPart);
     assert.equal(mock.calls[1].body.content, failedPart);
     assert.equal(mock.calls[1].body.enforce_nonce, true);
+    // The expanded bilingual report may span multiple parts. Continue the durable
+    // queue just as later Cron ticks do, without changing the failed part's nonce.
+    for (let index = 0; index < reportState.parts.length + 2 && retried.state !== "delivered"; index += 1) {
+      retried = await restarted.flushCwlSeasonReportOutbox();
+    }
+    assert.equal(retried.state, "delivered");
     assert.equal(await storage.get(queued.reportKey).then((state) => state.status), "delivered");
     assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
   } finally {
@@ -1773,15 +1793,15 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /Timeouts: 1/);
     assert.match(sent.content, /Retries: 3/);
     assert.match(sent.content, /Top Clash API endpoints/);
-    assert.match(sent.content, /\/players\/\{playerTag\}/);
+    assert.match(sent.content, /Player profile|Hồ sơ người chơi/);
     assert.match(sent.content, /Average latency: 20 ms/);
     assert.match(sent.content, /HTTP: 200=3, 429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
-    assert.match(sent.content, /\*\*New API field\*\*/);
+    assert.match(sent.content, /New API field/);
     assert.match(sent.content, /Before: missing/);
     assert.match(sent.content, /After: true/);
-    assert.match(sent.content, /\*\*Ranking changed\*\*/);
+    assert.match(sent.content, /Thứ hạng thay đổi \/ Ranking changed/);
     assert.match(sent.content, /Before: 5/);
     assert.match(sent.content, /After: 2/);
     assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
@@ -1945,7 +1965,7 @@ test("global API changes are persisted once and included in the owner daily dige
     assert.ok(ownerMessages.length >= 1);
     const allText = ownerMessages.map((call) => String(call.body?.content || messageText(call.body))).join("\n");
     assert.match(allText, /Global API: 1/);
-    assert.match(allText, /labels_players/);
+    assert.match(allText, /Player labels|Nhãn người chơi/);
     assert.match(allText, /Old Label/);
     assert.match(allText, /New Label/);
   } finally {

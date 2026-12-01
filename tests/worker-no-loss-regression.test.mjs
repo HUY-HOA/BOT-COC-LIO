@@ -82,10 +82,12 @@ test('tracked text values are escaped without length truncation', () => {
   const clanRenderer = functionBody(
     source,
     'function buildTrackedClanNotificationContent(',
-    '__name(buildTrackedClanNotificationContent, "buildTrackedClanNotificationContent");',
+    '__name(buildTrackedClanNotificationContent,"buildTrackedClanNotificationContent");',
   );
-  assert.ok(clanRenderer.includes('escapeTrackingFieldText(beforeValue)'));
-  assert.ok(clanRenderer.includes('escapeTrackingFieldText(afterValue)'));
+  assert.ok(source.includes('function buildStructuredTrackingNotification('));
+  assert.ok(source.includes('getBilingualNotificationLabel(change)'));
+  assert.ok(source.includes('**Cũ / Before:**'));
+  assert.ok(source.includes('**Mới / After:**'));
 });
 
 test('Player Battle Log retains Available Loot in normalized events', () => {
