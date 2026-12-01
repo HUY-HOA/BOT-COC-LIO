@@ -16880,6 +16880,73 @@ var DiscordGateway = class extends DurableObject {
       };
     });
   }
+  async persistGlobalApiChangeEvents(endpoint, changes, detectedAt = Date.now()) {
+    const safeEndpoint = String(endpoint || "").toLowerCase();
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(safeEndpoint)) throw new TypeError("Invalid global API history endpoint.");
+    const rows = Array.isArray(changes) ? changes : [];
+    const encoder = new TextEncoder();
+    let persisted = 0;
+    let duplicate = 0;
+    for (const change of rows) {
+      if (!change || typeof change !== "object") continue;
+      const sourceEventKey = String(change.apiSchemaEventKey || change.key || "");
+      if (!sourceEventKey) continue;
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        encoder.encode("global|" + safeEndpoint + "|" + sourceEventKey)
+      );
+      const eventId = Array.from(new Uint8Array(digest)).slice(0, 12)
+        .map((value) => value.toString(16).padStart(2, "0")).join("");
+      const key = "global_api_history_event:" + eventId;
+      const existing = await this.ctx.storage.get(key);
+      if (existing && existing.eventId === eventId) {
+        duplicate++;
+        continue;
+      }
+      const eventTime = Number(change.detectedAt || detectedAt);
+      const event = {
+        eventId,
+        kind: "global",
+        endpoint: safeEndpoint,
+        entityName: safeEndpoint,
+        tag: safeEndpoint,
+        fieldPath: String(change.key || sourceEventKey).slice(0, 240),
+        detectedAt: Number.isFinite(eventTime) && eventTime > 0 ? eventTime : Date.now(),
+        changes: [change],
+        sourceEndpoints: [safeEndpoint],
+        verificationStatus: "successful_api_response",
+        deliveryStatus: "pending_daily_digest"
+      };
+      if (encoder.encode(JSON.stringify(event)).byteLength > 220000) {
+        throw new RangeError("Global API history event exceeds the safe Durable Object value budget.");
+      }
+      await this.ctx.storage.put(key, event);
+      persisted++;
+    }
+    return { persisted, duplicate, received: rows.length };
+  }
+  async cleanupGlobalApiHistoryBatch() {
+    const prefix = "global_api_history_event:";
+    const cursorKey = "global_api_history_cleanup_cursor";
+    const previousCursor = await this.ctx.storage.get(cursorKey);
+    const options = { prefix, limit: 100 };
+    if (typeof previousCursor === "string" && previousCursor.startsWith(prefix)) options.startAfter = previousCursor;
+    const entries = await this.ctx.storage.list(options);
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    let deleted = 0;
+    let lastKey = "";
+    for (const [key, event] of entries) {
+      lastKey = key;
+      const detectedAt = Number(event?.detectedAt || 0);
+      if (!detectedAt || detectedAt <= cutoff) {
+        await this.ctx.storage.delete(key);
+        deleted++;
+      }
+    }
+    if (entries.size >= 100 && lastKey) await this.ctx.storage.put(cursorKey, lastKey);
+    else await this.ctx.storage.delete(cursorKey);
+    return { scanned: entries.size, deleted, complete: entries.size < 100 };
+  }
   async acknowledgeApiSchemaChanges(kind, guildId, tag, endpoint, eventKeys) {
     const isGlobal = kind === "global";
     const safeTag = isGlobal ? "" : kind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
@@ -17134,6 +17201,13 @@ var DiscordGateway = class extends DurableObject {
       const aggregateBytes = new TextEncoder().encode(JSON.stringify(aggregate)).byteLength;
       if (aggregateBytes > 512 * 1024) throw new RangeError("Complete global catalogue snapshot exceeded 512 KiB after aggregation.");
       const schemaChanges = await this.captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true);
+      if (schemaChanges.length) {
+        await this.persistGlobalApiChangeEvents(definition.key, schemaChanges, now);
+        const acknowledgedKeys = schemaChanges.map((change) => change?.apiSchemaEventKey).filter(Boolean);
+        if (acknowledgedKeys.length) {
+          await this.acknowledgeApiSchemaChanges("global", "", "", definition.key, acknowledgedKeys);
+        }
+      }
 
       if (definition.expand) {
         const ids = new Set();
@@ -18314,7 +18388,7 @@ var DiscordGateway = class extends DurableObject {
       const collected = [];
       const seen = new Set();
       let scanned = 0;
-      for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:"]) {
+      for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:", "global_api_history_event:"]) {
         let cursor = "";
         while (true) {
           const options = { prefix, limit: 500 };
@@ -18347,6 +18421,7 @@ var DiscordGateway = class extends DurableObject {
       const isEnglish = locale === "en";
       const playerEvents = collected.filter((event) => event.kind === "player").length;
       const clanEvents = collected.filter((event) => event.kind === "clan").length;
+      const globalApiEvents = collected.filter((event) => event.kind === "global").length;
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
@@ -18372,8 +18447,8 @@ var DiscordGateway = class extends DurableObject {
         isEnglish ? "BOT-COC-LIO | DAILY TRACKING REPORT | " + reportDay + " (Asia/Ho_Chi_Minh)"
           : "BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY " + reportDay + " (giờ Việt Nam)",
         isEnglish
-          ? "Events: " + collected.length + " | Players: " + playerEvents + " | Clans: " + clanEvents + " | Changes: " + changeCount
-          : "Sự kiện: " + collected.length + " | Người chơi: " + playerEvents + " | Clan: " + clanEvents + " | Thay đổi: " + changeCount,
+          ? "Events: " + collected.length + " | Players: " + playerEvents + " | Clans: " + clanEvents + " | Global API: " + globalApiEvents + " | Changes: " + changeCount
+          : "Sự kiện: " + collected.length + " | Người chơi: " + playerEvents + " | Clan: " + clanEvents + " | API toàn cục: " + globalApiEvents + " | Thay đổi: " + changeCount,
         isEnglish
           ? "API schema events: " + schemaChangeCount + " | Ranking changes: " + rankChangeCount
           : "Thay đổi schema API: " + schemaChangeCount + " | Thay đổi thứ hạng: " + rankChangeCount,
@@ -19324,6 +19399,7 @@ var index_default = {
       });
       await run("tracked-player-history-retention", () => stub.cleanupTrackedPlayerHistoryBatch());
       await run("tracked-clan-history-retention", () => stub.cleanupTrackedClanHistoryBatch());
+      await run("global-api-history-retention", () => stub.cleanupGlobalApiHistoryBatch());
       await run("retention-cleanup", () => stub.cleanupStorageRetention());
       try {
         await stub.recordScheduledTasks(scheduledTaskEntries);
