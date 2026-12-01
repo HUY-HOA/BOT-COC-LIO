@@ -8,7 +8,7 @@
 - Báo cáo ngày/tuần: tách mục tổng quan, schema/xếp hạng, API, endpoint và từng event/giá trị trước-sau; bảo toàn Unicode dài qua continuation parts.
 - CI PR #10: **76/76 regression tests + 4/4 isolated Durable Object SQLite tests**; syntax check, Wrangler dry-run, repository-history secret scan đều đạt. Runs [46613423763](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423763) và [46613423856](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423856).
 - Sau deploy: Cloudflare xác nhận 100% traffic; 16 bindings, 7 secret-text names, 8 plain-text names, SQLite namespace/class/migration tag, compatibility settings, observability và Cron `*/1 * * * *` giữ nguyên.
-- Telemetry lọc version v300 ngay sau triển khai chưa có event; cần kiểm tra lại khi Alarm/JS RPC chạy. Không coi deploy là bằng chứng DM/owner Discord E2E.
+- Telemetry lọc theo version v300 trong cửa sổ 10 phút ghi nhận 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`; 0 error event. Đây là xác nhận Worker/DO hoạt động, không thay thế DM/owner Discord E2E.
 
 ## Cần tiếp tục theo dõi sau phát hành
 
