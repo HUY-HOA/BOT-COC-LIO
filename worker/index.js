@@ -16467,7 +16467,8 @@ var DiscordGateway = class extends DurableObject {
       const activeSubscribers = normalizeTrackingSubscribers(activeSubscription);
       const itemCreatedAt = Number(item.createdAt || item.detectedAt || 0);
       const trackingAddedAt = Number(activeSubscription?.addedAt || activeSubscription?.lastPollAt || 0);
-      if (activeSubscription && itemCreatedAt > 0 && trackingAddedAt > 0 && itemCreatedAt < trackingAddedAt) {
+      if (!activeSubscription || !activeSubscribers.length ||
+          (itemCreatedAt > 0 && trackingAddedAt > 0 && itemCreatedAt < trackingAddedAt)) {
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
         cancelled++;
@@ -16907,7 +16908,9 @@ var DiscordGateway = class extends DurableObject {
         addedAt: Number(previous?.addedAt || now),
         lastPollAt: Number(previous?.lastPollAt || now),
         // The first complete poll silently establishes the baseline; it is not a history alert.
-        notificationBaselinePending: previous ? previous.notificationBaselinePending === true : true,
+        notificationBaselinePending: previous
+          ? previous.notificationBaselinePending === true || !(previous.snapshot && typeof previous.snapshot === "object" && !Array.isArray(previous.snapshot) && Object.keys(previous.snapshot).length > 0)
+          : true,
         subscribers: subscriberResult.subscribers,
         snapshot: previous?.snapshot && typeof previous.snapshot === "object" ? previous.snapshot : buildTrackedPlayerSnapshot(player)
       };
@@ -18457,7 +18460,9 @@ var DiscordGateway = class extends DurableObject {
         addedAt: Number(previousRecord?.addedAt || previousRecord?.lastPollAt || now),
         lastPollAt: Number(previousRecord?.lastPollAt || now),
         // The first complete poll silently establishes the baseline; it is not a history alert.
-        notificationBaselinePending: previousRecord ? previousRecord.notificationBaselinePending === true : true,
+        notificationBaselinePending: previousRecord
+          ? previousRecord.notificationBaselinePending === true || !(previousRecord.snapshot && typeof previousRecord.snapshot === "object" && !Array.isArray(previousRecord.snapshot) && Object.keys(previousRecord.snapshot).length > 0)
+          : true,
         subscribers: subscriberResult.subscribers,
         snapshot: previousRecord?.snapshot && typeof previousRecord.snapshot === "object" ? previousRecord.snapshot : {
           ...buildTrackedClanSnapshot(clan),
