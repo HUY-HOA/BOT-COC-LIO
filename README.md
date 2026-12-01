@@ -22,7 +22,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Kiểm thử PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và repository-history secret scan đều đạt.
 - Sau triển khai: Cloudflare xác nhận v300 nhận 100% traffic; 16 bindings, secrets, Durable Object class `DiscordGateway`, SQLite namespace hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên.
 - Kiểm tra telemetry theo version ID v300 trong cửa sổ 10 phút sau triển khai: 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`; 0 error event. Đây là bằng chứng Worker và Durable Object đang chạy, không thay thế E2E DM/owner Discord.
-- `worker/index.js` là Worker bundle đã triển khai, không phải cấu trúc module nguồn ban đầu.
+- `worker/index.js` là Worker bundle có thể triển khai, không phải cấu trúc module nguồn ban đầu. Bản trong PR #12 đã có thay đổi chưa phát hành; không coi commit GitHub là cập nhật production.
 
 [CHANGELOG.md](CHANGELOG.md) ghi lại các lần triển khai và kiểm tra sau triển khai.
 
@@ -35,10 +35,10 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; code nhánh hiện có báo cáo ngày, báo cáo CWL theo mùa (chỉ sau khi toàn bộ mùa kết thúc) và báo cáo tuần theo từng Player/Clan, đều dùng durable outbox multipart.
+- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v300: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
 - Bản ứng viên đã sửa logic Player rời/chuyển Clan khi profile thành công không còn trường `clan`; đã thêm kho Battle Log bền vững ngoài cửa sổ 30 trận gần đây, dedupe, lưu mặc định 365 ngày và API đọc phân trang được bảo vệ.
-- CI tại code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests + 4/4 isolated Durable Object SQLite tests đạt**, Worker syntax check, Wrangler local dry-run và full-history secret scan thành công (runs `46606170826` và `46606170703`). Đây vẫn là mock/local verification, không phải E2E production.
-- PR #8 vẫn là nhánh thử nghiệm Draft, chưa merge/deploy. Live Clash API, Discord thật, compatibility trên dữ liệu SQLite production v298 và đo tài nguyên dưới tải thật vẫn là release gates. Worker production v298 vẫn là baseline.
+- CI PR #10 đạt **76/76 regression tests + 4/4 Durable Object SQLite tests**. PR #12 bổ sung kiểm thử retry Battle Log/League History; CI PR #12 đã hoàn tất thành công gồm regression tests, SQLite tests, Worker syntax check, Wrangler dry-run và secret scanning (runs `46617037392`, `46617037411`). Các kiểm thử này không thay thế live API/Discord E2E.
+- PR #8 và PR #10 đã merge; Worker production vẫn là **v300**. [PR #12](https://github.com/HUY-HOA/BOT-COC-LIO/pull/12) là bản sửa retry sau v300, hiện chỉ cập nhật mã nguồn GitHub và **chưa triển khai**. Live Clash API, Discord thật, tương thích dữ liệu SQLite đang có và đo tài nguyên dưới tải thật vẫn là các release gate.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
 ## Bảo mật và cấu hình
@@ -89,4 +89,4 @@ BOT-COC-LIO và mọi dự án AILIO phải tuân thủ [Quy chuẩn nguồn tà
 - Đã sửa hai trường hợp dễ làm sai lịch sử: collection Player trả mảng rỗng phải xóa phần tử đã biến mất; collection bị thiếu trong payload không hoàn chỉnh thì giữ snapshot cũ. Battle Log thiếu timestamp vẫn được giữ bằng khóa dự phòng.
 - Đã bổ sung event history riêng cho thay đổi catalogue/ranking toàn cục, chống trùng và đưa các sự kiện đó vào báo cáo ngày của kênh owner; báo cáo cũng tổng hợp Player/Clan, schema/ranking và metrics Clash API theo route template/mã HTTP/độ trễ, dùng multipart outbox và retry cùng nonce sau restart.
 - GitHub Actions tại commit kiểm thử mới nhất: **69/69 tests đạt**, Worker syntax check, Wrangler local dry-run và quét secret đều thành công. Đây vẫn không phải kiểm thử gửi Discord thật hay kiểm thử tương thích dữ liệu Durable Object production.
-- Worker production vẫn là **v298**; nhánh này chưa được triển khai.
+- `worker/index.js` trong PR #12 chứa bundle ứng viên sau v300; production Cloudflare vẫn dùng v300 cho tới khi có quyết định triển khai riêng.

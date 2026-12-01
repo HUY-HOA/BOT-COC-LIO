@@ -17685,8 +17685,41 @@ var DiscordGateway = class extends DurableObject {
           const leagueHistoryKey = "coc_extra_player_poll:" + tag + ":leaguehistory";
           const lastBattleLogPoll = playerExtraPollStates.get(battleLogKey);
           const lastLeagueHistoryPoll = playerExtraPollStates.get(leagueHistoryKey);
-          const pollBattleLog = Date.now() - Number(lastBattleLogPoll || 0) >= 3 * 60 * 1000;
-          const pollLeagueHistory = Date.now() - Number(lastLeagueHistoryPoll || 0) >= 6 * 60 * 60 * 1000;
+          // Numeric values are legacy poll timestamps; object values retain success and retry state separately.
+          const extraPollDue = (state, intervalMs, now = Date.now()) => {
+            const rawLastSuccessAt = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
+            const lastSuccessAt = Number.isFinite(rawLastSuccessAt) ? Math.max(0, rawLastSuccessAt) : 0;
+            const rawNextAttemptAt = state && typeof state === "object" ? Number(state.nextAttemptAt || 0) : 0;
+            const nextAttemptAt = Number.isFinite(rawNextAttemptAt) ? Math.max(0, rawNextAttemptAt) : 0;
+            return now >= nextAttemptAt && now - lastSuccessAt >= intervalMs;
+          };
+          const pollBattleLog = extraPollDue(lastBattleLogPoll, 3 * 60 * 1000);
+          const pollLeagueHistory = extraPollDue(lastLeagueHistoryPoll, 6 * 60 * 60 * 1000);
+          const persistExtraPollOutcome = async (key, previousState, result) => {
+            if (result?.status === "fulfilled") {
+              await this.ctx.storage.put(key, Date.now());
+              return;
+            }
+            const error = result?.reason;
+            if (error?.code === "COC_RATE_LIMITED") return;
+            const legacyLastPollAt = typeof previousState === "number" ? previousState : 0;
+            const rawLastSuccessAt = Number(previousState?.lastSuccessAt || legacyLastPollAt || 0);
+            const lastSuccessAt = Number.isFinite(rawLastSuccessAt) ? Math.max(0, rawLastSuccessAt) : 0;
+            const attempts = Math.min(10, Math.max(0, Number(previousState?.attempts || 0)) + 1);
+            const statusCode = Number(error?.status || 0);
+            const terminal = [400, 401, 403, 404].includes(statusCode);
+            const exponentialDelay = Math.min(6 * 60 * 60 * 1000, 30 * 1000 * (2 ** Math.min(8, attempts - 1)));
+            const rawRetryAfterMs = Number(error?.retryAfterMs || 0);
+            const retryAfterMs = Number.isFinite(rawRetryAfterMs) && rawRetryAfterMs > 0 ? rawRetryAfterMs : 0;
+            const jitteredDelay = Math.floor(exponentialDelay * (0.8 + Math.random() * 0.4));
+            const retryDelay = terminal ? 24 * 60 * 60 * 1000 : Math.max(retryAfterMs, jitteredDelay);
+            await this.ctx.storage.put(key, {
+              lastSuccessAt,
+              nextAttemptAt: Date.now() + retryDelay,
+              attempts,
+              lastErrorCode: String(error?.code || statusCode || "NETWORK").slice(0, 32)
+            });
+          };
           const requests = [this.cocTrackingRequest("/players/" + tagPath(tag))];
           if (pollBattleLog) requests.push(this.cocTrackingRequest("/players/" + tagPath(tag) + "/battlelog"));
           if (pollLeagueHistory) requests.push(this.cocTrackingRequest("/players/" + tagPath(tag) + "/leaguehistory"));
@@ -17783,17 +17816,15 @@ var DiscordGateway = class extends DurableObject {
             if (battleLogResult?.status === "fulfilled") {
               cached.battleLog = battleLogResult.value;
               cached.apiResponses.battlelog = battleLogResult.value;
-              await this.ctx.storage.put(battleLogKey, Date.now());
             }
-            else if (battleLogResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(battleLogKey, Date.now());
+            await persistExtraPollOutcome(battleLogKey, lastBattleLogPoll, battleLogResult);
           }
           if (pollLeagueHistory) {
             if (leagueHistoryResult?.status === "fulfilled") {
               cached.leagueHistory = leagueHistoryResult.value;
               cached.apiResponses.leaguehistory = leagueHistoryResult.value;
-              await this.ctx.storage.put(leagueHistoryKey, Date.now());
             }
-            else if (leagueHistoryResult?.reason?.code !== "COC_RATE_LIMITED") await this.ctx.storage.put(leagueHistoryKey, Date.now());
+            await persistExtraPollOutcome(leagueHistoryKey, lastLeagueHistoryPoll, leagueHistoryResult);
           }
           playerApiCache.set(tag, cached);
         } catch (error) { playerApiCache.set(tag, { error }); }

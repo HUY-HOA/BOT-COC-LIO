@@ -1953,4 +1953,104 @@ test("global API changes are persisted once and included in the owner daily dige
   }
 });
 
+
+test("Player Battle Log and League History retry transient API failures and preserve legacy poll timestamps", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Retry Player", trophies: 5800 },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+
+    const battleLogKey = "coc_extra_player_poll:" + PLAYER_TAG + ":battlelog";
+    const leagueHistoryKey = "coc_extra_player_poll:" + PLAYER_TAG + ":leaguehistory";
+    const legacyBattleLogPollAt = clock - 60 * 1000;
+    const legacyLeagueHistoryPollAt = clock - 60 * 60 * 1000;
+    await storage.put(battleLogKey, legacyBattleLogPollAt);
+    await storage.put(leagueHistoryKey, legacyLeagueHistoryPollAt);
+
+    const requests = [];
+    let failExtraRoutes = false;
+    gateway.cocTrackingRequest = async (path) => {
+      requests.push(path);
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return { tag: PLAYER_TAG, name: "Retry Player", trophies: 5800 };
+      }
+      if (path.endsWith("/battlelog") || path.endsWith("/leaguehistory")) {
+        if (failExtraRoutes) {
+          const error = new Error("temporary Clash API failure");
+          error.code = "COC_API_ERROR";
+          if (path.endsWith("/battlelog")) {
+            error.status = 403;
+          } else {
+            error.status = 503;
+            error.retryAfterMs = 120000;
+          }
+          throw error;
+        }
+        return { items: [] };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    // Legacy numeric timestamps keep their existing polling intervals after an upgrade.
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 0);
+
+    clock += 7 * 60 * 60 * 1000;
+    failExtraRoutes = true;
+    requests.length = 0;
+    const failedPoll = await gateway.pollTrackedPlayersBatch();
+    assert.equal(failedPoll.checked, 1);
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 2);
+
+    const battleLogFailure = await storage.get(battleLogKey);
+    const leagueHistoryFailure = await storage.get(leagueHistoryKey);
+    assert.equal(battleLogFailure.attempts, 1);
+    assert.equal(battleLogFailure.lastSuccessAt, legacyBattleLogPollAt);
+    assert.equal(battleLogFailure.lastErrorCode, "COC_API_ERROR");
+    assert.equal(battleLogFailure.nextAttemptAt - clock, 24 * 60 * 60 * 1000);
+
+    assert.equal(leagueHistoryFailure.attempts, 1);
+    assert.equal(leagueHistoryFailure.lastSuccessAt, legacyLeagueHistoryPollAt);
+    assert.equal(leagueHistoryFailure.lastErrorCode, "COC_API_ERROR");
+    assert.equal(leagueHistoryFailure.nextAttemptAt - clock, 120000);
+
+    // Neither endpoint retries before its durable nextAttemptAt.
+    clock += 10000;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 0);
+
+    // Retry-After is honored independently; the terminal 403 stays paused for 24 hours.
+    clock = leagueHistoryFailure.nextAttemptAt + 1;
+    failExtraRoutes = false;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    const earlyRetryRoutes = requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory"));
+    assert.deepEqual(earlyRetryRoutes, ["/players/" + encodeURIComponent(PLAYER_TAG) + "/leaguehistory"]);
+    assert.equal((await storage.get(battleLogKey)).attempts, 1);
+    assert.equal(await storage.get(leagueHistoryKey), clock);
+
+    // Once the terminal cooldown expires, both endpoints recover and return to legacy-compatible timestamps.
+    clock = battleLogFailure.nextAttemptAt + 1;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 2);
+    assert.equal(await storage.get(battleLogKey), clock);
+    assert.equal(await storage.get(leagueHistoryKey), clock);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 }
