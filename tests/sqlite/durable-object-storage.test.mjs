@@ -98,4 +98,137 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
     expect(restored.alarmAt).toBe(seeded.alarmAt);
     expect(restored.databaseSize).toBeGreaterThan(0);
   });
+
+
+  it("persists API snapshots, event history and v3 notification outbox across Durable Object eviction", async () => {
+    const instanceName = "sqlite-api-history-outbox-" + crypto.randomUUID();
+    const id = env.BOT_GATEWAY.idFromName(instanceName);
+    const stub = env.BOT_GATEWAY.get(id);
+
+    const seeded = await runInDurableObject(stub, async (instance, state) => {
+      await instance.setOwnerAccessGuildId(GUILD_ID);
+      await instance.setOwnerNotificationChannel(CHANNEL_ID);
+      await instance.setOwnerNotificationLocale("en");
+
+      const firstSnapshot = await instance.captureApiResponseSnapshot(
+        "player",
+        GUILD_ID,
+        PLAYER_TAG,
+        "profile",
+        { tag: PLAYER_TAG, name: "SQLite API Player", expLevel: 120 },
+        true
+      );
+      expect(firstSnapshot).toEqual([]);
+
+      const changes = await instance.captureApiResponseSnapshot(
+        "player",
+        GUILD_ID,
+        PLAYER_TAG,
+        "profile",
+        {
+          tag: PLAYER_TAG,
+          name: "SQLite API Player Renamed",
+          expLevel: 121,
+          runtimeDiscoveredField: { enabled: false, revision: 2 }
+        },
+        true
+      );
+      expect(changes.length).toBeGreaterThan(0);
+
+      const queued = await instance.queueChangeNotification({
+        kind: "player",
+        guildId: GUILD_ID,
+        tag: PLAYER_TAG,
+        channelId: CHANNEL_ID,
+        entityName: "SQLite API Player Renamed",
+        subscribers: [],
+        locale: "vi",
+        content: "SQLite persistence test",
+        changes: [{
+          key: "name",
+          type: "text",
+          labelVi: "Tên người chơi",
+          labelEn: "Player name",
+          before: "SQLite API Player",
+          after: "SQLite API Player Renamed",
+          apiSchemaEndpoint: "profile"
+        }],
+        previousLastPollAt: 1000,
+        previousSnapshot: { revision: 1 },
+        nextSnapshot: { revision: 2 },
+        batchIndex: 0,
+        batchCount: 1
+      });
+      expect(queued.queued).toBe(true);
+
+      const outboxEntries = await state.storage.list({ prefix: "change_alert_outbox:" });
+      expect(outboxEntries.size).toBe(1);
+      const [outboxKey, outbox] = [...outboxEntries.entries()][0];
+      expect(outbox.version).toBe(3);
+      expect(outbox.state).toBe("pending");
+      expect(outbox.targets.some((target) => target.kind === "owner_channel")).toBe(true);
+
+      const headKey = "coc_api_snapshot:player:" + GUILD_ID + ":" + PLAYER_TAG.slice(1) + ":profile:head";
+      const head = await state.storage.get(headKey);
+      expect(head?.currentVersion).toBeTruthy();
+      const snapshotChunkKeys = Array.from(
+        { length: head.chunkCount },
+        (_, index) => "coc_api_snapshot:player:" + GUILD_ID + ":" + PLAYER_TAG.slice(1) +
+          ":profile:v:" + head.currentVersion + ":" + String(index).padStart(3, "0")
+      );
+      const chunks = await state.storage.get(snapshotChunkKeys);
+      const snapshotText = snapshotChunkKeys.map((key) => chunks.get(key)).join("");
+      const snapshot = JSON.parse(snapshotText);
+      expect(snapshot.runtimeDiscoveredField).toEqual({ enabled: false, revision: 2 });
+
+      const historyEventKey = outbox.historyEventKey;
+      expect(typeof historyEventKey).toBe("string");
+      const historyEvent = await state.storage.get(historyEventKey);
+      expect(historyEvent?.eventId).toBe(outbox.eventId);
+      expect(historyEvent?.changes).toHaveLength(1);
+
+      const registry = await state.storage.get(
+        "coc_api_snapshot:player:" + GUILD_ID + ":" + PLAYER_TAG.slice(1) + ":profile:fields"
+      );
+      expect(registry.some((row) => row.path === "runtimeDiscoveredField.enabled" && row.types.includes("boolean"))).toBe(true);
+
+      return {
+        outboxKey,
+        eventId: outbox.eventId,
+        historyEventKey,
+        headKey,
+        snapshotChunkKeys,
+        snapshotText,
+        registryKey: "coc_api_snapshot:player:" + GUILD_ID + ":" + PLAYER_TAG.slice(1) + ":profile:fields"
+      };
+    });
+
+    await evictDurableObject(stub);
+
+    const restored = await runInDurableObject(stub, async (_instance, state) => {
+      const outbox = await state.storage.get(seeded.outboxKey);
+      const historyEvent = await state.storage.get(seeded.historyEventKey);
+      const head = await state.storage.get(seeded.headKey);
+      const chunks = await state.storage.get(seeded.snapshotChunkKeys);
+      const registry = await state.storage.get(seeded.registryKey);
+      return {
+        outbox,
+        historyEvent,
+        head,
+        snapshotText: seeded.snapshotChunkKeys.map((key) => chunks.get(key)).join(""),
+        registry
+      };
+    });
+
+    expect(restored.outbox?.eventId).toBe(seeded.eventId);
+    expect(restored.outbox?.version).toBe(3);
+    expect(restored.outbox?.state).toBe("pending");
+    expect(restored.historyEvent?.eventId).toBe(seeded.eventId);
+    expect(restored.historyEvent?.deliveryStatus).toBe("pending");
+    expect(restored.head?.currentVersion).toBeTruthy();
+    expect(restored.snapshotText).toBe(seeded.snapshotText);
+    expect(JSON.parse(restored.snapshotText).runtimeDiscoveredField.revision).toBe(2);
+    expect(restored.registry.some((row) => row.path === "runtimeDiscoveredField.enabled")).toBe(true);
+  });
+
 });
