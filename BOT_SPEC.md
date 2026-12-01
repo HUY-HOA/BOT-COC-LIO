@@ -3,7 +3,8 @@
 
 **Phạm vi:** Mở rộng toàn bộ khả năng theo dõi dữ liệu API chính thức Clash of Clans.  
 **Phiên bản nền:** Worker bot-coc-lio v298.  
-**Trạng thái:** Đặc tả kỹ thuật chuẩn hợp nhất, phiên bản 1.1; trạng thái mã nguồn và production được ghi riêng tại Chương XXVIII. Việc hoàn thiện tài liệu không đồng nghĩa đã triển khai chức năng.
+**Trạng thái:** Đặc tả kỹ thuật chuẩn hợp nhất, phiên bản 1.2. Mã nhánh thử nghiệm và production được phân biệt tại Chương XXVIII. Việc hoàn thiện đặc tả hoặc CI pass không đồng nghĩa đã nghiệm thu production.
+**Phạm vi AI:** Không tích hợp AI trong phiên bản này; không AI API, AI service, AI adapter, mô hình hoặc secret AI. Mọi chức năng giám sát dùng logic lập trình xác định.
 
 ---
 
@@ -64,7 +65,9 @@ Các endpoint:
 - `/builderbaseleagues/{leagueId}`
 - `/capitalleagues`
 - `/capitalleagues/{leagueId}`
-- `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}` nếu endpoint được hỗ trợ.
+- `GET /leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}` nếu Developer Portal hiện hành xác nhận route và query này còn được hỗ trợ.
+
+Lưu ý: `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}` là endpoint Ranked Battle League Group và cần query `playerTag`; đây không phải CWL. CWL Group của Clan dùng `/clans/{clanTag}/currentwar/leaguegroup`.
 
 ## 5. Vị trí và bảng xếp hạng
 
@@ -1244,29 +1247,14 @@ Quy trình:
 - Kiểm thử phải dùng fixture đã khử bí mật nhưng giữ nguyên shape, state vocabulary và dữ liệu thực tế của record v298.
 - Không reset Durable Object, không đổi namespace, class hoặc migration tag để né tương thích.
 
-# XXVI. MÔ-ĐUN AI ĐỘC LẬP
+# XXVI. AI NGOÀI PHẠM VI TRIỂN KHAI NÀY
 
-## 1. Ranh giới kiến trúc
-
-- AI là service/module độc lập, có repository, cấu hình, secret và deployment riêng.
-- Bot Discord lõi chỉ kết nối AI qua một adapter/gateway tích hợp duy nhất.
-- Không rải trực tiếp lệnh gọi nhà cung cấp AI trong các handler theo dõi, snapshot, diff hoặc notification.
-- Có cờ tổng AI_ENABLED và cờ bật/tắt từng tính năng AI.
-- Khi AI_ENABLED=false, adapter trả trạng thái disabled/no-op; bot không gọi AI service.
-- Khi AI service timeout, lỗi, hết quota hoặc bị gỡ, bot phải tiếp tục /coc, polling, history, owner channel và DM bình thường.
-- Có thể tắt hoặc gỡ AI service mà không phải sửa nhiều module ở bot lõi.
-
-## 2. Hợp đồng kết nối
-
-- Một endpoint/gateway có version và schema request/response ổn định.
-- Adapter chịu trách nhiệm authentication, timeout, retry có giới hạn, rate limit, payload size, correlation ID và validate response.
-- Secret AI chỉ lưu ở AI service hoặc binding riêng; không dùng chung Discord token hoặc Clash of Clans API token.
-- Bot lõi vẫn quyết định có gửi Discord message hoặc thực thi hành động nào; AI không tự sở hữu quyền bot.
-- Không cho AI gọi private endpoint hoặc tự mở rộng phạm vi API.
-- Đầu vào phải tối thiểu cần thiết; không gửi token, secret, DM riêng tư hoặc dữ liệu không liên quan.
-- Đầu ra AI là dữ liệu chưa tin cậy, phải kiểm tra và escape trước khi hiển thị.
-- Có quota theo tính năng/người dùng, giới hạn input/output và giám sát chi phí.
-- Chưa bật tính năng AI cụ thể nào cho đến khi có yêu cầu chức năng và tiêu chí kiểm thử tương ứng.
+- Phiên bản giám sát API này **không tích hợp AI** dưới bất kỳ hình thức nào.
+- Không tạo AI service/repository/deployment; không thêm adapter, provider SDK, AI API, AI secret hoặc AI binding vào Worker.
+- Không gửi dữ liệu Player, Clan, Discord hoặc API response đến dịch vụ AI.
+- Thu thập, chuẩn hóa, so sánh, phân loại sự kiện, lập báo cáo và thông báo được thực hiện bằng logic xác định (deterministic code), không phụ thuộc mô hình AI.
+- AI không phải hạng mục triển khai, kiểm thử hay điều kiện phát hành của đặc tả này.
+- Mọi yêu cầu AI trong tương lai phải có đặc tả và quyết định phạm vi riêng; không tự động đưa vào phiên bản theo dõi API này.
 
 # XXVII. BẢO MẬT VÀ QUY TẮC THAY ĐỔI PRODUCTION
 
@@ -1286,24 +1274,25 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 
 | Hạng mục | Trạng thái đã xác minh |
 |---|---|
-| Worker bot-coc-lio v298 | Baseline production đã xác minh nhận 100% traffic ở lần audit |
-| Theo dõi Player/Clan cơ bản | Đang có trong v298 |
-| Tối ưu batch và một số thao tác Durable Object | Đã triển khai trong v298; đo đạc tiết kiệm trước/sau chưa hoàn tất |
-| Giới hạn Guild theo kênh owner đã chọn | Đã có trong v294+; cần E2E Discord thật |
-| Owner channel độc lập DM filters | Đã có trong v281+; cần E2E xác nhận |
-| Danh mục route API | Có inventory 35 operations trong tài liệu; chưa chứng minh collector nền gọi toàn bộ |
-| Lưu toàn bộ JSON field | v298 còn whitelist/normalizer; chưa đạt |
-| Recursive field registry và diff | Có prototype riêng; chưa tích hợp production |
-| Chống cắt thông báo 35/80 item | v298 còn khoảng trống; prototype nhánh riêng có hướng sửa |
-| Multipart outbox và cursor bền vững | Có prototype nhánh riêng; chưa nghiệm thu DO thật |
-| Prototype kiểm thử | 31/31 helper tests pass và GitHub Actions syntax-check bundle pass theo run được ghi trong PR; chỉ là test helper/syntax |
-| Wrangler dry-run/local build | Chưa được xác nhận hoàn tất |
-| Durable Object compatibility/restart tests | Chưa nghiệm thu |
-| Discord E2E trên điện thoại và máy tính | Chưa nghiệm thu |
-| Locale riêng cho owner channel | Chưa hoàn thành |
-| API-wide collectors/backfill/report đầy đủ | Chưa triển khai đầy đủ |
-| AI service tách repository/deployment và adapter | Chưa triển khai |
-
+| Worker bot-coc-lio v298 | Baseline production đã xác minh nhận 100% traffic; không bị thay đổi trong nhánh thử nghiệm |
+| Player/Clan tracking cơ bản | Đang chạy trên production v298 |
+| Nhánh API-wide candidate | PR #8, nhánh `work/spec-completion-main-reconciled`; chưa merge/deploy |
+| Recursive JSON snapshot/schema registry | Đã tích hợp vào bundle ứng viên cho Player, Clan, CWL, War detail và global collector; cần xác minh API thật |
+| Collection diff và partial response | Có kiểm thử cho empty-vs-missing, snapshot không đầy đủ và trường hợp thiếu timestamp Battle Log |
+| Clan JOIN/LEFT/TRANSFER/REJOIN | Có logic trong bundle ứng viên; cần xác minh sự kiện bằng payload API thật |
+| CWL rounds/War Tags | Có hàng đợi nhiều vòng, giới hạn an toàn và retry; backfill bị giới hạn bởi War Tag còn truy vấn được |
+| War Log/Capital Raid pagination | Có cursor/backfill trong bundle ứng viên; phạm vi lịch sử phụ thuộc paging và dữ liệu API còn cung cấp |
+| Global catalogues và configured rankings | Có collector phân trang, cursor và lưu snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình |
+| Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
+| Event history và daily owner report | Có event history phân mảnh, retention 90 ngày, daily owner digest và API metrics trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
+| CI nhánh PR #8 | 62/62 regression tests đạt; Worker syntax check, Wrangler local dry-run và secret scan thành công tại PR head `4227cfca7468bf445c21e066457c67dd8461eb52` |
+| Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
+| Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
+| Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |
+| Resource/performance budget | Chưa đo đủ request, CPU, SQLite read/write, tăng trưởng storage/outbox và độ trễ dưới tải đại diện |
+| Production deployment | Chưa triển khai; production vẫn v298, namespace/data/bindings/secrets/Cron/Alarm giữ nguyên |
+| AI | Ngoài phạm vi; không triển khai và không phải điều kiện nghiệm thu |
+ 
 Quy tắc báo cáo: Chỉ đánh dấu một mục là hoàn thành khi có bằng chứng code path, test tương ứng và nếu là tính năng production thì có bằng chứng deployment cùng kiểm thử hành vi thực tế. Tài liệu, prototype, CI syntax-check hoặc nút giao diện không thay thế bằng chứng đó.
 
 # XXIX. CỔNG NGHIỆM THU VÀ THỨ TỰ PHÁT HÀNH
@@ -1353,28 +1342,22 @@ Quy tắc báo cáo: Chỉ đánh dấu một mục là hoàn thành khi có b�
 - Multipart hiển thị đúng thứ tự; ảnh ở dưới chữ trên Discord mobile và desktop.
 - Restart, retry, duplicate, rate limit và recipient failure được kiểm thử.
 
-## Gate 5 — AI isolation
-
-- AI repository/service/deployment độc lập.
-- Một adapter duy nhất ở bot lõi.
-- Tắt AI hoặc làm AI service lỗi không ảnh hưởng /coc, tracking, snapshot, history, outbox, DM hay owner channel.
-- Auth, quota, timeout, payload minimization và output validation đạt.
-
-## Gate 6 — Production release
+## Gate 5 — Production release
 
 - Tất cả test unit, integration, migration, failure-injection và Discord E2E liên quan đều đạt.
-- Đo tài nguyên và độ trễ trước/sau.
+- API thật xác nhận route, quyền truy cập, query, phân trang, giới hạn và phản hồi lỗi trong phạm vi bật collector.
+- Kiểm thử Durable Object SQLite với fixture tương thích v298, outbox legacy migration, restart, retry và rollback.
+- Đo tài nguyên và độ trễ trước/sau dưới tải đại diện.
 - Có rollback đã xác minh về v298.
 - Không reset namespace, đổi secrets/bindings hoặc thay Dashboard ngoài phạm vi.
 - Chỉ deploy khi toàn bộ gate bắt buộc đạt; sau deploy phải kiểm tra live version, traffic, telemetry và hành vi Discord thật.
 
 ## Thứ tự ưu tiên
 
-1. P0: sửa mất nội dung thông báo và bảo vệ outbox.
-2. P1: snapshot/field registry/recursive diff.
-3. P2: bổ sung collector API theo từng nhóm, ưu tiên War/CWL/roster/history.
-4. P3: global catalogue, ranking, backfill và báo cáo.
-5. P4: hoàn thiện song ngữ, owner locale, ảnh/chữ và AI độc lập.
-6. P5: E2E, đo hiệu suất, migration và release.
+1. P0: không mất nội dung thông báo, outbox bền vững và tương thích record cũ.
+2. P1: snapshot, schema registry và recursive diff.
+3. P2: hoàn thiện collector Player/Clan/War/CWL/Capital Raid và backfill lấy được.
+4. P3: global catalogues, configured rankings, báo cáo và API metrics.
+5. P4: API thật, Discord E2E, Durable Object SQLite compatibility, đo hiệu suất, rollback và production release.
 
 **Định nghĩa hoàn thành đặc tả:** Chương I–XX từ bản yêu cầu gốc và Chương XXI–XXIX bổ sung tạo thành một hợp đồng kỹ thuật thống nhất. Đây là trạng thái hoàn tất tài liệu; không phải tuyên bố rằng các chức năng trên đã được lập trình hoặc triển khai.
