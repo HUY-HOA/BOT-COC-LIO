@@ -12636,20 +12636,28 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
   return embeds;
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
-function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {
+function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '', preserveRawContent = false } = {}) {
   const newline = String.fromCharCode(10);
-  const raw = String(content || '').replaceAll(String.fromCharCode(13), '').slice(0, 1950);
+  const raw = String(content || '').replaceAll(String.fromCharCode(13), '');
   const lines = raw.includes(newline) ? raw.split(newline) : raw.split(String.fromCharCode(92) + 'n');
   const heading = String(lines.shift() || '').trim();
   const isClan = kind === 'clan';
   const isVietnamese = /Dữ liệu|Bang hội|Người đăng ký|THÔNG BÁO/i.test(raw);
+  if (preserveRawContent) {
+    const preservedSection = buildCocIconSection({
+      content: raw,
+      iconUrl: safeTrackingIconUrl(iconUrl),
+      altText: String(tag || (isClan ? 'Clan' : 'Player'))
+    });
+    return [buildCocContainer([preservedSection || buildCocTextDisplay(raw)], { accentColor: 0x00FF00 })].filter(Boolean);
+  }
   const cleanHeading = heading.replaceAll('🔔', '').replaceAll('**', '').trim();
   const colon = cleanHeading.indexOf(':');
   let subject = colon >= 0 ? cleanHeading.slice(colon + 1).trim() : cleanHeading;
   const displayTag = String(tag || '').trim().slice(0, 24);
   const suffix = ' (' + displayTag + ')';
   if (displayTag && subject.endsWith(suffix)) subject = subject.slice(0, -suffix.length);
-  subject = subject.slice(0, 100);
+  subject = subject;
   const groups = new Map();
   const notes = [];
   for (const rawLine of lines) {
@@ -12660,8 +12668,8 @@ function buildTrackingChangeComponents({ kind = 'player', tag = '', content = ''
       const splitAt = body.indexOf(':');
       const arrowAt = body.indexOf('→', splitAt + 1);
       if (splitAt > 0 && arrowAt > splitAt) {
-        const label = body.slice(0, splitAt).trim().slice(0, 90);
-        const before = body.slice(splitAt + 1, arrowAt).trim().slice(0, 180) || '—';
+        const label = body.slice(0, splitAt).trim();
+        const before = body.slice(splitAt + 1, arrowAt).trim() || '—';
         const afterRaw = body.slice(arrowAt + 1).trim();
         const deltaMarkers = [' | Chênh lệch: ', ' | Δ: '];
         let deltaAt = -1;
@@ -12670,8 +12678,8 @@ function buildTrackingChangeComponents({ kind = 'player', tag = '', content = ''
           const found = afterRaw.lastIndexOf(candidate);
           if (found > deltaAt) { deltaAt = found; deltaMarker = candidate; }
         }
-        const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim().slice(0, 180) || '—';
-        const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim().slice(0, 80) : '';
+        const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim() || '—';
+        const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim() : '';
         const category = classifyTrackingChange(label, isClan);
         if (!groups.has(category)) groups.set(category, []);
         groups.get(category).push({ name: label || (isVietnamese ? 'Thay đổi' : 'Change'), before, after, delta });
@@ -12689,7 +12697,10 @@ function buildTrackingChangeComponents({ kind = 'player', tag = '', content = ''
   const headerContent = ['**' + headerTitle + '**', displayTag].filter(Boolean).join(newline);
   const headerSection = buildCocIconSection({ content: headerContent, iconUrl: safeTrackingIconUrl(iconUrl), altText: headerTitle });
   const headerChildren = [headerSection || buildCocTextDisplay(headerContent)].filter(Boolean);
-  if (notes.length) headerChildren.push(buildCocTextDisplay(notes.join(newline).slice(0, 700)));
+  headerChildren.push(buildCocTextDisplay(isVietnamese
+    ? (isClan ? 'Dữ liệu Hội thay đổi' : 'Dữ liệu người chơi thay đổi')
+    : (isClan ? 'Clan data changed' : 'Player data changed')));
+  if (notes.length) headerChildren.push(buildCocTextDisplay(notes.join(newline)));
   headerChildren.push(buildCocTextDisplay('*BOT-COC-LIO • Clash of Clans*'));
   const components = [buildCocContainer(headerChildren, { accentColor: 0x00FF00 })].filter(Boolean);
   for (const [category, items] of sorted) {
@@ -12705,7 +12716,7 @@ function buildTrackingChangeComponents({ kind = 'player', tag = '', content = ''
     const bodyText = detailLines.length ? detailLines.join(newline + newline) : (isVietnamese ? 'Có thay đổi mới được phát hiện.' : 'A new change was detected.');
     const groupContainer = buildCocContainer([
       buildCocTextDisplay('**' + groupTitle + '**'),
-      buildCocTextDisplay(bodyText.slice(0, 3000))
+      buildCocTextDisplay(bodyText)
     ], { accentColor: meta.color });
     if (groupContainer) components.push(groupContainer);
   }
@@ -16346,7 +16357,8 @@ var DiscordGateway = class extends DurableObject {
                   kind: item.kind,
                   tag,
                   content: partContent,
-                  iconUrl: target.iconUrl || item.iconUrl || ''
+                  iconUrl: target.iconUrl || item.iconUrl || '',
+                  preserveRawContent: target.legacySinglePart === true
                 }),
                 { ephemeral: false, allowedMentions: { parse: [] } }
               ),
