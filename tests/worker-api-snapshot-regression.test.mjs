@@ -162,7 +162,8 @@ describe("Worker API snapshot regression", () => {
       textOrNull,
       localizedName3: (value) => typeof value === "string" ? textOrNull(value) : null,
       SCALAR_FIELDS: clanFields,
-      COLLECTIONS: []
+      COLLECTIONS: [],
+      __name: (fn) => fn
     });
     const merge = loadFunction("mergeTrackedPlayerSnapshot", {
       isRecord12: isRecord,
