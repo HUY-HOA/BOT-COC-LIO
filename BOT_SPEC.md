@@ -1285,7 +1285,7 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | Global catalogues và configured rankings | Có collector phân trang, cursor và snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình; thay đổi được chuyển thành event history riêng và owner daily digest |
 | Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
 | Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | **63/63 regression tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan thành công tại PR head `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` |
+| CI nhánh PR #8 | **63/63 regression tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan thành công tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
 | Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
 | Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |
