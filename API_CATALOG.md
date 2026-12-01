@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-01  
 **Target:** Supercell Clash of Clans API v1 (https://api.clashofclans.com/v1)  
 **Purpose:** Complete endpoint inventory and data-coverage contract for the planned API-wide monitor.  
-**Implementation status:** API-wide collectors, recursive schema/history tracking, pagination and durable notifications are integrated in production Worker v300 (2026-12-01). CI/regression checks pass; live Supercell route/permission coverage, full Discord E2E and sustained load measurements remain open. See Section 13.
+**Implementation status:** API-wide collectors, recursive schema/history tracking, pagination and durable notifications are integrated in production Worker **v302** (2026-12-01). PR #14 additionally merged `Retry-After` HTTP-date parsing, bounded ±10% 429 cooldown jitter and tests for stable metric names across 35 documented routes into GitHub `main`; this change is **not deployed**. CI for the PR #14 merge commit was not visible in the latest status lookup. Live Supercell route/permission coverage, full Discord E2E and sustained load measurements remain open. See Section 13.
 
 ## 1. Evidence and source hierarchy
 
@@ -293,22 +293,25 @@ The official API does not provide a supported way to read:
 
 ## 13. Release status
 
-**Production deployment (2026-12-01):**
-- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) đã merge vào `main`; PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10) tiếp tục sửa giao diện thông báo/báo cáo và đã merge bằng commit `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9`.
-- Worker `bot-coc-lio` đang chạy **v300** (`39dd597a-4d94-4af3-9f61-c658da3be685`) với deployment `5133dfb0-0121-472e-859d-c41bdfba5d5d`; Cloudflare xác nhận 100% traffic.
-- Bundle v300 giữ các collector Player/Clan/War/CWL/Global đã nối scheduler; recursive JSON snapshots/schema discovery, event history, global catalogue/configured ranking jobs, CWL War Tag queue, War Log/Capital Raid pagination, daily/weekly/CWL reports và multipart outbox v3.
-- Thông báo Player/Clan mới dùng embed Discord với ảnh Nhà chính/huy hiệu Clan làm icon 96px bên trái tên; không dùng Media Gallery ảnh lớn. Báo cáo ngày/tuần được chia nhóm và trình bày chỉ số, endpoint, event, giá trị trước/sau thành từng dòng. Giá trị dài/Unicode tiếp tục được phân đoạn nhưng không bị cắt nội dung.
-- CI PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và full-history secret scan đạt.
-- Sau deploy, settings xác nhận 16 bindings giữ nguyên (7 secret-text, 8 plain-text, 1 Durable Object namespace); `DiscordGateway`, SQLite namespace/migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên. Không reset namespace hoặc đọc/đổi secret value.
-- Telemetry lọc theo version v300 trong cửa sổ 10 phút ghi nhận 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`, 0 error event. Điều này xác nhận Worker/DO có hoạt động; không thay thế kiểm thử DM/owner Discord E2E.
+### Production — Cloudflare Worker v302 (2026-12-01)
 
-**Coverage/reliability gaps cần tiếp tục xác minh khi vận hành:**
-- CI dùng mocked API/Discord và SQLite cô lập; chưa chứng minh quyền truy cập, schema, query, paging và phản hồi lỗi của toàn bộ 35 thao tác bằng token live.
-- Chưa có E2E đầy đủ trên Discord thật cho DM, owner channel, locale, multipart continuation/retry, 429/5xx, restart và quyền Guild.
-- Chưa có đo tải đại diện đủ dài cho request volume theo endpoint, 429, CPU, SQLite read/write, storage growth, queue lag và latency.
-- Backfill chỉ lấy dữ liệu API còn trả về; không thể phục hồi Battle Log, war hoặc lịch sử clan đã hết khả năng truy xuất.
-- Chỉ tuyên bố route/field hoạt động khi có response API hợp lệ thực tế. Route bị từ chối/không hỗ trợ phải được ghi rõ, không coi mock là live coverage.
-- v299 và v298 vẫn còn trong lịch sử version/deployment; nếu có lỗi nghiêm trọng có thể tạo deployment rollback sau khi xác định nguyên nhân.
+- Worker `bot-coc-lio` đang chạy **v302**, version ID `0307afb2-92af-47f6-915f-4c96629f5c03`, deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`; Cloudflare đã xác nhận **100% traffic**.
+- Bundle production là `worker/index.js` blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`, tương ứng source của PR #13. v302 có thông báo Player/Clan song ngữ, multipart Unicode và báo cáo ngày/tuần/CWL song ngữ.
+- Giữ nguyên 16/16 bindings, Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *`.
 
-CI và local dry-run là bằng chứng build/test, không phải bằng chứng live API coverage. Production hiện là v300; API live coverage và Discord delivery vẫn cần xác minh vận hành.
+### GitHub source sau PR #14 — chưa phát hành production
 
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`. Blob `worker/index.js` trên `main` hiện là `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
+- Thay đổi: phân tích `Retry-After` dạng số giây hoặc HTTP-date; cooldown 429 dùng jitter ±10% nhưng thời gian server trả về luôn là cận dưới; bổ sung kiểm thử ánh xạ đủ 35 thao tác API đã kiểm kê sang endpoint metric ổn định và kiểm thử HTTP-date.
+- PR #14 không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
+- Trạng thái GitHub tại lần đối chiếu sau merge không trả về status check hoặc workflow run cho commit `20ad7e5`; do đó **không coi CI là đã đạt**. Nội dung này chưa được đưa vào Worker production v302 và GitHub không tự triển khai Cloudflare Worker.
+
+### Các cổng nghiệm thu còn mở
+
+- Xác minh từng route/API thật bằng COC API token được cấu hình: method, permission, query, paging, schema và các phản hồi 400/401/403/404/429/5xx/timeout/partial payload. Kiểm thử 35 mẫu metric là kiểm thử chuẩn hóa endpoint, không chứng minh 35 route đều được collector gọi thành công.
+- Discord E2E thật: DM và owner channel, VI/EN, quyền Guild, thứ tự multipart, retry/nonce, rate limit và phục hồi sau restart.
+- SQLite Durable Object: fixture tương thích dữ liệu production, failure injection, restart, migration và rollback; không reset hoặc thay namespace hiện tại.
+- Đo tải đại diện: API request volume/429, CPU, DO reads/writes, storage growth, queue lag và latency.
+- Chỉ phát hành Worker tiếp theo sau khi CI và các cổng tương thích/E2E nêu trên có bằng chứng đạt; bảo toàn 16 bindings, secrets, namespace, SQLite và Cron.
+
+**Kết luận phát hành:** source `main` đã có PR #14; production vẫn là v302. Không coi code merge, mock test hoặc Wrangler dry-run là bằng chứng live API/Discord E2E.
