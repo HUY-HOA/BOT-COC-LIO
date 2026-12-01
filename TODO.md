@@ -27,30 +27,32 @@
 - [x] Hợp nhất toàn bộ 20 chương từ tài liệu người dùng gửi với các yêu cầu bổ sung thành BOT_SPEC.md duy nhất gồm 29 chương; giữ đủ trường dữ liệu, phạm vi API, sự kiện, lịch polling, báo cáo, giới hạn API và bảo toàn v298.
 - [x] Đối chiếu README, TODO, API_CATALOG, V298_AUDIT và nhánh prototype; phân biệt production, prototype và phần chưa nghiệm thu.
 - [x] Xác nhận nhánh feature/notification-chunking-safe có 31/31 helper tests đạt và GitHub Actions syntax-check bundle thành công (run 46508568095); đây chưa phải Durable Object/Discord E2E.
-- [ ] P0: Hoàn tất kiểm thử event batching, outbox/SQLite Durable Object tương thích record v298, restart/failure injection và Discord E2E.
-- [ ] P1: Tích hợp recursive schema registry/diff và API collector vào source/build project có thể kiểm thử; chưa được coi là hoàn tất chỉ vì helper prototype đạt.
-- [ ] P2: Triển khai collectors theo phạm vi API đã xác minh, gồm current War/CWL, roster, logs, Capital Raid, global catalogues và ranking cấu hình.
-- [ ] P3: Tạo AI service/repository/deployment độc lập, một adapter duy nhất ở bot lõi và cờ tắt AI không ảnh hưởng tracking/notification.
+- [ ] P0: Hoàn tất kiểm thử trên Cloudflare SQLite Durable Object với fixture tương thích v298, failure injection/restart và Discord E2E thật.
+- [x] Tích hợp recursive schema registry/diff và các collector API đã triển khai vào bundle ứng viên PR #8; còn phải kiểm tra live API và hiệu năng trước release.
+- [x] Tích hợp collector cho Player/Clan, War/CWL, War Log, Capital Raid, global catalogue và ranking cấu hình ở mức code ứng viên; xác minh từng route/API thật vẫn đang chờ.
+- [x] Xác định AI nằm ngoài phạm vi: không tạo AI service/repository/deployment, adapter, AI API hoặc secret trong phiên bản này.
 - [ ] P4: E2E Discord mobile/desktop, đo hiệu suất, migration/rollback; chỉ deploy sau khi đầy đủ gate.
-- [x] Bổ sung vào BOT_SPEC các quy tắc độc lập cho kênh owner, ngôn ngữ VI/EN không trộn, ảnh dưới chữ, quyền Guild và mô-đun AI riêng.
+- [x] Bổ sung vào BOT_SPEC các quy tắc kênh owner, ngôn ngữ VI/EN, ảnh dưới chữ và quyền Guild; ghi rõ không tích hợp AI trong phiên bản này.
 - [x] Ghi rõ inventory 35 route là danh mục tham chiếu; từng endpoint phải được xác nhận với Supercell Developer Portal và token thật trước khi triển khai collector.
-- [ ] Bổ sung lựa chọn ngôn ngữ riêng cho kênh chủ bot; hiện locale của kênh này vẫn theo ngôn ngữ nền của event.
+- [x] Bổ sung và kiểm thử mock lựa chọn locale riêng cho kênh chủ bot; vẫn cần xác nhận hành vi trên Discord thật.
 
 **Production safety:** Giữ nguyên Worker v298 và Durable Object namespace/data hiện tại cho tới khi mọi kiểm thử tương thích và E2E đạt. GitHub commit không tự triển khai Cloudflare Worker.
 
+
+**Ghi chú:** Các checklist bên dưới là audit/prototype theo mốc thời gian trước PR #8; khi đánh giá trạng thái hiện tại, ưu tiên mục “Implementation branch status” ở đầu file. Các mục được giữ lại để truy vết lịch sử và khoảng trống riêng của production v298.
 
 ## Prototype sửa mất thông báo và schema diff — nhánh riêng (2026-12-01)
 
 - [x] Trên nhánh `feature/notification-chunking-safe`, tạo local harness `wrangler.local.jsonc` với Worker name riêng `bot-coc-lio-local-test`, DO SQLite cục bộ, migration v1, Cron/observability theo settings đã đọc; không tham chiếu production DO namespace.
 - [x] Thêm package scripts, secret placeholders và .gitignore cho .dev.vars/.wrangler; JSON config/package parse hợp lệ.
-- [ ] Chưa chạy Wrangler dry-run vì Wrangler chưa được cài và môi trường hiện không truy cập npm; chưa xác nhận Worker bundle build qua Wrangler.
+- [x] Ở nhánh prototype ban đầu, dry-run chưa chạy. PR #8 sau đó bổ sung harness riêng và xác nhận Wrangler local SQLite dry-run thành công; không dùng production namespace.
 
 - [x] Tạo nhánh `feature/notification-chunking-safe`; giữ riêng khỏi `main` và production.
 - [x] Viết bộ chia thông báo theo dòng, đánh số từng phần và từ chối cắt nội dung.
 - [x] Viết state helper cho outbox nhiều phần: cursor bền vững, retry đúng phần, tiếp tục sau restart, chặn acknowledgement cũ.
 - [x] Viết recursive JSON field discovery, registry merge, schema events và snapshot diff với stable-key arrays.
 - [x] Chạy `node --test tests/*.test.mjs`: **31 passed, 0 failed**.
-- [ ] Tích hợp vào source modules Worker thật; hiện repo bot chỉ có bundle `worker/index.js`, không có source tree/Wrangler config/test harness.
+- [x] PR #8 tích hợp code ứng viên vào bundle `worker/index.js`; repo vẫn chưa khôi phục source module tree gốc.
 - [ ] Kiểm thử tương thích các outbox/history records v298 và SQLite Durable Object đang tồn tại.
 - [ ] Kiểm thử Discord thật trên điện thoại/máy tính; chỉ deploy sau khi mọi gate đạt.
 
@@ -101,7 +103,7 @@ Prototype branch: https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notificati
 - [ ] Hoàn thành unit/integration/failure-injection tests và kiểm thử Discord thật trước khi deploy.
 - [ ] Chỉ chuyển sang production sau khi tất cả gate trong API_CATALOG.md đạt.
 
-**Trạng thái chính xác:** Phần kiểm kê và thiết kế API-wide đã được bổ sung vào tài liệu. Không đánh dấu tính năng thu thập toàn bộ API là đã lập trình hoặc đã triển khai. Worker v298 vẫn là production baseline và phải được bảo toàn.
+**Trạng thái tại thời điểm audit tài liệu:** API-wide mới được kiểm kê/thiết kế, chưa có code triển khai. Trạng thái cập nhật sau đó được ghi ở mục “Implementation branch status” đầu file: PR #8 có code ứng viên và 62/62 tests, nhưng chưa phải production. Worker v298 vẫn là baseline.
 
 ## Tối ưu polling và Durable Object Storage — đã triển khai v298 (2026-11-30)
 
@@ -115,7 +117,7 @@ Prototype branch: https://github.com/HUY-HOA/BOT-COC-LIO/tree/feature/notificati
 - [x] Mô phỏng Player trùng Tag ở 2 Guild: chỉ một API profile request, cả 2 Guild vẫn được xử lý.
 - [x] Mô phỏng Clan trùng Tag ở 2 Guild: một lượt fetch profile/current-war, cả 2 Guild vẫn được cập nhật.
 - [x] Mô phỏng đăng ký mới phát sinh trong lúc polling: batch commit giữ nguyên subscriber mới ở Player và Clan.
-- [ ] Build bằng Wrangler trong cấu hình triển khai thực tế; repo chỉ lưu bundle `worker/index.js`, không có manifest/build config của dự án nguồn. Cloudflare API đã xác thực bundle và tạo version v298, nhưng chưa chạy Wrangler build.
+- [x] PR #8 có cấu hình Wrangler local-only và dry-run thành công; không thay đổi cấu hình triển khai production hoặc xác minh dữ liệu DO production.
 - [ ] Kiểm thử end-to-end trên Discord thật: DM riêng, kênh chủ bot, hủy theo dõi, chuyển Guild, retry và rate limit.
 - [ ] Đo và so sánh Cloudflare DO row reads/writes, CPU và độ trễ thông báo trước/sau khi có đủ dữ liệu.
 - [x] Triển khai Worker v298 nhận 100% traffic; deployment hiện tại `571e164a-f23a-4d40-aefb-aae8a5c63f58` dùng chế độ cập nhật DO `immediate`; giữ nguyên 16 bindings, 7 secrets, Durable Object `DiscordGateway` SQLite, namespace và migration tag `v1`.
