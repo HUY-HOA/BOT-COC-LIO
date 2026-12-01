@@ -192,7 +192,7 @@ describe("Worker API snapshot regression", () => {
     assert.equal(noClan.clanTag, "—");
     const leaveChanges = diff(clanA, noClan);
     assert.deepEqual(
-      leaveChanges.map((change) => [change.key, change.before, change.after]),
+      Array.from(leaveChanges, (change) => [change.key, change.before, change.after]),
       [
         ["clanName", "Clan A", "Không thuộc Hội"],
         ["clanTag", "#8VV", "—"],
@@ -206,7 +206,7 @@ describe("Worker API snapshot regression", () => {
     });
     const transferChanges = diff(clanA, clanB);
     assert.deepEqual(
-      transferChanges.map((change) => [change.key, change.before, change.after]),
+      Array.from(transferChanges, (change) => [change.key, change.before, change.after]),
       [
         ["clanName", "Clan A", "Clan B"],
         ["clanTag", "#8VV", "#2VV"],
