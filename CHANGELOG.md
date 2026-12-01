@@ -1,3 +1,13 @@
+## 2026-12-02 — Production v311: silent baseline và giảm tần suất Alarm
+
+- PR [#22](https://github.com/HUY-HOA/BOT-COC-LIO/pull/22) đã merge vào `main`: `44539ea0b1f8723981af04c790cd6293011fbf4f`.
+- Triển khai Worker `bot-coc-lio` v311, version ID `7327345c-e9e0-47f3-bf45-41daf138f102`, deployment ID `7b3beac3-0b56-4b61-b3e5-7a0bad105e72`, 100% traffic.
+- Player/Clan mới và subscriber mới có lượt baseline im lặng; không phát lại thay đổi lịch sử. Pending DM từ phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy. Nội dung DM đã lọc được bảo toàn từ lúc xếp hàng tới lúc gửi.
+- Alarm giảm từ 15 giây xuống 60 giây khi Gateway online; giữ 15 giây khi offline. Cron `*/1 * * * *` và batch size không đổi.
+- CI PR #22 đạt regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan (runs [46704985430](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46704985430), [46704985147](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46704985147)).
+- Xác minh giữ nguyên 16 bindings, 7 secret bindings, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard` và observability.
+- Live Discord E2E và số lượng outbox pending chưa xác minh vì sự cố quota Durable Objects Free trước release; kiểm tra lại sau khi allowance được cấp lại. Không reset/xóa dữ liệu.
+
 ## 2026-12-02 — Ngăn phát lại lịch sử khi bắt đầu theo dõi, giảm tải Alarm
 
 - Lần theo dõi Player/Clan mới tạo mốc nền im lặng; poll thành công đầu tiên bổ sung dữ liệu endpoint phụ vào snapshot và không gửi biến động lịch sử.
