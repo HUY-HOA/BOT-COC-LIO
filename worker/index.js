@@ -8650,8 +8650,8 @@ function buildCocApiRouteCoverage(summary) {
     };
     const requests = Math.max(0, Number(metric.requests) || 0);
     const failures = Math.max(0,
-      Number(metric.clientErrors) + Number(metric.serverErrors) +
-      Number(metric.transportErrors) + Number(metric.invalidPayloads)
+      Number(metric.clientErrors || 0) + Number(metric.serverErrors || 0) +
+      Number(metric.transportErrors || 0) + Number(metric.invalidPayloads || 0)
     );
     return {
       method: route.method,
