@@ -6,6 +6,7 @@ on:
       - feature/notification-chunking-safe
       - work/spec-completion-final
       - work/spec-completion-main-reconciled
+      - main
   pull_request:
     branches:
       - main
