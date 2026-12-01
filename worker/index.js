@@ -18690,6 +18690,10 @@ var DiscordGateway = class extends DurableObject {
       return { state: "incomplete", expected: expectedWarTags.length, loaded: completedWars.length };
     }
 
+    const groupState = String(group.state || "").trim().toLowerCase();
+    if (groupState !== "ended") {
+      return { state: "incomplete", reason: "cwl_group_not_ended", groupState };
+    }
     const ownerChannel = await this.getOwnerNotificationChannel();
     if (!/^\d{16,22}$/.test(String(ownerChannel || ""))) {
       return { state: "disabled", reason: "owner_channel_not_configured" };
@@ -18845,18 +18849,15 @@ var DiscordGateway = class extends DurableObject {
 
     lines.push("", isEnglish ? "GROUP STANDINGS" : "BẢNG TỔNG KẾT NHÓM");
     const standingsRows = [...standings.values()].sort((a, b) =>
-      b.wins - a.wins || b.stars - a.stars ||
-      (b.destructionCount ? b.destructionTotal / b.destructionCount : 0) -
-      (a.destructionCount ? a.destructionTotal / a.destructionCount : 0) ||
-      a.name.localeCompare(b.name)
+      b.stars - a.stars || b.destructionTotal - a.destructionTotal ||
+      b.wins - a.wins || a.name.localeCompare(b.name)
     );
     for (let index = 0; index < standingsRows.length; index++) {
       const row = standingsRows[index];
-      const avgDamage = row.destructionCount ? displayNumber(row.destructionTotal / row.destructionCount) + "%" : "—";
       lines.push((index + 1) + ". " + row.name + " (" + row.tag + ") | " +
         row.wins + "-" + row.losses + "-" + row.ties + " | " +
         (isEnglish ? "Stars " : "Sao ") + row.stars + " | " +
-        (isEnglish ? "Avg. destruction " : "Phá hủy TB ") + avgDamage);
+        (isEnglish ? "Total destruction " : "Tổng phá hủy ") + displayNumber(row.destructionTotal) + "%");
     }
 
     lines.push("", isEnglish ? "ROUND MATCHES AND RESULTS" : "CÁC VÒNG ĐẤU VÀ KẾT QUẢ");

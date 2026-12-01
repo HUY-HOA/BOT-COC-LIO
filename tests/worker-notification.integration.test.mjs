@@ -884,6 +884,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
       }
     });
     const group = {
+      state: "ended",
       season: "2026-11",
       clans: [
         {
@@ -908,6 +909,15 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
         makeWar("#P9Q", "#2PP", 1)
       ]
     };
+
+    const groupStillRunning = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group: { ...group, state: "inWar" }
+    });
+    assert.equal(groupStillRunning.state, "incomplete");
+    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
 
     const incomplete = {
       ...group,
