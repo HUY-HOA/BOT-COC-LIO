@@ -1,3 +1,17 @@
+## 2026-12-02 — Production v314: baseline riêng cho endpoint lịch sử, chặn gửi bù digest
+
+- PR [#28](https://github.com/HUY-HOA/BOT-COC-LIO/pull/28) đã squash-merge vào `main`: `d92647a1578b4f5852dc8431690b31d54151a08a`.
+- Worker `bot-coc-lio` triển khai v314, version ID `e8d04805-58da-426c-b9b5-a0b67eaeb10d`, deployment ID `75b6ac45-e6da-4b7c-a3b0-89211bb58a6c`, **100% traffic**.
+- Thêm baseline im lặng riêng cho Player Battle Log, League History, từng Ranked League Group, Clan War Log, Capital Raid, CWL group/per-war và từng Global API catalogue endpoint. Lần lấy thành công đầu tiên sau mốc live lưu snapshot nhưng không tạo diff/notification lịch sử.
+- War Log và Capital Raid chỉ dùng trang 0 (cửa sổ mới nhất) cho current-state diff; các trang cũ tiếp tục được lưu cho tra cứu/archive nhưng không biến thành cảnh báo thay đổi mới.
+- Global API catalogue chỉ phát event schema sau lần scan baseline đầu tiên; tiến trình phân trang bảo toàn cờ baseline qua restart.
+- Daily/weekly reports lọc event từ `tracking_notifications_live_since`, bỏ qua kỳ hoàn toàn trước mốc, hủy outbox cũ và không gửi digest rỗng. CWL season report chỉ được queue khi trạng thái nhóm chuyển thật sự sang `ended` sau baseline; stale CWL outbox bị hủy khỏi hàng gửi.
+- Giữ lịch sử Player/Clan/global, Battle Log, War Log, Capital Raid, CWL và snapshots; không reset namespace, không xóa archive hoặc ghi đè secrets.
+- CI trên commit cuối: prototype tests [46725896678](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46725896678) và secret scan [46725922855](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46725922855) đều thành công; gồm regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan.
+- Cloudflare xác nhận **16/16 bindings** (7 secret-text, 8 plain-text, 1 Durable Object namespace), giữ nguyên `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard` và observability.
+- Cron production giữ `*/5 * * * *`; Alarm 60 giây khi Gateway online, 15 giây khi offline.
+- Chưa xác minh số outbox pending và Discord E2E trong production sau deploy vì cần kiểm tra Durable Objects storage sau sự cố quota Free; không tự động gửi lịch sử cũ.
+
 ## 2026-12-02 — Production v313: không phát lại lịch sử, giảm tải Durable Objects
 
 - PR [#26](https://github.com/HUY-HOA/BOT-COC-LIO/pull/26) đã squash-merge vào `main`: `723298bd1845b8d1ea6f16850f940faeda3dad47`.
