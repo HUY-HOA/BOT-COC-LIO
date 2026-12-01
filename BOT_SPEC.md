@@ -1282,10 +1282,10 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | Clan JOIN/LEFT/TRANSFER/REJOIN | Có logic trong bundle ứng viên; cần xác minh sự kiện bằng payload API thật |
 | CWL rounds/War Tags | Có hàng đợi nhiều vòng, giới hạn an toàn và retry; backfill bị giới hạn bởi War Tag còn truy vấn được |
 | War Log/Capital Raid pagination | Có cursor/backfill trong bundle ứng viên; phạm vi lịch sử phụ thuộc paging và dữ liệu API còn cung cấp |
-| Global catalogues và configured rankings | Có collector phân trang, cursor và lưu snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình |
+| Global catalogues và configured rankings | Có collector phân trang, cursor và snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình; thay đổi được chuyển thành event history riêng và owner daily digest |
 | Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
-| Event history và daily owner report | Có event history phân mảnh, retention 90 ngày, daily owner digest và API metrics trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | 62/62 regression tests đạt; Worker syntax check, Wrangler local dry-run và secret scan thành công tại PR head `4227cfca7468bf445c21e066457c67dd8461eb52` |
+| Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
+| CI nhánh PR #8 | **63/63 regression tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan thành công tại PR head `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
 | Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
 | Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |
