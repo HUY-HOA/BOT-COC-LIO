@@ -11,19 +11,19 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **309**
-- Live Version ID: `3a55ab54-251d-403c-acf6-2186c59dc0ce`
-- Live Deployment ID: `1b0f04b7-523d-4fef-8c19-fcb644074036`
-- Tỷ lệ traffic đã xác minh: **100% vào v309**
-- Deployment lúc `2026-12-01T15:06:07.801906Z` (22:06:07 giờ Singapore; 21:06:07 giờ Việt Nam).
-- Bundle `worker/index.js` trên `main` được tạo từ PR #20, merge commit `18e1189f4e2a44652a7f4472df0431572dd4f061`.
-- PR [#20](https://github.com/HUY-HOA/BOT-COC-LIO/pull/20) chuẩn hóa thông báo thay đổi Player/Clan: mỗi trường nằm trên một dòng `giá trị cũ → giá trị mới (+/- chênh lệch)`; giữ nhóm sự kiện, nhãn VI/EN, Embed, icon bên trái, Markdown và timestamp.
-- Bỏ các dòng lặp “Cũ / Before”, “Mới / After”, “Chênh lệch / Difference”; không dịch phỏng đoán tên riêng, tag hay giá trị dữ liệu.
-- CI PR #20 đạt **95/95 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan (tests [46674244642](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46674244642), secret scan [46674243886](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46674243886)).
+- Phiên bản Cloudflare đang chạy: **310**
+- Live Version ID: `dc056c33-b9fb-4596-848c-008266b94996`
+- Live Deployment ID: `7a5e6eb2-e499-4e7e-8986-1699531ec685`
+- Tỷ lệ traffic đã xác minh: **100% vào v310**
+- Deployment lúc `2026-12-01T16:26:16.493382Z` (23:26:16 giờ Singapore; 22:26:16 giờ Việt Nam).
+- Bundle `worker/index.js` trên `main` được tạo từ PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21), merge commit `071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73`.
+- PR #21 phân loại biến động theo đúng loại dữ liệu: cúp tăng/giảm kèm tỷ lệ tương đối; nâng cấp theo số cấp; thứ hạng tính chiều cải thiện/tụt hạng; phần trăm tính theo điểm phần trăm; sao, quân cho/nhận, thành viên, thắng/thua, điểm và trạng thái dùng đơn vị/nhãn riêng.
+- Mỗi trường vẫn nằm trên một dòng `giá trị cũ → giá trị mới`; giữ song ngữ VI/EN, nhóm sự kiện, Embed, icon trái, Markdown, timestamp, outbox, multipart, nonce và retry.
+- CI PR #21 đạt **96/96 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan (tests [46690048826](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690048826), secret scan [46690047726](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690047726)).
 - Giữ nguyên **16/16 bindings** gồm 7 secret bindings và 8 plain-text bindings; Durable Object class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
 - Không reset/thay thế namespace, không xóa snapshot/history/outbox và không ghi đè secret values.
-- **Cảnh báo quota Free:** ngày 01/12 đã ghi nhận `102,471` rows written, vượt mức `100,000`. v309 đã được triển khai nhưng các tác vụ cần Durable Object storage vẫn có thể bị chặn cho tới khi Cloudflare cấp lại allowance. Chưa thể xác nhận gửi thông báo thật trên Discord trong lúc quota còn cạn.
-- Cần kiểm tra ngay sau khi quota cấp lại: Cron, DO storage, Gateway, Clash API, gửi DM/kênh owner, multipart/retry/nonce và dữ liệu history/outbox.
+- **Cảnh báo quota Free:** ngày 01/12 đã ghi nhận `102,471` rows written, vượt mức `100,000`. v310 đã triển khai và Cron vẫn đặt mỗi phút, nhưng các tác vụ cần Durable Object storage chỉ hoạt động bình thường sau khi Cloudflare cấp lại allowance. Chưa thể xác nhận gửi thông báo thật trên Discord khi quota vẫn cạn.
+- Sau khi quota cấp lại, cần xác minh Cron, DO storage, Gateway, Clash API, DM/kênh owner, multipart/retry/nonce và dữ liệu history/outbox.
 
 ## Đặc tả tổng thể
 
@@ -34,10 +34,10 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v309: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
+- Bộ giám sát API-wide/no-loss đã được tích hợp qua [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) và đang chạy trong Worker production v310: Player/Clan/War/CWL/Global collectors, schema snapshot/diff, event history, phân trang, báo cáo ngày/tuần/CWL và durable multipart outbox.
 - Bản ứng viên đã sửa logic Player rời/chuyển Clan khi profile thành công không còn trường `clan`; đã thêm kho Battle Log bền vững ngoài cửa sổ 30 trận gần đây, dedupe, lưu mặc định 365 ngày và API đọc phân trang được bảo vệ.
 - CI PR #10 đạt **76/76 regression tests + 4/4 Durable Object SQLite tests**. PR #12 bổ sung kiểm thử retry Battle Log/League History; CI PR #12 đã hoàn tất thành công gồm regression tests, SQLite tests, Worker syntax check, Wrangler dry-run và secret scanning (runs `46617037392`, `46617037411`). Các kiểm thử này không thay thế live API/Discord E2E.
-- PR #8, #10, #12, #13, #14, #15, #16, #17, #18 và #19 đã merge; Worker production hiện là **v309**. Live Clash API, Discord thật và đo tài nguyên dưới tải thật vẫn là các mục theo dõi/nghiệm thu còn mở.
+- PR #8, #10, #12, #13, #14, #15, #16, #17, #18 và #19 đã merge; Worker production hiện là **v310**. Live Clash API, Discord thật và đo tài nguyên dưới tải thật vẫn là các mục theo dõi/nghiệm thu còn mở.
 - **Cảnh báo hạn mức:** Cloudflare ghi nhận 102.471 rows written ngày 01/12, vượt Free daily quota 100.000; lỗi bắt đầu trước khi v303 được deploy. v305–v308 giảm ghi lặp ở snapshot, checkpoint và API metrics; mức tiết kiệm thực tế vẫn cần xác minh qua telemetry sau khi quota reset. Không reset namespace vì có nguy cơ mất lịch sử.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 
