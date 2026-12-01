@@ -2550,6 +2550,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
     return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 120; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2561,7 +2562,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
     });
   }
   assert.equal(metricRowWrites, 0, "recordApiMetric should only enqueue request telemetry.");
-  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+  assert.equal(await storage.get(`api_metrics_daily:${metricDay}`), undefined);
 
   const flushed = await gateway.flushApiMetricsBatch();
   assert.equal(flushed.state, "ok");
@@ -2569,7 +2570,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
   assert.equal(flushed.days, 1);
   assert.equal(metricRowWrites, 1, "A batch of 120 request metrics should create one SQLite row write.");
 
-  const stored = await storage.get("api_metrics_daily:2026-12-01");
+  const stored = await storage.get(`api_metrics_daily:${metricDay}`);
   const coc = stored.services.coc;
   assert.equal(coc.requests, 120);
   assert.equal(coc.successes, 108);
@@ -2596,6 +2597,7 @@ test("API metrics batch is requeued after a storage failure and retried without 
     return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 5; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2607,19 +2609,20 @@ test("API metrics batch is requeued after a storage failure and retried without 
   const deferred = await gateway.flushApiMetricsBatch();
   assert.equal(deferred.state, "deferred");
   assert.equal(deferred.pending, 5);
-  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+  assert.equal(await storage.get(`api_metrics_daily:${metricDay}`), undefined);
 
   failMetricsWrite = false;
   const retried = await gateway.flushApiMetricsBatch();
   assert.equal(retried.state, "ok");
   assert.equal(retried.flushed, 5);
-  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5);
+  assert.equal((await storage.get(`api_metrics_daily:${metricDay}`)).services.coc.requests, 5);
   assert.equal((await gateway.flushApiMetricsBatch()).state, "idle");
 });
 
 test("API metrics buffer is bounded and reports dropped diagnostic samples", async () => {
   const storage = new MemoryStorage();
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 5003; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2634,7 +2637,7 @@ test("API metrics buffer is bounded and reports dropped diagnostic samples", asy
   assert.equal(result.state, "ok");
   assert.equal(result.flushed, 5000);
   assert.equal(result.dropped, 3);
-  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5000);
+  assert.equal((await storage.get(`api_metrics_daily:${metricDay}`)).services.coc.requests, 5000);
   assert.equal(gateway.apiMetricsDropped, 0);
 });
 
@@ -2687,10 +2690,14 @@ test("DM delivery preserves the already-filtered per-subscriber notification bod
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
+    await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+      tag: PLAYER_TAG, name: "Filtered Player", addedAt: Date.now() - 60000,
+      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: Date.now() - 60000 }]
+    });
     await gateway.queueChangeNotification({
       kind: "player", guildId: GUILD, tag: PLAYER_TAG, channelId: SUBSCRIBER_CHANNEL,
       entityName: "Filtered Player",
-      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", content: "ONLY_ALLOWED_CHANGE" }],
+      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", content: "ONLY_ALLOWED_CHANGE", preRendered: true }],
       locale: "vi", content: "FULL_EVENT_BODY", changes: makeChanges(2),
       previousSnapshot: { version: 1 }, nextSnapshot: { version: 2 }, batchIndex: 0, batchCount: 1
     });

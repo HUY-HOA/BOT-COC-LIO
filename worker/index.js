@@ -6327,7 +6327,8 @@ function normalizePeople(source) {
       displayName: safeText6(item?.displayName || item?.username || (userId ? "Discord user" : "Ng\u01B0\u1EDDi \u0111\u0103ng k\xFD c\u0169"), 80),
       channelId,
       locale: localeValue(item?.locale),
-      content: String(item?.content || "")
+      content: String(item?.content || ""),
+      preRendered: item?.preRendered === true
     });
   }
   return people;
@@ -6352,11 +6353,19 @@ function buildTrackingDeliveryTargets({
   const ownerChannelEnabled = /^\d{16,22}$/.test(selectedChannelId);
   const targets = [];
   for (const person of people) {
-    if (!person.userId || !person.content) continue;
+    if (!person.userId || person.preRendered === true && !person.content) continue;
     const dmTargetId = "dm:" + person.userId;
-    // Content was already rendered after per-subscriber preference and age filtering.
-    // Re-rendering the full event here would reintroduce excluded fields and older changes.
-    const localizedContent = person.content;
+    // Pollers mark pre-rendered content after preference/time filtering. Other and legacy
+    // callers retain the structured renderer fallback for compatibility.
+    const hasStructuredChanges = Array.isArray(changes) && changes.length > 0;
+    const localizedContent = person.preRendered === true
+      ? person.content
+      : hasStructuredChanges
+        ? kind === "player"
+          ? buildTrackedPlayerNotificationContent({ playerName: entityName || tag, playerTag: tag, changes, locale: person.locale })
+          : buildTrackedClanNotificationContent({ clanName: entityName || tag, clanTag: tag, changes, locale: person.locale })
+        : person.content;
+    if (!localizedContent) continue;
     const footer = "\n\n**Lý do nhận / Why you receive this:** Bạn đã đăng ký theo dõi đối tượng này. / You subscribed to updates for this entity.";
     const dmContent = localizedContent + footer;
     targets.push({
@@ -16458,8 +16467,7 @@ var DiscordGateway = class extends DurableObject {
       const activeSubscribers = normalizeTrackingSubscribers(activeSubscription);
       const itemCreatedAt = Number(item.createdAt || item.detectedAt || 0);
       const trackingAddedAt = Number(activeSubscription?.addedAt || activeSubscription?.lastPollAt || 0);
-      if (!activeSubscription || !activeSubscribers.length ||
-          (itemCreatedAt > 0 && trackingAddedAt > 0 && itemCreatedAt < trackingAddedAt)) {
+      if (activeSubscription && itemCreatedAt > 0 && trackingAddedAt > 0 && itemCreatedAt < trackingAddedAt) {
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
         cancelled++;
@@ -18336,7 +18344,7 @@ var DiscordGateway = class extends DurableObject {
             const localizedSubscribers = subscribers.map((subscriber) => {
               const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
               const subscriberBaselineChanges = subscriber.notificationBaselinePending === true
-                ? eligibleChanges.filter((change) => !change?.apiSchemaEventKey)
+                ? []
                 : eligibleChanges;
               const selectedChanges = filterTrackingChangesForSubscriber(subscriberBaselineChanges, subscriber, false);
               return {
@@ -18346,7 +18354,8 @@ var DiscordGateway = class extends DurableObject {
                   playerTag: tag,
                   changes: selectedChanges,
                   locale: subscriber.locale
-                }) : ""
+                }) : "",
+                preRendered: true
               };
             });
             await this.queueChangeNotification({
@@ -19100,7 +19109,7 @@ var DiscordGateway = class extends DurableObject {
             const localizedSubscribers = subscribers.map((subscriber) => {
               const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
               const subscriberBaselineChanges = subscriber.notificationBaselinePending === true
-                ? eligibleChanges.filter((change) => !change?.apiSchemaEventKey)
+                ? []
                 : eligibleChanges;
               const selectedChanges = filterTrackingChangesForSubscriber(subscriberBaselineChanges, subscriber, true);
               return {
@@ -19110,7 +19119,8 @@ var DiscordGateway = class extends DurableObject {
                   clanTag: tag,
                   changes: selectedChanges,
                   locale: subscriber.locale
-                }) : ""
+                }) : "",
+                preRendered: true
               };
             });
             await this.queueChangeNotification({
