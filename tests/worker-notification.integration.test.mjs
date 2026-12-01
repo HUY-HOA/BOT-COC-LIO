@@ -915,6 +915,91 @@ test("report outbox cleanup cursor finishes exact and multi-page batches", async
   }
 });
 
+test("tracked Player polling fetches current and previous Ranked League Groups from profile identifiers", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    const seed = await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Ranked Player" },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+    assert.equal(seed.added, true);
+
+    const requests = [];
+    gateway.cocTrackingRequest = async (path) => {
+      requests.push(path);
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return {
+          tag: PLAYER_TAG,
+          name: "Ranked Player",
+          currentLeagueGroupTag: "#2P2",
+          currentLeagueSeasonId: 202612,
+          previousLeagueGroupTag: "#8VV",
+          previousLeagueSeasonId: 202611,
+          trophies: 5800
+        };
+      }
+      if (path.endsWith("/battlelog")) return { items: [] };
+      if (path.endsWith("/leaguehistory")) return { items: [] };
+      if (path.startsWith("/leaguegroup/")) {
+        const current = path.includes("/%232P2/");
+        return {
+          members: [{
+            playerTag: PLAYER_TAG,
+            playerName: "Ranked Player",
+            clanTag: "#8VV",
+            clanName: "LIO Clan",
+            leagueTrophies: current ? 6120 : 5980,
+            attackWinCount: current ? 8 : 7,
+            attackLoseCount: 2,
+            defenseWinCount: current ? 3 : 2,
+            defenseLoseCount: 1
+          }],
+          attackLogs: [{
+            opponentPlayerTag: current ? "#P9Q" : "#2PP",
+            opponentName: current ? "Opponent Current" : "Opponent Previous",
+            stars: 3,
+            destructionPercentage: 100,
+            trophies: 40,
+            creationTime: current ? "2026-12-01T10:00:00.000Z" : "2026-11-01T10:00:00.000Z"
+          }],
+          defenseLogs: []
+        };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    const result = await gateway.pollTrackedPlayersBatch();
+    assert.equal(result.checked, 1);
+    const groupPaths = requests.filter((path) => path.startsWith("/leaguegroup/"));
+    assert.equal(groupPaths.length, 2);
+    assert.ok(groupPaths.includes("/leaguegroup/%232P2/202612?playerTag=%232PP"));
+    assert.ok(groupPaths.includes("/leaguegroup/%238VV/202611?playerTag=%232PP"));
+
+    const record = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+    assert.equal(record.snapshot.rankedLeagueGroups.length, 2);
+    assert.deepEqual(
+      record.snapshot.rankedLeagueGroups.map((group) => group.slot).sort(),
+      ["current", "previous"]
+    );
+    assert.ok(record.snapshot.rankedLeagueGroups.some((group) => group.members?.[0]?.leagueTrophies === 6120));
+    assert.ok(record.snapshot.rankedLeagueGroups.some((group) => group.members?.[0]?.leagueTrophies === 5980));
+    assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:2P2:202612"));
+    assert.ok(await storage.get("coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:8VV:202611"));
+
+    // Both group endpoints are on a six-hour interval; the next pass must not call them again.
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(requests.filter((path) => path.startsWith("/leaguegroup/")).length, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();

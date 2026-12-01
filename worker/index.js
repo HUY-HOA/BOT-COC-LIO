@@ -5448,6 +5448,69 @@ function normalizeTrackedPlayerLeagueHistory(response) {
   const unique = new Map(); for (const entry of entries) unique.set(String(entry.leagueSeasonId), { ...entry, key: String(entry.leagueSeasonId) }); return [...unique.values()].slice(0, 30);
 }
 __name(normalizeTrackedPlayerLeagueHistory, "normalizeTrackedPlayerLeagueHistory");
+function normalizeTrackedRankedLeagueGroup(response, groupTag, seasonId, slot, playerTag) {
+  const source = isRecord12(response) ? response : {};
+  const safeText = (value, max = 100) => textOrNull(typeof value === "string" ? value : value === null || value === void 0 ? "" : String(value), max);
+  const normalizeLog = (entry, kind) => {
+    if (!isRecord12(entry)) return null;
+    const opponentTag = normalizePlayerTag(entry.opponentPlayerTag || entry.opponentTag || entry.playerTag);
+    const creationTime = safeText(entry.creationTime || entry.createdAt || entry.time, 48);
+    const stars = numberOrNull6(entry.stars);
+    const destructionPercentage = numberOrNull6(entry.destructionPercentage);
+    const trophies = numberOrNull6(entry.trophies);
+    const opponentName = safeText(entry.opponentName || entry.playerName, 80);
+    const key = [
+      creationTime || "",
+      opponentTag || opponentName || "",
+      stars === null ? "" : stars,
+      destructionPercentage === null ? "" : destructionPercentage,
+      trophies === null ? "" : trophies
+    ].join("|");
+    return {
+      key: kind + "|" + key,
+      creationTime,
+      opponentPlayerTag: opponentTag,
+      opponentName,
+      stars,
+      destructionPercentage,
+      trophies
+    };
+  };
+  const members = Array.isArray(source.members) ? source.members.slice(0, 100).map((entry) => {
+    if (!isRecord12(entry)) return null;
+    const memberTag = normalizePlayerTag(entry.playerTag || entry.tag);
+    if (!memberTag) return null;
+    return {
+      playerTag: memberTag,
+      playerName: safeText(entry.playerName || entry.name, 80),
+      clanTag: normalizeTag(entry.clanTag) || "",
+      clanName: safeText(entry.clanName, 80),
+      leagueTrophies: numberOrNull6(entry.leagueTrophies),
+      attackWinCount: numberOrNull6(entry.attackWinCount ?? entry.attackWins),
+      attackLoseCount: numberOrNull6(entry.attackLoseCount ?? entry.attackLosses),
+      defenseWinCount: numberOrNull6(entry.defenseWinCount ?? entry.defenseWins),
+      defenseLoseCount: numberOrNull6(entry.defenseLoseCount ?? entry.defenseLosses)
+    };
+  }).filter(Boolean) : null;
+  const attackLogs = Array.isArray(source.attackLogs)
+    ? source.attackLogs.slice(0, 100).map((entry) => normalizeLog(entry, "attack")).filter(Boolean)
+    : null;
+  const defenseLogs = Array.isArray(source.defenseLogs)
+    ? source.defenseLogs.slice(0, 100).map((entry) => normalizeLog(entry, "defense")).filter(Boolean)
+    : null;
+  if (!members && !attackLogs && !defenseLogs) return null;
+  return {
+    key: groupTag + "|" + seasonId,
+    groupTag,
+    seasonId,
+    slot,
+    playerTag,
+    members,
+    attackLogs,
+    defenseLogs
+  };
+}
+__name(normalizeTrackedRankedLeagueGroup, "normalizeTrackedRankedLeagueGroup");
 function mergeTrackedPlayerSnapshot(previous, current) {
   const before = isRecord12(previous) ? previous : {};
   const next = isRecord12(current) ? current : {};
@@ -5459,6 +5522,22 @@ function mergeTrackedPlayerSnapshot(previous, current) {
   }
   merged.battleLog = Array.isArray(next.battleLog) ? next.battleLog.slice(0, 30) : Array.isArray(before.battleLog) ? before.battleLog.slice(0, 30) : null;
   merged.leagueHistory = Array.isArray(next.leagueHistory) ? next.leagueHistory.slice(0, 30) : Array.isArray(before.leagueHistory) ? before.leagueHistory.slice(0, 30) : null;
+  const previousGroups = Array.isArray(before.rankedLeagueGroups) ? before.rankedLeagueGroups : [];
+  const nextGroups = Array.isArray(next.rankedLeagueGroups) ? next.rankedLeagueGroups : [];
+  const groupsByKey = new Map(previousGroups.filter(isRecord12).map((group) => [String(group.key || group.groupTag + "|" + group.seasonId), group]));
+  for (const group of nextGroups) {
+    if (!isRecord12(group)) continue;
+    const key = String(group.key || group.groupTag + "|" + group.seasonId);
+    const previousGroup = groupsByKey.get(key) || {};
+    groupsByKey.set(key, {
+      ...previousGroup,
+      ...group,
+      members: Array.isArray(group.members) ? group.members : Array.isArray(previousGroup.members) ? previousGroup.members : null,
+      attackLogs: Array.isArray(group.attackLogs) ? group.attackLogs : Array.isArray(previousGroup.attackLogs) ? previousGroup.attackLogs : null,
+      defenseLogs: Array.isArray(group.defenseLogs) ? group.defenseLogs : Array.isArray(previousGroup.defenseLogs) ? previousGroup.defenseLogs : null
+    });
+  }
+  merged.rankedLeagueGroups = [...groupsByKey.values()].slice(-4);
   for (const collection of COLLECTIONS) {
     const oldItems = Array.isArray(before[collection.key]) ? before[collection.key] : [];
     const newItems = Array.isArray(next[collection.key]) ? next[collection.key] : null;
@@ -5519,6 +5598,81 @@ function diffTrackedPlayerSnapshots(previous, current) {
       }
       const seasonMetrics = [["leagueTrophies", "Cúp cuối mùa", "Season ending trophies"], ["placement", "Thứ hạng mùa", "Season placement"], ["attackWins", "Thắng tấn công", "Attack wins"], ["attackLosses", "Thua tấn công", "Attack losses"], ["attackStars", "Sao tấn công", "Attack stars"], ["defenseWins", "Thắng phòng thủ", "Defense wins"], ["defenseLosses", "Thua phòng thủ", "Defense losses"], ["defenseStars", "Sao bị phá", "Defense stars"], ["maxBattles", "Tổng trận tối đa", "Maximum battles"]];
       for (const [field, labelVi, labelEn] of seasonMetrics) { const beforeValue = numberOrNull6(oldSeason[field]); const afterValue = numberOrNull6(season[field]); if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) addChange(changes, { key: "leagueHistory." + key + "." + field, type: "number", labelVi: labelVi + " • Mùa " + key, labelEn: labelEn + " • Season " + key, before: beforeValue, after: afterValue }); }
+    }
+  }
+  if (Array.isArray(after.rankedLeagueGroups)) {
+    const ownTag = normalizePlayerTag(current?.tag || previous?.tag);
+    const previousGroups = new Map((Array.isArray(previous?.rankedLeagueGroups) ? previous.rankedLeagueGroups : [])
+      .filter(isRecord12).map((group) => [String(group.key || group.groupTag + "|" + group.seasonId), group]));
+    for (const group of after.rankedLeagueGroups) {
+      if (!isRecord12(group)) continue;
+      const oldGroup = previousGroups.get(String(group.key || group.groupTag + "|" + group.seasonId));
+      const slotLabelVi = group.slot === "previous" ? "Nhóm xếp hạng trước" : "Nhóm xếp hạng hiện tại";
+      const slotLabelEn = group.slot === "previous" ? "Previous ranked group" : "Current ranked group";
+      const ownMember = (Array.isArray(group.members) ? group.members : []).find((member) =>
+        normalizePlayerTag(member?.playerTag) === ownTag
+      );
+      const oldMember = (Array.isArray(oldGroup?.members) ? oldGroup.members : []).find((member) =>
+        normalizePlayerTag(member?.playerTag) === ownTag
+      );
+      if (!oldGroup) {
+        addChange(changes, {
+          key: "rankedLeagueGroups." + group.key + ".observed",
+          type: "text",
+          labelVi: slotLabelVi,
+          labelEn: slotLabelEn,
+          before: "Chưa ghi nhận",
+          after: String(group.groupTag || "") + " • Mùa " + String(group.seasonId || "") +
+            " • " + (Array.isArray(group.members) ? group.members.length : 0) + " thành viên"
+        });
+      } else if (ownMember && oldMember) {
+        for (const [field, labelVi, labelEn] of [
+          ["leagueTrophies", "Cúp nhóm xếp hạng", "Ranked group trophies"],
+          ["attackWinCount", "Thắng tấn công nhóm", "Group attack wins"],
+          ["attackLoseCount", "Thua tấn công nhóm", "Group attack losses"],
+          ["defenseWinCount", "Thắng phòng thủ nhóm", "Group defense wins"],
+          ["defenseLoseCount", "Thua phòng thủ nhóm", "Group defense losses"]
+        ]) {
+          const beforeValue = numberOrNull6(oldMember[field]);
+          const afterValue = numberOrNull6(ownMember[field]);
+          if (beforeValue !== null && afterValue !== null && beforeValue !== afterValue) {
+            addChange(changes, {
+              key: "rankedLeagueGroups." + group.key + "." + field,
+              type: "number",
+              labelVi,
+              labelEn,
+              before: beforeValue,
+              after: afterValue
+            });
+          }
+        }
+      }
+      if (!oldGroup) continue;
+      for (const [kind, labelVi, labelEn] of [
+        ["attackLogs", "Đòn tấn công nhóm xếp hạng", "Ranked group attack"],
+        ["defenseLogs", "Kết quả phòng thủ nhóm xếp hạng", "Ranked group defense"]
+      ]) {
+        const oldKeys = new Set((Array.isArray(oldGroup[kind]) ? oldGroup[kind] : []).map((entry) => String(entry?.key || "")));
+        for (const entry of Array.isArray(group[kind]) ? group[kind] : []) {
+          if (!entry || oldKeys.has(String(entry.key || ""))) continue;
+          const opponent = [entry.opponentName, entry.opponentPlayerTag].filter(Boolean).join(" (") +
+            (entry.opponentPlayerTag && entry.opponentName ? ")" : "");
+          const result = [
+            entry.stars === null ? "" : entry.stars + "★",
+            entry.destructionPercentage === null ? "" : entry.destructionPercentage + "%",
+            entry.trophies === null ? "" : (entry.trophies > 0 ? "+" : "") + entry.trophies + " trophies",
+            entry.creationTime || ""
+          ].filter(Boolean).join(" • ");
+          addChange(changes, {
+            key: "rankedLeagueGroups." + group.key + "." + kind + "." + entry.key,
+            type: "text",
+            labelVi,
+            labelEn,
+            before: "Chưa ghi nhận",
+            after: [opponent, result].filter(Boolean).join(" • ") || "Trận mới"
+          });
+        }
+      }
     }
   }
   if (Array.isArray(previous?.battleLog) && Array.isArray(after.battleLog)) {
@@ -17378,6 +17532,57 @@ var DiscordGateway = class extends DurableObject {
             player: profileResult.value,
             apiResponses: { profile: profileResult.value }
           };
+          const rankedTargets = [
+            {
+              slot: "current",
+              groupTag: normalizeTag(profileResult.value?.currentLeagueGroupTag),
+              seasonId: Number(profileResult.value?.currentLeagueSeasonId)
+            },
+            {
+              slot: "previous",
+              groupTag: normalizeTag(profileResult.value?.previousLeagueGroupTag),
+              seasonId: Number(profileResult.value?.previousLeagueSeasonId)
+            }
+          ].filter((target) => target.groupTag && Number.isSafeInteger(target.seasonId) &&
+            target.seasonId > 0 && target.seasonId <= 999999999999)
+            .filter((target, index, all) => all.findIndex((item) =>
+              item.groupTag === target.groupTag && item.seasonId === target.seasonId
+            ) === index);
+          const rankedPollPlans = rankedTargets.map((target) => ({
+            ...target,
+            pollKey: "coc_extra_player_poll:" + tag + ":rankedgroup:" +
+              target.groupTag.slice(1) + ":" + String(target.seasonId)
+          }));
+          const rankedPollStates = rankedPollPlans.length
+            ? await this.ctx.storage.get(rankedPollPlans.map((target) => target.pollKey))
+            : new Map();
+          const rankedDue = rankedPollPlans.filter((target) =>
+            Date.now() - Number(rankedPollStates.get(target.pollKey) || 0) >= 6 * 60 * 60 * 1000
+          );
+          const rankedResults = await Promise.allSettled(rankedDue.map((target) =>
+            this.cocTrackingRequest(
+              "/leaguegroup/" + tagPath(target.groupTag) + "/" + encodeURIComponent(String(target.seasonId)) +
+              "?playerTag=" + tagPath(tag)
+            )
+          ));
+          cached.rankedLeagueGroups = [];
+          for (let rankedIndex = 0; rankedIndex < rankedDue.length; rankedIndex++) {
+            const target = rankedDue[rankedIndex];
+            const rankedResult = rankedResults[rankedIndex];
+            if (rankedResult.status === "fulfilled") {
+              const endpointSlot = "ranked_league_group_" + target.slot;
+              cached.rankedLeagueGroups.push({
+                ...target,
+                payload: rankedResult.value,
+                endpoint: endpointSlot
+              });
+              cached.apiResponses[endpointSlot] = rankedResult.value;
+              await this.ctx.storage.put(target.pollKey, Date.now());
+            } else if (rankedResult.reason?.code !== "COC_RATE_LIMITED") {
+              await this.ctx.storage.put(target.pollKey, Date.now());
+              console.warn("BOT-COC-LIO ranked league group poll failed [" + tag + "/" + target.slot + "]:", String(rankedResult.reason?.message || rankedResult.reason).slice(0, 160));
+            }
+          }
           if (pollBattleLog) {
             if (battleLogResult?.status === "fulfilled") {
               cached.battleLog = battleLogResult.value;
@@ -17427,9 +17632,25 @@ var DiscordGateway = class extends DurableObject {
         discoveredSchemaChanges.push(...await capturePlayerEndpoint("profile", cachedPlayer.apiResponses?.profile || player, true));
         if (cachedPlayer.apiResponses?.battlelog !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("battlelog", cachedPlayer.apiResponses.battlelog, false));
         if (cachedPlayer.apiResponses?.leaguehistory !== undefined) discoveredSchemaChanges.push(...await capturePlayerEndpoint("leaguehistory", cachedPlayer.apiResponses.leaguehistory, false));
+        for (const rankedGroup of Array.isArray(cachedPlayer.rankedLeagueGroups) ? cachedPlayer.rankedLeagueGroups : []) {
+          if (rankedGroup?.payload !== undefined && rankedGroup?.endpoint) {
+            discoveredSchemaChanges.push(...await capturePlayerEndpoint(rankedGroup.endpoint, rankedGroup.payload, false));
+          }
+        }
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
         if (Array.isArray(cachedPlayer.battleLog) || (cachedPlayer.battleLog && typeof cachedPlayer.battleLog === "object")) freshPlayerSnapshot.battleLog = normalizeTrackedPlayerBattleLog(cachedPlayer.battleLog);
         if (Array.isArray(cachedPlayer.leagueHistory) || (cachedPlayer.leagueHistory && typeof cachedPlayer.leagueHistory === "object")) freshPlayerSnapshot.leagueHistory = normalizeTrackedPlayerLeagueHistory(cachedPlayer.leagueHistory);
+        const normalizedRankedGroups = (Array.isArray(cachedPlayer.rankedLeagueGroups) ? cachedPlayer.rankedLeagueGroups : [])
+          .map((group) => normalizeTrackedRankedLeagueGroup(
+            group.payload,
+            group.groupTag,
+            group.seasonId,
+            group.slot,
+            tag
+          ))
+          .filter(Boolean);
+        if (normalizedRankedGroups.length) freshPlayerSnapshot.rankedLeagueGroups = normalizedRankedGroups;
+        freshPlayerSnapshot.tag = tag;
         const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
         const changes = diffTrackedPlayerSnapshots(previous, snapshot);
         changes.push(...discoveredSchemaChanges);
