@@ -5273,6 +5273,7 @@ var COLLECTIONS = [
 ];
 var MAX_TRACKED_PLAYER_HISTORY_ITEMS = 50;
 var TRACKED_PLAYER_HISTORY_RETENTION_MS = 90 * 24 * 60 * 60 * 1e3;
+var TRACKED_PLAYER_BATTLE_RETENTION_MS = 365 * 24 * 60 * 60 * 1e3;
 function pruneTrackedPlayerHistory(history, now = Date.now()) {
   const cutoff = Number(now) - TRACKED_PLAYER_HISTORY_RETENTION_MS;
   const entries = Array.isArray(history) ? history : [];
@@ -16611,16 +16612,116 @@ var DiscordGateway = class extends DurableObject {
       }
       if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
       else await this.ctx.storage.delete(eventCursorKey);
+
+      const battlePrefix = "tracked_player_battle_event:";
+      const battleCursorKey = "tracked_player_battle_event_cleanup_cursor";
+      const previousBattleCursor = await this.ctx.storage.get(battleCursorKey);
+      const battleOptions = { prefix: battlePrefix, limit: 100 };
+      if (typeof previousBattleCursor === "string" && previousBattleCursor.startsWith(battlePrefix)) battleOptions.startAfter = previousBattleCursor;
+      const battleEntries = await this.ctx.storage.list(battleOptions);
+      let battleDeleted = 0;
+      let battleLastKey = "";
+      const battleCutoff = now - TRACKED_PLAYER_BATTLE_RETENTION_MS;
+      for (const [key, event] of battleEntries) {
+        battleLastKey = key;
+        const firstObservedAt = Number(event?.firstObservedAt || 0);
+        if (firstObservedAt > 0 && firstObservedAt > battleCutoff) continue;
+        const indexKey = String(event?.indexKey || "");
+        await this.ctx.storage.delete(indexKey.startsWith("tracked_player_battle_index:") ? [key, indexKey] : [key]);
+        battleDeleted++;
+      }
+      if (battleEntries.size >= 100 && battleLastKey) await this.ctx.storage.put(battleCursorKey, battleLastKey);
+      else await this.ctx.storage.delete(battleCursorKey);
       return {
-        scanned: legacyEntries.size + eventEntries.size,
-        deleted: legacyDeleted + eventDeleted,
+        scanned: legacyEntries.size + eventEntries.size + battleEntries.size,
+        deleted: legacyDeleted + eventDeleted + battleDeleted,
         trimmed: legacyTrimmed,
         eventDeleted,
-        complete: legacyEntries.size < 50 && eventEntries.size < 100
+        battleDeleted,
+        complete: legacyEntries.size < 50 && eventEntries.size < 100 && battleEntries.size < 100
       };
     });
   }
-  async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
+  async persistTrackedPlayerBattleHistory(guildId, rawTag, battles) {
+    const guild = String(guildId || "");
+    const tag = normalizePlayerTag(rawTag);
+    if (!/^\d{16,22}$/.test(guild) || !tag) throw new TypeError("Invalid Player battle-history identity.");
+    const entries = Array.isArray(battles) ? battles.slice(0, 30) : [];
+    const eventPrefix = "tracked_player_battle_event:" + guild + ":" + tag.slice(1) + ":";
+    const indexPrefix = "tracked_player_battle_index:" + guild + ":" + tag.slice(1) + ":";
+    const now = Date.now();
+    const writes = {};
+    let inserted = 0;
+    let refreshed = 0;
+    let skipped = 0;
+    const encoder = new TextEncoder();
+
+    for (const battle of entries) {
+      if (!battle || typeof battle !== "object" || Array.isArray(battle) || typeof battle.key !== "string" || !battle.key) {
+        skipped++;
+        continue;
+      }
+      const identity = tag + "|" + battle.key;
+      const digestBuffer = await crypto.subtle.digest("SHA-256", encoder.encode(identity));
+      const eventId = Array.from(new Uint8Array(digestBuffer))
+        .map((value) => value.toString(16).padStart(2, "0"))
+        .join("");
+      const indexKey = indexPrefix + eventId;
+      const priorIndex = await this.ctx.storage.get(indexKey);
+      const priorEventKey = String(priorIndex?.eventKey || "");
+      const priorEvent = priorEventKey.startsWith(eventPrefix)
+        ? await this.ctx.storage.get(priorEventKey)
+        : null;
+      const existed = Boolean(priorEvent && typeof priorEvent === "object");
+      const firstObservedAt = Number(priorEvent?.firstObservedAt || now);
+      const eventKey = existed
+        ? priorEventKey
+        : eventPrefix + String(now).padStart(13, "0") + ":" + eventId;
+      const record = {
+        schemaVersion: 1,
+        eventId,
+        guildId: guild,
+        tag,
+        indexKey,
+        firstObservedAt,
+        lastObservedAt: now,
+        battle
+      };
+      writes[eventKey] = record;
+      writes[indexKey] = { eventId, eventKey, firstObservedAt };
+      if (existed) refreshed++;
+      else inserted++;
+    }
+
+    if (Object.keys(writes).length) await this.ctx.storage.put(writes);
+    return { inserted, refreshed, skipped, observed: entries.length };
+  }
+  async getTrackedPlayerBattleHistory(guildId, rawTag, limit = 50, cursor = "") {
+    const guild = String(guildId || "");
+    const tag = normalizePlayerTag(rawTag);
+    if (!/^\d{16,22}$/.test(guild) || !tag) throw new TypeError("Invalid Player battle-history identity.");
+    const prefix = "tracked_player_battle_event:" + guild + ":" + tag.slice(1) + ":";
+    const pageSize = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
+    const startAfter = String(cursor || "");
+    if (startAfter && !startAfter.startsWith(prefix)) throw new TypeError("Invalid Player battle-history cursor.");
+    const options = { prefix, limit: pageSize + 1 };
+    if (startAfter) options.startAfter = startAfter;
+    const entries = await this.ctx.storage.list(options);
+    const rows = [...entries.entries()];
+    const hasMore = rows.length > pageSize;
+    const selected = rows.slice(0, pageSize);
+    return {
+      items: selected.map(([key, event]) => ({
+        eventId: String(event?.eventId || ""),
+        firstObservedAt: Number(event?.firstObservedAt || 0),
+        lastObservedAt: Number(event?.lastObservedAt || 0),
+        battle: event?.battle && typeof event.battle === "object" ? event.battle : null
+      })).filter((event) => /^[a-f0-9]{64}$/.test(event.eventId) && event.battle),
+      nextCursor: hasMore && selected.length ? selected[selected.length - 1][0] : null,
+      hasMore
+    };
+  }
+    async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
     const isGlobal = kind === "global";
     const safeKind = kind === "player" ? "player" : kind === "clan" ? "clan" : isGlobal ? "global" : "";
     const safeGuild = isGlobal ? "" : String(guildId || "");
@@ -17670,7 +17771,13 @@ var DiscordGateway = class extends DurableObject {
           }
         }
         const freshPlayerSnapshot = buildTrackedPlayerSnapshot(player);
-        if (Array.isArray(cachedPlayer.battleLog) || (cachedPlayer.battleLog && typeof cachedPlayer.battleLog === "object")) freshPlayerSnapshot.battleLog = normalizeTrackedPlayerBattleLog(cachedPlayer.battleLog);
+        if (Array.isArray(cachedPlayer.battleLog) || (cachedPlayer.battleLog && typeof cachedPlayer.battleLog === "object")) {
+          freshPlayerSnapshot.battleLog = normalizeTrackedPlayerBattleLog(cachedPlayer.battleLog);
+          // Archive every successful observation independently from the API's rolling 30-battle window.
+          if (cachedPlayer.apiResponses?.battlelog !== undefined) {
+            await this.persistTrackedPlayerBattleHistory(guildId, tag, freshPlayerSnapshot.battleLog);
+          }
+        }
         if (Array.isArray(cachedPlayer.leagueHistory) || (cachedPlayer.leagueHistory && typeof cachedPlayer.leagueHistory === "object")) freshPlayerSnapshot.leagueHistory = normalizeTrackedPlayerLeagueHistory(cachedPlayer.leagueHistory);
         const normalizedRankedGroups = (Array.isArray(cachedPlayer.rankedLeagueGroups) ? cachedPlayer.rankedLeagueGroups : [])
           .map((group) => normalizeTrackedRankedLeagueGroup(
@@ -20345,6 +20452,20 @@ var index_default = {
             league: record.snapshot.league ?? null
           }
         })) });
+      }
+      if (req.method === "GET" && u.pathname === "/api/v1/players/battle-history") {
+        const tag = normalizePlayerTag(u.searchParams.get("player_tag"));
+        const limit = Number(u.searchParams.get("limit") || 50);
+        const cursor = String(u.searchParams.get("cursor") || "");
+        if (!/^\d{16,22}$/.test(guildId) || !tag || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+          return json({ error: "Valid guild_id, player_tag and limit (1–100) are required." }, 400);
+        }
+        try {
+          const history = await stub.getTrackedPlayerBattleHistory(guildId, tag, limit, cursor);
+          return json({ guild_id: guildId, player_tag: tag, ...history });
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 180) }, 400);
+        }
       }
       if (req.method === "GET" && u.pathname === "/api/v1/players/history") {
         const tag = normalizePlayerTag(u.searchParams.get("player_tag"));
