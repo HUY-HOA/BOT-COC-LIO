@@ -1,25 +1,27 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-**Đã áp dụng:** Worker `bot-coc-lio` chạy **v299**, nhận **100% traffic**.
-- Merge commit: `c67f1a0274bc42380f91d6487da3e232bece9691` (PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)).
-- Cloudflare version ID: `312fb7f0-24e1-46f7-aa26-1f527262d77b`.
-- Deployment ID: `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57`.
-- CI trước merge: 75/75 regression tests + 4/4 isolated Durable Object SQLite tests; syntax, Wrangler local dry-run và secret scan đạt.
-- Sau deploy: 100% traffic xác nhận; 16 bindings (7 secret-text, 8 plain-text, 1 DO namespace), SQLite namespace/class/migration tag, compatibility settings, observability và Cron `*/1 * * * *` giữ nguyên.
-- Telemetry v299 trong cửa sổ kiểm tra ngắn: 1 Alarm + 4 JS RPC outcome=ok, 0 error event.
+**Đã áp dụng:** Worker `bot-coc-lio` chạy **v300**, nhận **100% traffic**.
+- Merge commit: `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9` (PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10); PR #8 đã merge trước đó).
+- Cloudflare Version ID: `39dd597a-4d94-4af3-9f61-c658da3be685`.
+- Deployment ID: `5133dfb0-0121-472e-859d-c41bdfba5d5d`.
+- Giao diện thông báo: ảnh Nhà chính và huy hiệu Clan là icon 96px bên trái tên; không còn ảnh gallery lớn cho tracking alert mới.
+- Báo cáo ngày/tuần: tách mục tổng quan, schema/xếp hạng, API, endpoint và từng event/giá trị trước-sau; bảo toàn Unicode dài qua continuation parts.
+- CI PR #10: **76/76 regression tests + 4/4 isolated Durable Object SQLite tests**; syntax check, Wrangler dry-run, repository-history secret scan đều đạt. Runs [46613423763](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423763) và [46613423856](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423856).
+- Sau deploy: Cloudflare xác nhận 100% traffic; 16 bindings, 7 secret-text names, 8 plain-text names, SQLite namespace/class/migration tag, compatibility settings, observability và Cron `*/1 * * * *` giữ nguyên.
+- Telemetry lọc version v300 ngay sau triển khai chưa có event; cần kiểm tra lại khi Alarm/JS RPC chạy. Không coi deploy là bằng chứng DM/owner Discord E2E.
 
-## Cần tiếp tục theo dõi sau khi phát hành
+## Cần tiếp tục theo dõi sau phát hành
 
-- [ ] Xác nhận response live từng Clash API route đang bật: token permission, query, paging, schema, 400/401/403/404/429/5xx/timeout.
-- [ ] Xác nhận Discord thật: DM và owner channel, locale VI/EN, multipart order, permission, rate limit, retry/nonce và restart.
-- [ ] Theo dõi API metrics theo route, 429, độ trễ, queue lag và tỷ lệ lỗi trong các chu kỳ vận hành tiếp theo.
+- [ ] Xác nhận response live từng Clash API route: token permission, query, paging, schema, 400/401/403/404/429/5xx/timeout.
+- [ ] Xác nhận Discord thật: DM và owner channel, locale VI/EN, icon đúng, multipart order, permission, rate limit, retry/nonce và restart.
+- [ ] Theo dõi API metrics theo route, 429, độ trễ, queue lag và tỷ lệ lỗi.
 - [ ] Đo CPU, SQLite reads/writes, storage growth và dung lượng event/outbox dưới tải thực tế.
-- [ ] Đối chiếu CWL/WarLog/Capital Raid backfill với dữ liệu API còn truy xuất được; ghi rõ lịch sử không còn khả dụng.
-- [ ] Nếu phát hiện lỗi nghiêm trọng, dừng tăng tác vụ và cân nhắc rollback deployment về v298; không reset namespace.
+- [ ] Đối chiếu CWL/WarLog/Capital Raid backfill với dữ liệu API còn truy xuất được.
+- [ ] Nếu phát hiện lỗi nghiêm trọng, dừng mở rộng tác vụ và cân nhắc rollback về v299/v298; không reset namespace.
 
-**Quan trọng:** Các ghi chú bên dưới là lịch sử phát triển/kiểm thử trước khi PR #8 merge và v299 được triển khai. Không dùng trạng thái “PR draft/chưa deploy/v298” trong phần lịch sử làm trạng thái hiện tại.
+**Ghi chú:** Phần bên dưới là lịch sử implementation/test trước khi PR #8 và PR #10 merge; các nhãn cũ “PR draft/chưa deploy/v298” là ảnh chụp lịch sử, không phải trạng thái production hiện tại.
 
-**Tài liệu:** [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md) · [README.md](README.md)
+**Tài liệu:** [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md)
 
 ---
 
