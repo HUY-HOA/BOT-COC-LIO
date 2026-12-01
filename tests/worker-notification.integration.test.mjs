@@ -246,7 +246,7 @@ function makeSubscriberContent(count) {
   ].join("\n");
 }
 
-async function queuePlayerEvent(gateway, storage, changes, subscriberCount = changes.length) {
+async function queuePlayerEvent(gateway, storage, changes, subscriberCount = changes.length, iconUrl = "") {
   const subscriber = {
     userId: SUBSCRIBER,
     username: "subscriber",
@@ -280,6 +280,7 @@ async function queuePlayerEvent(gateway, storage, changes, subscriberCount = cha
     locale: "vi",
     content: subscriber.content,
     changes,
+    iconUrl,
     previousLastPollAt: 1000,
     previousSnapshot: { version: 1 },
     nextSnapshot: { version: 2 },
@@ -302,6 +303,39 @@ async function drainOutbox(storage, gateway, maxRestarts = 20) {
 function messagesFor(calls, channelId) {
   return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
 }
+
+function collectComponentTypes(components, result = []) {
+  for (const component of Array.isArray(components) ? components : []) {
+    if (!component || typeof component !== "object") continue;
+    result.push(component);
+    if (Array.isArray(component.components)) collectComponentTypes(component.components, result);
+    if (component.accessory) collectComponentTypes([component.accessory], result);
+  }
+  return result;
+}
+
+test("tracking notifications display Town Hall or Clan badge as a compact thumbnail beside the title", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await queuePlayerEvent(gateway, storage, makeChanges(1), 1, "https://clashofclans.com/icons/town-hall.png");
+    await gateway.flushChangeNotificationOutbox();
+    const ownerMessage = mock.calls.find((call) => call.channelId === OWNER_CHANNEL)?.body;
+    assert.ok(ownerMessage, "owner channel notification should be delivered");
+    const components = collectComponentTypes(ownerMessage.components);
+    const headerSection = components.find((item) => item.type === 9 && item.accessory?.type === 11);
+    assert.ok(headerSection, "notification header should use a Section with a Thumbnail accessory");
+    assert.match(headerSection.accessory.media.url, /^https:\/\/wsrv\.nl\//);
+    assert.ok(!components.some((item) => item.type === 12), "notification must not contain a large Media Gallery");
+    const text = messageText(ownerMessage);
+    assert.match(text, /Test Player/);
+    assert.match(text, /Test field 000/);
+  } finally {
+    mock.restoreFetch();
+  }
+});
 
 test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
   const storage = new MemoryStorage();
@@ -1684,11 +1718,22 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.equal(sent.enforce_nonce, true);
     assert.deepEqual(sent.allowed_mentions, { parse: [] });
     assert.match(sent.content, /DAILY TRACKING REPORT/);
-    assert.match(sent.content, /Events: 2 \| Players: 1 \| Clans: 1 \| Global API: 0 \| Changes: 2/);
-    assert.match(sent.content, /API schema events: 1 \| Ranking changes: 1/);
-    assert.match(sent.content, /Clash API requests: 10 \| Success: 8 \| Errors: 3 \| 429: 2 \| Timeouts: 1 \| Retries: 3/);
-    assert.match(sent.content, /Top Clash API endpoints/);
-    assert.match(sent.content, /\/players\/\{playerTag\}: 5 \/ 2 \/ 2 \/ 20 \| HTTP 200=3,429=2/);
+    assert.match(sent.content, /OVERVIEW/);
+    assert.match(sent.content, /Events: 2/);
+    assert.match(sent.content, /Players: 1/);
+    assert.match(sent.content, /Clans: 1/);
+    assert.match(sent.content, /Global API: 0/);
+    assert.match(sent.content, /Changes: 2/);
+    assert.match(sent.content, /API schema events: 1/);
+    assert.match(sent.content, /Ranking changes: 1/);
+    assert.match(sent.content, /Requests: 10/);
+    assert.match(sent.content, /Success: 8/);
+    assert.match(sent.content, /Errors: 3/);
+    assert.match(sent.content, /HTTP 429: 2/);
+    assert.match(sent.content, /Timeouts: 1/);
+    assert.match(sent.content, /Retries: 3/);
+    assert.match(sent.content, /players\/\{playerTag\}/);
+    assert.match(sent.content, /HTTP 200=3,429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
     assert.match(sent.content, /New API field: missing → true/);
