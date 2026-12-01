@@ -259,7 +259,7 @@ test('new tracking uses a silent baseline and suppresses changes observed before
     assert.ok(poller.includes('notificationBaselinePending === true'));
     assert.ok(poller.includes('? []'));
     assert.ok(poller.includes('baselineCompleted: baselineOnly'));
-    assert.ok(poller.includes('subscriberBaselineCompleted: subscribers.some'));
+    assert.ok(poller.includes('subscriberBaselineKeys: subscribers'));
     assert.ok(poller.includes('notificationBaselinePending = false'));
     assert.ok(poller.includes('filterTrackingChangesAfter'));
     assert.ok(poller.includes('subscriberBaselineChanges'));
@@ -267,6 +267,11 @@ test('new tracking uses a silent baseline and suppresses changes observed before
   assert.ok(source.includes('const localizedContent = person.preRendered === true'));
   assert.ok(source.includes('!Array.isArray(target.parts) && !String(target.content || "").trim()'));
   assert.ok(source.includes('itemCreatedAt >= Number(subscriber.addedAt || 0)'));
+  assert.ok(source.includes('if (!activeSubscription || !activeSubscribers.length ||'));
+  assert.ok(source.includes('tracking_notifications_live_since'));
+  assert.ok(source.includes('outboxCreatedAt < notificationEpoch'));
+  assert.ok(source.includes('Number(entry.record.lastPollAt || 0) < notificationEpoch'));
+  assert.ok(source.includes('Number(record.lastPollAt || 0) < notificationEpoch'));
 });
 
 test('normal tracking Alarm interval is reduced while Gateway recovery remains fast', () => {
