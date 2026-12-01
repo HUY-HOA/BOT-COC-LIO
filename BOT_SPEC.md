@@ -1283,7 +1283,7 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | CWL rounds/War Tags | Có hàng đợi nhiều vòng, giới hạn an toàn và retry; backfill bị giới hạn bởi War Tag còn truy vấn được |
 | War Log/Capital Raid pagination | Có cursor/backfill trong bundle ứng viên; phạm vi lịch sử phụ thuộc paging và dữ liệu API còn cung cấp |
 | Global catalogues và configured rankings | Có collector phân trang, cursor và snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình; thay đổi được chuyển thành event history riêng và owner daily digest |
-| Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
+| Ranked League Group `/leaguegroup/...` | Đã kiểm kê route và query `playerTag`, nhưng chưa bật polling nền vì cần đủ `leagueGroupTag`, `leagueSeasonId`, `playerTag` từ nguồn hợp lệ và xác minh quyền API thật; không phải CWL Group |\n| Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
 | Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
 | CI nhánh PR #8 | **63/63 regression tests đạt**; Worker syntax check, Wrangler local dry-run và secret scan thành công tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
