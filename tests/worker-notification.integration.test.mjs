@@ -860,13 +860,13 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
         destructionPercentage: 95,
         attacks: 10,
         members: [{
-          tag: "#P2",
+          tag: "#P2P",
           name: "Player Two",
           mapPosition: 1,
           townhallLevel: 18,
           attacks: [{
             order: 1,
-            attackerTag: "#P2",
+            attackerTag: "#P2P",
             defenderTag: opponentTag,
             stars: 3,
             destructionPercentage: 100,
@@ -890,7 +890,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
           tag: "#8VV",
           name: "LIO Clan",
           clanLevel: 25,
-          members: [{ tag: "#P2", name: "Player Two", townHallLevel: 18 }]
+          members: [{ tag: "#P2P", name: "Player Two", townHallLevel: 18 }]
         },
         {
           tag: "#2PP",
