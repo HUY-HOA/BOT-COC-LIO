@@ -1,3 +1,10 @@
+## 2026-12-01 — Xác nhận CI cuối sau cập nhật PR (feature branch only)
+
+- Validation run `46604022742`: **74/74** regression tests; **2/2** SQLite integration tests; Worker syntax check; Wrangler local dry-run — tất cả thành công.
+- Secret scan run `46604022709`: thành công.
+- Đây là test/local SQLite cô lập, không phải live API/Discord hoặc database production.
+- TODO đầu file đã được trỏ tới hai run này. Production vẫn v298 và PR #8 vẫn Draft.
+
 ## 2026-12-01 — CI xác nhận lại sau khi cập nhật ghi chú (feature branch only)
 
 - Head PR mới nhất sau hai cập nhật tài liệu: `c169a4776710434e4c96459fcd961746f6ea5de1`.
