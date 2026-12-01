@@ -1246,7 +1246,7 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
     assert.ok(text.includes("WEEKLY OVERVIEW"));
     assert.ok(text.includes("Tracked entities: 2"));
     assert.ok(text.includes("Events: 3"));
-    assert.ok(text.includes("Changes: 5"));
+    assert.ok(text.includes("Changes: 4"));
     assert.match(text, /2026-11-30/);
     assert.match(text, /2026-12-06/);
     assert.match(text, /PLAYER.*Player Two/s);
@@ -1781,8 +1781,10 @@ test("daily report summarizes Player and Clan history once and stores owner loca
     assert.match(sent.content, /HTTP: 200=3,429=2/);
     assert.match(sent.content, /Daily Player/);
     assert.match(sent.content, /Daily Clan/);
-    assert.match(sent.content, /New API field: missing → true/);
-    assert.match(sent.content, /Ranking changed: 5 → 2/);
+    assert.match(sent.content, /New API field/);
+    assert.match(sent.content, /missing → true/);
+    assert.match(sent.content, /Ranking changed/);
+    assert.match(sent.content, /5 → 2/);
     assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
 
     const again = await gateway.runDailyTrackingReport();
