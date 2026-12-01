@@ -1,20 +1,20 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-## Trạng thái hiện tại — v303 đã triển khai
+## Trạng thái hiện tại — v304 đã triển khai
 
-- PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) và [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã merge vào `main`; PR #14 squash commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
-- Worker `bot-coc-lio` đang chạy **v303**, version ID `7b076682-046e-4940-8dc8-96b1fed0661a`, deployment ID `c936451c-5af5-4d66-8f33-4bce15aee0ab`, **100% traffic**.
-- Source bundle: `worker/index.js`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
-- v303 giữ các thông báo Player/Clan song ngữ VI–EN từ v302 và bổ sung `Retry-After` dạng số/HTTP-date, jitter ±10% cho cooldown 429 và giới hạn không ngắn hơn thời gian máy chủ yêu cầu.
-- Regression test mới bao phủ 35 mẫu route để kiểm tra chuẩn hóa endpoint metrics; không chứng minh cả 35 route đều được API live cho phép.
-- CI PR #14 đạt: tests run [46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179) (regression, SQLite integration, syntax, Wrangler dry-run); secret scan [46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193).
-- Cloudflare xác nhận **16/16 bindings**, giữ nguyên secret bindings, plain-text vars, Durable Object class `DiscordGateway`, SQLite namespace/data hiện tại, compatibility settings, observability và Cron `*/1 * * * *`. Không reset/tạo namespace và không đọc/ghi đè secret values.
-- **Còn mở:** xác minh Clash API live theo route/permission/query/paging; Discord thật DM/owner và multipart/retry/nonce; đối chiếu tương thích dữ liệu SQLite production; đo CPU/DO units/storage/outbox và độ trễ dưới tải thực tế.
+- PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) đã squash-merge vào `main`: `f0112a6327b2ef094abde8244efc354e678fe597`.
+- Worker `bot-coc-lio` đang chạy **v304**, version ID `4f79b7c0-bb0a-4ef3-a155-5fd04141518e`, deployment ID `e1c69413-a224-4c2d-920c-df77b42f2470`, **100% traffic**.
+- Source bundle: `worker/index.js`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
+- Endpoint mới: `GET /health/coc/coverage?days=7`, chủ bot truy cập bằng `BOT_CONTROL_SECRET`; tham số `days` từ 1 đến 30, mặc định 7.
+- Endpoint tổng hợp metrics Durable Object đã lưu cho 35 operation trong API catalogue, thể hiện observed/not_observed/manual_only, số request, success/error, 429, retry, latency và HTTP status. Đây là số liệu đã quan sát, không tự kiểm tra permission live.
+- Chỉ đọc metrics đã có, **không phát sinh request tới Supercell API**, không thay snapshot, event history hoặc SQLite records.
+- Ghi chú phân loại: `not_observed` nghĩa là không có request metric trong cửa sổ đã chọn, không có nghĩa route không được hỗ trợ; năm loại ranking chia sẻ một metric template; `POST /players/{playerTag}/verifytoken` chỉ dùng thủ công.
+- CI PR #15 đạt: tests run [46641274331](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274331); secret scan [46641274334](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274334).
+- v304 kế thừa và xác nhận **16/16 bindings** từ v303; giữ nguyên Durable Object class `DiscordGateway`, SQLite namespace/data, compatibility date, observability và Cron `*/1 * * * *`. Không reset/tạo namespace hoặc đọc/ghi đè secret values.
+- **Còn mở:** kiểm chứng Clash API live theo route/permission/query/paging; Discord thật DM/owner và multipart/retry/nonce; đối chiếu tương thích dữ liệu SQLite production; đo CPU/DO units/storage/outbox và độ trễ dưới tải thực tế.
 
 **Tài liệu:** [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md)
 
-
----
 
 ## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
 
@@ -41,9 +41,10 @@
 - [x] Báo cáo CWL theo mùa và báo cáo tuần Player/Clan đã tích hợp, có regression test; báo cáo CWL chỉ chốt khi group ended, đủ War Tag/war details, participant và score; hàng đợi FIFO bền vững, retry cùng nonce sau restart. Báo cáo tuần tự bù tuần đã kết thúc nếu Worker khởi động lại trễ.
 - [ ] Xác minh báo cáo mùa/tuần bằng dữ liệu Clan/Player/CWL thật trên Discord và backfill War Log/Capital Raid/CWL theo retention API thực tế.
 - [ ] Đo CPU, DO read/write units, dung lượng DB/snapshot/outbox, request volume và độ trễ với tải gần thực tế.
-- [x] Áp dụng phát hành tăng dần: PR #14 đã merge, CI đạt và phần retry 429 được triển khai độc lập lên v303; các gate live API/Discord/hiệu năng tiếp tục là việc cần hoàn thiện riêng.
+- [x] Áp dụng phát hành tăng dần: PR #14 đã lên v303; PR #15 bổ sung owner-only API route coverage metrics và đã lên v304; các gate live API/Discord/hiệu năng tiếp tục là việc cần hoàn thiện riêng.
+- [x] Owner-only route coverage diagnostics: đọc tổng hợp API metrics 1–30 ngày, phân biệt observed/not_observed/manual_only cho 35 operation, không phát sinh request Supercell và không sửa SQLite records.
 
-**Ghi chú:** Các mục [x] trong phần này mô tả các chức năng đã tích hợp vào Worker production v303; các mục [ ] là các nghiệm thu live API/Discord/production SQLite/hiệu năng còn mở. Các đoạn audit bên dưới là ghi chú lịch sử theo thời điểm và không thay thế trạng thái production ở đầu file.
+**Ghi chú:** Các mục [x] trong phần này mô tả các chức năng đã tích hợp vào Worker production v304; các mục [ ] là các nghiệm thu live API/Discord/production SQLite/hiệu năng còn mở. Các đoạn audit bên dưới là ghi chú lịch sử theo thời điểm và không thay thế trạng thái production ở đầu file.
 
 # TODO — BOT-COC-LIO
 
