@@ -86,8 +86,15 @@ test('tracked text values are escaped without length truncation', () => {
   );
   assert.ok(source.includes('function buildStructuredTrackingNotification('));
   assert.ok(source.includes('getBilingualNotificationLabel(change)'));
-  assert.ok(source.includes('**Cũ / Before:**'));
-  assert.ok(source.includes('**Mới / After:**'));
+  const trackingRenderer = functionBody(
+    source,
+    'function buildStructuredTrackingNotification(',
+    '__name(buildStructuredTrackingNotification,"buildStructuredTrackingNotification");',
+  );
+  assert.ok(trackingRenderer.includes('→'));
+  assert.ok(trackingRenderer.includes('**Số thay đổi / Changes:**'));
+  assert.ok(!trackingRenderer.includes('Cũ / Before'));
+  assert.ok(!trackingRenderer.includes('Mới / After'));
 });
 
 test('Player Battle Log retains Available Loot in normalized events', () => {

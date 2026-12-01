@@ -329,11 +329,11 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     const owner = item.targets.find((target) => target.kind === "owner_channel");
     assert.ok(dm);
     assert.ok(owner);
-    assert.match(dm.content, /Mã người chơi \/ Player ID/);
-    assert.match(dm.content, /Changed fields/);
+    assert.match(dm.content, /Mã người chơi \/ Player Tag/);
+    assert.match(dm.content, /Changes/);
     assert.equal(owner.locale, "en");
-    assert.match(owner.content, /Changed fields/);
-    assert.match(owner.content, /Cũ \/ Before/);
+    assert.match(owner.content, /Changes/);
+    assert.ok(owner.content.includes("→"), "owner notification should render each change as one compact before-to-after line");
 
     await gateway.flushChangeNotificationOutbox();
 
@@ -348,7 +348,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
       const icon = new URL(embed.author.icon_url);
       assert.equal(icon.searchParams.get("w"), "96", "the left-side icon source should be resized small");
       assert.ok(embed.author.name.trim().length > 0, "the entity heading should remain in the compact left-side author slot");
-      assert.ok(embed.description.includes("Cũ / Before:") && embed.description.includes("Mới / After:"), "old and new values should be separate and bilingual");
+      assert.ok(embed.description.includes("→"), "old and new values should be shown together on one compact line");
     }
 
     const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
@@ -376,8 +376,8 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(ownerMessages.every((text) => text.includes("VILLAGE UPDATE")));
     assert.ok(allDmText.includes("Trường kiểm thử") && allDmText.includes("Test field"));
     assert.ok(allOwnerText.includes("Trường kiểm thử") && allOwnerText.includes("Test field"));
-    assert.ok(allDmText.includes("Cũ / Before:") && allDmText.includes("Mới / After:"));
-    assert.ok(allOwnerText.includes("Cũ / Before:") && allOwnerText.includes("Mới / After:"));
+    assert.ok(allDmText.includes("→"));
+    assert.ok(allOwnerText.includes("→"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
     mock.restoreFetch();
@@ -427,9 +427,9 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     assert.equal(icon.searchParams.get("w"), "96");
     assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
     assert.match(embed.description, /Cấp Hội/);
-    assert.match(embed.description, /\*\*Cũ \/ Before:\*\* 10/);
-    assert.match(embed.description, /\*\*Mới \/ After:\*\* 11/);
-    assert.match(embed.description, /\*\*Chênh lệch \/ Difference:\*\* \+1/);
+    assert.match(embed.description, /\*\*Cấp Hội \/ Clan level:\*\* 10 → 11 \(\+1\)/);
+    assert.ok(embed.description.includes("10 → 11 (+1)"));
+    assert.ok(!embed.description.includes("Difference:"), "numeric delta must not be repeated on a separate line");
   } finally {
     mock.restoreFetch();
   }
@@ -775,11 +775,11 @@ test("Worker delivers an oversized single API field across continuation parts wi
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
-    const firstValueLine = ownerBodyLines.find((line) => line.includes("Mới / After:"));
-    assert.ok(firstValueLine, "the first message must include the field label and value");
-    const valueMarker = "**Mới / After:** ";
+    const firstValueLine = ownerBodyLines.find((line) => line.includes("Trường dữ liệu dài / Long API field"));
+    assert.ok(firstValueLine, "the first message must include the bilingual field label and old-to-new value");
+    const valueMarker = "**Trường dữ liệu dài / Long API field:** ";
     const markerIndex = firstValueLine.indexOf(valueMarker);
-    assert.notEqual(markerIndex, -1, "the new-value label must be present before continuation text");
+    assert.notEqual(markerIndex, -1, "the compact field label must be present before continuation text");
     const fragments = [
       firstValueLine.slice(markerIndex + valueMarker.length),
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))

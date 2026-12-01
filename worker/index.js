@@ -5866,8 +5866,8 @@ function buildStructuredTrackingNotification({kind="player",name="",tag="",chang
   const safeTag=escapeTrackingFieldText(String(tag||"—"));
   const lines=[
     "🔔 "+safeName,
-    isClan?"**Mã hội / Clan ID:** "+safeTag:"**Mã người chơi / Player ID:** "+safeTag,
-    "**Số mục thay đổi / Changed fields:** "+items.length
+    isClan?"**Mã hội / Clan Tag:** "+safeTag:"**Mã người chơi / Player Tag:** "+safeTag,
+    "**Số thay đổi / Changes:** "+items.length
   ];
   const order=["war","capital","heroes","magic","army","resources","trophies","village","achievements","clan"];
   const headings={
@@ -5882,31 +5882,38 @@ function buildStructuredTrackingNotification({kind="player",name="",tag="",chang
     if(!groups.has(category))groups.set(category,[]);
     groups.get(category).push(item);
   }
+  const renderValue=(change,value)=>{
+    if(value===undefined||value===null||value==="")return "—";
+    if(typeof value==="number")return formatTrackingNotificationValue(value);
+    const vi=formatTrackingChangeValue(change,value,isClan,"vi");
+    const en=formatTrackingChangeValue(change,value,isClan,"en");
+    return vi===en?vi:vi+" / "+en;
+  };
   for(const [category,group] of [...groups.entries()].sort((a,b)=>{
     const x=order.indexOf(a[0]),y=order.indexOf(b[0]);return (x<0?999:x)-(y<0?999:y);
   })){
     lines.push("","────────────────────────",headings[category]||headings[isClan?"clan":"village"]);
     for(const change of group){
       const label=getBilingualNotificationLabel(change),labelText=label.vi===label.en?label.vi:label.vi+" / "+label.en;
-      const before=formatTrackingChangeValue(change,change.before,isClan,"vi");
-      const after=formatTrackingChangeValue(change,change.after,isClan,"vi");
-      lines.push("• **"+escapeTrackingFieldText(labelText)+"**");
-      lines.push("  **Cũ / Before:** "+before);
-      lines.push("  **Mới / After:** "+after);
+      const before=renderValue(change,change.before);
+      const after=renderValue(change,change.after);
+      let deltaText="";
       if(change.type==="number"||(typeof change.before==="number"&&typeof change.after==="number")){
         const oldN=Number(change.before),newN=Number(change.after);
         if(Number.isFinite(oldN)&&Number.isFinite(newN)){
-          const delta=newN-oldN,formatted=(delta>0?"+":"")+delta.toLocaleString("en-US",{maximumFractionDigits:2});
-          lines.push("  **Chênh lệch / Difference:** "+(delta===0?"0 (Không đổi / No change)":formatted));
+          const delta=newN-oldN;
+          if(delta!==0){
+            const formatted=(delta>0?"+":"")+delta.toLocaleString("en-US",{maximumFractionDigits:2});
+            deltaText=" ("+formatted+")";
+          }
         }
       }
-      lines.push("");
+      lines.push("• **"+escapeTrackingFieldText(labelText)+":** "+before+" → "+after+deltaText);
     }
   }
   return lines.join("\n");
 }
 __name(buildStructuredTrackingNotification,"buildStructuredTrackingNotification");
-
 function buildTrackedPlayerNotificationContent({playerName,playerTag,changes,locale="vi"}={}) {
   const tag=normalizePlayerTag(playerTag)||"—";
   const name=safeDiscordText(playerName||tag||"Người chơi chưa rõ / Unknown player");
@@ -21134,4 +21141,4 @@ var index_default = {
 export {
   DiscordGateway,
   index_default as default
-};
+};
