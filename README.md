@@ -15,7 +15,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Live Version ID: `dc056c33-b9fb-4596-848c-008266b94996`
 - Live Deployment ID: `7a5e6eb2-e499-4e7e-8986-1699531ec685`
 - Tỷ lệ traffic đã xác minh: **100% vào v310**
-- Deployment lúc `2026-12-01T16:26:16.493382Z` (23:26:16 giờ Singapore; 22:26:16 giờ Việt Nam).
+- Deployment lúc `2026-12-01T16:26:16.493382Z` (00:26:16 ngày 02/12/2026 giờ Singapore; 23:26:16 ngày 01/12/2026 giờ Việt Nam).
 - Bundle `worker/index.js` trên `main` được tạo từ PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21), merge commit `071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73`.
 - PR #21 phân loại biến động theo đúng loại dữ liệu: cúp tăng/giảm kèm tỷ lệ tương đối; nâng cấp theo số cấp; thứ hạng tính chiều cải thiện/tụt hạng; phần trăm tính theo điểm phần trăm; sao, quân cho/nhận, thành viên, thắng/thua, điểm và trạng thái dùng đơn vị/nhãn riêng.
 - Mỗi trường vẫn nằm trên một dòng `giá trị cũ → giá trị mới`; giữ song ngữ VI/EN, nhóm sự kiện, Embed, icon trái, Markdown, timestamp, outbox, multipart, nonce và retry.
