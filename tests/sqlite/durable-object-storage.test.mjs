@@ -299,7 +299,8 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
       });
 
       const result = await instance.flushChangeNotificationOutbox();
-      expect(result.checked).toBeGreaterThanOrEqual(1);
+      // Migration is persisted even when the legacy target is not due for delivery yet.
+      expect(result.checked).toBe(0);
       const migrated = await state.storage.get(outboxKey);
       expect(migrated?.version).toBe(3);
       expect(migrated?.eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
