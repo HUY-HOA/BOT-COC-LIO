@@ -1,3 +1,14 @@
+## Ngăn thông báo lịch sử và giảm quota — đang kiểm thử trên nhánh fix/tracking-baseline-and-quota
+
+- [x] Thêm silent baseline cho lần bắt đầu theo dõi Player/Clan; poll đầu tiên chỉ lưu snapshot, không phát lịch sử.
+- [x] Thêm mốc baseline riêng cho subscriber mới trên entity đang theo dõi; loại event schema/API cũ khỏi DM mới.
+- [x] Lọc schema/API event theo thời điểm đăng ký entity và subscriber.
+- [x] Hủy DM cũ khi người dùng đăng ký lại; hủy outbox của phiên theo dõi đã bị xóa rồi tạo lại.
+- [x] Giữ nguyên nội dung DM đã lọc theo từng người dùng; tránh dựng lại từ toàn bộ change list.
+- [x] Giảm Alarm bình thường còn 60 giây khi Gateway online; giữ 15 giây khi Gateway offline.
+- [ ] Chạy regression/integration/SQLite tests, Wrangler dry-run và secret scan.
+- [ ] Merge, triển khai Worker và kiểm tra quota/Discord E2E sau khi Cloudflare phục hồi hạn mức.
+
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
 ## Định dạng biến động theo ngữ nghĩa — production v310

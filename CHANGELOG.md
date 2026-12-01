@@ -1,3 +1,13 @@
+## 2026-12-02 — Ngăn phát lại lịch sử khi bắt đầu theo dõi, giảm tải Alarm
+
+- Lần theo dõi Player/Clan mới tạo mốc nền im lặng; poll thành công đầu tiên bổ sung dữ liệu endpoint phụ vào snapshot và không gửi biến động lịch sử.
+- Subscriber mới trên entity đang theo dõi có mốc nền riêng; event schema/API tồn tại trước thời điểm họ đăng ký không được gửi vào DM mới.
+- Chỉ gửi diff mới sau mốc theo dõi; sự kiện schema/API có thời điểm trước khi đăng ký entity/subscriber bị loại khỏi thông báo.
+- Pending DM thuộc phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy; lịch sử chỉ giữ vai trò tra cứu, không tự tạo thông báo phát lại.
+- DM dùng nội dung đã lọc theo subscriber thay vì dựng lại từ toàn bộ change list, bảo đảm preferences và mốc đăng ký có hiệu lực.
+- Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron */1 * * * * và batch Player/Clan được giữ nguyên.
+- Cần CI và kiểm tra production sau merge; chưa triển khai Cloudflare trong bước cập nhật mã nguồn này.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
 
 - PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.

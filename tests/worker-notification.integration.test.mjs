@@ -2550,6 +2550,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
     return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 120; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2561,7 +2562,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
     });
   }
   assert.equal(metricRowWrites, 0, "recordApiMetric should only enqueue request telemetry.");
-  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+  assert.equal(await storage.get(`api_metrics_daily:${metricDay}`), undefined);
 
   const flushed = await gateway.flushApiMetricsBatch();
   assert.equal(flushed.state, "ok");
@@ -2569,7 +2570,7 @@ test("API metrics buffer many request events into one durable SQLite write", asy
   assert.equal(flushed.days, 1);
   assert.equal(metricRowWrites, 1, "A batch of 120 request metrics should create one SQLite row write.");
 
-  const stored = await storage.get("api_metrics_daily:2026-12-01");
+  const stored = await storage.get(`api_metrics_daily:${metricDay}`);
   const coc = stored.services.coc;
   assert.equal(coc.requests, 120);
   assert.equal(coc.successes, 108);
@@ -2596,6 +2597,7 @@ test("API metrics batch is requeued after a storage failure and retried without 
     return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 5; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2607,19 +2609,20 @@ test("API metrics batch is requeued after a storage failure and retried without 
   const deferred = await gateway.flushApiMetricsBatch();
   assert.equal(deferred.state, "deferred");
   assert.equal(deferred.pending, 5);
-  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+  assert.equal(await storage.get(`api_metrics_daily:${metricDay}`), undefined);
 
   failMetricsWrite = false;
   const retried = await gateway.flushApiMetricsBatch();
   assert.equal(retried.state, "ok");
   assert.equal(retried.flushed, 5);
-  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5);
+  assert.equal((await storage.get(`api_metrics_daily:${metricDay}`)).services.coc.requests, 5);
   assert.equal((await gateway.flushApiMetricsBatch()).state, "idle");
 });
 
 test("API metrics buffer is bounded and reports dropped diagnostic samples", async () => {
   const storage = new MemoryStorage();
   const gateway = await instantiateGateway(storage);
+  const metricDay = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (let index = 0; index < 5003; index += 1) {
     await gateway.recordApiMetric({
       service: "coc",
@@ -2634,7 +2637,7 @@ test("API metrics buffer is bounded and reports dropped diagnostic samples", asy
   assert.equal(result.state, "ok");
   assert.equal(result.flushed, 5000);
   assert.equal(result.dropped, 3);
-  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5000);
+  assert.equal((await storage.get(`api_metrics_daily:${metricDay}`)).services.coc.requests, 5000);
   assert.equal(gateway.apiMetricsDropped, 0);
 });
 
@@ -2665,5 +2668,77 @@ test("alarm flushes buffered API metrics and records the flush outcome", async (
   assert.equal(alarmStatus.apiMetrics.result.flushed, 1);
 });
 
+
+test("new Player and Clan tracking records establish a silent first-poll baseline", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(GUILD, SUBSCRIBER_CHANNEL, { tag: PLAYER_TAG, name: "Baseline Player", townHallLevel: 19, trophies: 5400 }, "vi", { userId: SUBSCRIBER, displayName: "Baseline User" });
+  const player = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+  assert.equal(player.notificationBaselinePending, true);
+  assert.equal(player.subscribers[0].notificationBaselinePending, true);
+
+  const clanTag = "#8VV";
+  await gateway.trackClan(GUILD, SUBSCRIBER_CHANNEL, { tag: clanTag, name: "Baseline Clan", clanLevel: 10, members: 10, __currentWar: null }, "vi", { userId: SUBSCRIBER, displayName: "Baseline User" });
+  const trackedClans = await storage.get("tracked_clans");
+  assert.equal(trackedClans[GUILD][clanTag].notificationBaselinePending, true);
+  assert.equal(trackedClans[GUILD][clanTag].subscribers[0].notificationBaselinePending, true);
+});
+
+test("DM delivery preserves the already-filtered per-subscriber notification body", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+      tag: PLAYER_TAG, name: "Filtered Player", addedAt: Date.now() - 60000,
+      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: Date.now() - 60000 }]
+    });
+    await gateway.queueChangeNotification({
+      kind: "player", guildId: GUILD, tag: PLAYER_TAG, channelId: SUBSCRIBER_CHANNEL,
+      entityName: "Filtered Player",
+      subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", content: "ONLY_ALLOWED_CHANGE", preRendered: true }],
+      locale: "vi", content: "FULL_EVENT_BODY", changes: makeChanges(2),
+      previousSnapshot: { version: 1 }, nextSnapshot: { version: 2 }, batchIndex: 0, batchCount: 1
+    });
+    await gateway.flushChangeNotificationOutbox();
+    const dmCall = mock.calls.find((call) => call.channelId === DM_CHANNEL);
+    assert.ok(dmCall, "a DM should be delivered to the subscribed user");
+    const dmText = messageText(dmCall.body);
+    assert.ok(dmText.includes("ONLY_ALLOWED_CHANGE"));
+    assert.ok(!dmText.includes("Trường kiểm thử"));
+    assert.ok(!dmText.includes("FULL_EVENT_BODY"));
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("a pending DM from before a user's re-subscription is cancelled, not replayed", async () => {
+  const now = Date.now();
+  const storage = new MemoryStorage();
+  await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
+    tag: PLAYER_TAG, name: "Re-subscribed Player", addedAt: now - 60000, lastPollAt: now - 5000,
+    subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: now - 1000 }],
+    snapshot: { trophies: 5400 }
+  });
+  const eventId = "0123456789abcdef01234567";
+  const outboxKey = "change_alert_outbox:" + String(now - 5000).padStart(13, "0") + ":" + eventId;
+  await storage.put(outboxKey, {
+    version: 3, eventId, kind: "player", guildId: GUILD, tag: PLAYER_TAG,
+    channelId: SUBSCRIBER_CHANNEL, createdAt: now - 5000, state: "pending", nextAttemptAt: 0, leaseUntil: 0,
+    targets: [{ id: "dm:" + SUBSCRIBER, kind: "dm", destinationId: SUBSCRIBER, content: "OLD_SUBSCRIPTION_NOTIFICATION", state: "pending", attempts: 0, nextAttemptAt: 0, leaseUntil: 0 }]
+  });
+
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "the stale event must not be sent to the re-subscribed user");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
 
 }
