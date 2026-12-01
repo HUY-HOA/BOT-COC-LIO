@@ -6244,6 +6244,7 @@ function normalizeTrackingSubscribers(record) {
       channelId,
       locale: localeValue(entry.locale || record?.locale),
       preferences: normalizeTrackingPreferences(entry.preferences),
+      notificationBaselinePending: entry.notificationBaselinePending === true,
       addedAt: safeTimestamp2(entry.addedAt, safeTimestamp2(record?.addedAt, Date.now()))
     });
   }
@@ -6274,6 +6275,7 @@ function upsertTrackingSubscriber(record, input, now = Date.now()) {
     channelId,
     locale: localeValue(input?.locale || previous?.locale),
     preferences: normalizeTrackingPreferences(previous?.preferences),
+    notificationBaselinePending: previous ? previous.notificationBaselinePending === true : true,
     // A newly identified user starts a fresh subscription; never inherit the
     // timestamp of an unattributed legacy record.
     addedAt: previous ? safeTimestamp2(previous.addedAt, safeTimestamp2(now, Date.now())) : safeTimestamp2(now, Date.now())
@@ -18333,7 +18335,10 @@ var DiscordGateway = class extends DurableObject {
             });
             const localizedSubscribers = subscribers.map((subscriber) => {
               const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
-              const selectedChanges = filterTrackingChangesForSubscriber(eligibleChanges, subscriber, false);
+              const subscriberBaselineChanges = subscriber.notificationBaselinePending === true
+                ? eligibleChanges.filter((change) => !change?.apiSchemaEventKey)
+                : eligibleChanges;
+              const selectedChanges = filterTrackingChangesForSubscriber(subscriberBaselineChanges, subscriber, false);
               return {
                 ...subscriber,
                 content: selectedChanges.length ? buildTrackedPlayerNotificationContent({
@@ -18374,6 +18379,7 @@ var DiscordGateway = class extends DurableObject {
           name: String(player.name || latest.name || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80),
           hasChanges: changes.length > 0,
           baselineCompleted: baselineOnly,
+          subscriberBaselineCompleted: subscribers.some((subscriber) => subscriber.notificationBaselinePending === true),
           updatedAt: Date.now()
         });
         checked++;
@@ -18393,6 +18399,13 @@ var DiscordGateway = class extends DurableObject {
           current.name = update.name;
           current.lastPollAt = update.updatedAt;
           if (update.baselineCompleted) current.notificationBaselinePending = false;
+          if (update.subscriberBaselineCompleted && Array.isArray(current.subscribers)) {
+            current.subscribers = current.subscribers.map((subscriber) =>
+              subscriber?.notificationBaselinePending === true
+                ? { ...subscriber, notificationBaselinePending: false }
+                : subscriber
+            );
+          }
           writes[update.recordKey] = current;
         }
         if (Object.keys(writes).length) await this.ctx.storage.put(writes);
@@ -19086,7 +19099,10 @@ var DiscordGateway = class extends DurableObject {
             });
             const localizedSubscribers = subscribers.map((subscriber) => {
               const eligibleChanges = filterTrackingChangesAfter(batchChanges, subscriber.addedAt);
-              const selectedChanges = filterTrackingChangesForSubscriber(eligibleChanges, subscriber, true);
+              const subscriberBaselineChanges = subscriber.notificationBaselinePending === true
+                ? eligibleChanges.filter((change) => !change?.apiSchemaEventKey)
+                : eligibleChanges;
+              const selectedChanges = filterTrackingChangesForSubscriber(subscriberBaselineChanges, subscriber, true);
               return {
                 ...subscriber,
                 content: selectedChanges.length ? buildTrackedClanNotificationContent({
@@ -19128,6 +19144,7 @@ var DiscordGateway = class extends DurableObject {
           name: String(clan.name || currentRecord.name || tag).slice(0, 80),
           hasChanges: changes.length > 0,
           baselineCompleted: baselineOnly,
+          subscriberBaselineCompleted: subscribers.some((subscriber) => subscriber.notificationBaselinePending === true),
           updatedAt: Date.now()
         });
         checked++;
@@ -19147,6 +19164,13 @@ var DiscordGateway = class extends DurableObject {
           currentSubscription.name = update.name;
           currentSubscription.lastPollAt = update.updatedAt;
           if (update.baselineCompleted) currentSubscription.notificationBaselinePending = false;
+          if (update.subscriberBaselineCompleted && Array.isArray(currentSubscription.subscribers)) {
+            currentSubscription.subscribers = currentSubscription.subscribers.map((subscriber) =>
+              subscriber?.notificationBaselinePending === true
+                ? { ...subscriber, notificationBaselinePending: false }
+                : subscriber
+            );
+          }
           changed = true;
         }
         if (changed) await this.ctx.storage.put("tracked_clans", current);
