@@ -1,3 +1,11 @@
+## 2026-12-01 — Xác nhận CI trên head tài liệu cuối (feature branch only)
+
+- Workflow [46604570473](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570473) trên head PR hiện tại trước ghi chú này: **74/74 regression tests**, **3/3 SQLite integration tests**, Worker syntax check và Wrangler local dry-run đều thành công.
+- Workflow [46604570463](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570463): secret scan thành công.
+- Runtime Worker bundle không đổi kể từ test commit `3f83d34338cc2596ddfdcf28d96d5202868788da`; các commit sau đó chỉ cập nhật TODO/CHANGELOG/PR notes.
+- Các bài SQLite chạy trong namespace cô lập với fixture tổng hợp tương thích record v298, chưa đụng tới SQLite production.
+- PR #8 vẫn Draft; Worker production vẫn v298. Không merge hoặc deploy.
+
 ## 2026-12-01 — Sửa và xác nhận migration outbox v298 trên SQLite (feature branch only)
 
 - Bổ sung integration test dựng record outbox v2 theo dạng v298 trong Durable Object SQLite cô lập, sau đó gọi pipeline thật để xác nhận lazy migration sang v3.
