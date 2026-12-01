@@ -15,14 +15,15 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - Live Version ID: `39dd597a-4d94-4af3-9f61-c658da3be685`
 - Live Deployment ID: `5133dfb0-0121-472e-859d-c41bdfba5d5d`
 - Tỷ lệ traffic đã xác minh: **100%**
-- Merge commit: `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9` (PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10))
+- Merge commit production hiện tại: `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9` (PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10)).
+- Merge source mới nhất: PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), squash commit `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`; CI PR head đạt regression, SQLite integration, syntax, Wrangler dry-run và secret scan. **Chỉ cập nhật GitHub, chưa deploy**; Cloudflare vẫn v300.
 - Ngày cập nhật: 2026-12-01
 - v300 đưa ảnh Nhà chính và huy hiệu Clan về embed Discord với biểu tượng nhỏ 96px bên trái tên; bỏ kiểu Media Gallery ảnh lớn khỏi thông báo tracking mới.
 - Báo cáo ngày và tuần được tách phần tổng quan, schema/xếp hạng, hoạt động Clash API, từng endpoint, từng Player/Clan và từng thay đổi trước/sau. Các đoạn Unicode dài vẫn được bảo toàn qua multipart continuation.
 - Kiểm thử PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và repository-history secret scan đều đạt.
 - Sau triển khai: Cloudflare xác nhận v300 nhận 100% traffic; 16 bindings, secrets, Durable Object class `DiscordGateway`, SQLite namespace hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên.
 - Kiểm tra telemetry theo version ID v300 trong cửa sổ 10 phút sau triển khai: 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`; 0 error event. Đây là bằng chứng Worker và Durable Object đang chạy, không thay thế E2E DM/owner Discord.
-- `worker/index.js` là Worker bundle có thể triển khai, không phải cấu trúc module nguồn ban đầu. Bản trong PR #12 đã có thay đổi chưa phát hành; không coi commit GitHub là cập nhật production.
+- `worker/index.js` là Worker bundle có thể triển khai, không phải cấu trúc module nguồn ban đầu. PR #12 và PR #13 đã merge vào GitHub nhưng chưa phát hành lên Cloudflare. Không coi commit GitHub là cập nhật production.
 
 [CHANGELOG.md](CHANGELOG.md) ghi lại các lần triển khai và kiểm tra sau triển khai.
 
