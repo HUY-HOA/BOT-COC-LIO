@@ -5344,16 +5344,16 @@ function normalizePlayerTag(value) {
 __name(normalizePlayerTag, "normalizePlayerTag");
 function buildTrackedPlayerSnapshot(player) {
   const source = isRecord12(player) ? player : {};
-  const clanPresent = Object.prototype.hasOwnProperty.call(source, "clan");
+  // Successful full Player profiles are authoritative: an omitted or null clan means no current Clan.
   const clan = isRecord12(source.clan) ? source.clan : null;
   const legend = isRecord12(source.legendStatistics) ? source.legendStatistics : {};
   const seasonTrophies = /* @__PURE__ */ __name((season) => numberOrNull6(isRecord12(season) ? season.trophies : null), "seasonTrophies");
   const snapshot = {};
   for (const field2 of SCALAR_FIELDS) {
     let value;
-    if (field2.key === "clanName") value = clan ? localizedName3(clan.name) : clanPresent ? "Kh\xF4ng thu\u1ED9c H\u1ED9i" : null;
-    else if (field2.key === "clanTag") value = clan ? textOrNull(clan.tag, 20) : clanPresent ? "\u2014" : null;
-    else if (field2.key === "clanRole") value = textOrNull(source.role || clan?.role, 30) || (clanPresent ? "\u2014" : null);
+    if (field2.key === "clanName") value = clan ? (localizedName3(clan.name) || "Kh\\u00F4ng r\\u00F5 t\\u00EAn H\\u1ED9i") : "Kh\\u00F4ng thu\\u1ED9c H\\u1ED9i";
+    else if (field2.key === "clanTag") value = clan ? (textOrNull(clan.tag, 20) || "No Clan tag") : "—";
+    else if (field2.key === "clanRole") value = clan ? (textOrNull(source.role || clan.role, 30) || "—") : "—";
     else if (field2.key === "league") value = localizedName3(source.league?.name);
     else if (field2.key === "leagueId") value = source.league?.id;
     else if (field2.key === "leagueTierId") value = source.leagueTier?.id;
