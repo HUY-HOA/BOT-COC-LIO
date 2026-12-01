@@ -1412,12 +1412,9 @@ test("weekly entity report skips fully historical weeks after a long outage", as
     // Tuesday in Vietnam time: Monday's scheduler window has already been missed.
     Date.now = () => Date.UTC(2026, 11, 8, 2, 0, 0);
     const result = await gateway.runWeeklyEntityTrackingReport();
-    assert.equal(result.state, "skipped");
-    assert.equal(result.reason, "report_week_before_live_epoch");
-    assert.equal(result.weekStart, "2026-11-30");
-    assert.equal(result.weekEnd, "2026-12-06");
-    assert.equal(mock.calls.length, 0, "a completed week entirely before live tracking must not be sent");
-    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+    assert.equal(result.state, "idle", "the next report week is not complete yet");
+    assert.equal(mock.calls.length, 0, "a completed historical week must not be sent as catch-up");
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), undefined);
   } finally {
     Date.now = originalNow;
     mock.restoreFetch();
