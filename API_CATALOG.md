@@ -293,25 +293,23 @@ The official API does not provide a supported way to read:
 
 ## 13. Release status
 
-### Production — Cloudflare Worker v302 (2026-12-01)
+**Current production deployment (2026-12-01):**
+- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10), [#12](https://github.com/HUY-HOA/BOT-COC-LIO/pull/12), [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) and [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) are merged into `main`.
+- Worker `bot-coc-lio` is running **v303** (version ID `7b076682-046e-4940-8dc8-96b1fed0661a`) with deployment `c936451c-5af5-4d66-8f33-4bce15aee0ab`; Cloudflare confirms 100% traffic.
+- Current bundle `worker/index.js` comes from `main`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
+- The deployed bundle includes Player/Clan/War/CWL/Global collectors already connected to the scheduler; recursive JSON snapshots/schema discovery, event history, global catalogue/configured ranking jobs, CWL War Tag queue, War Log/Capital Raid pagination, daily/weekly/CWL reports and durable multipart outbox v3.
+- PR #13 adds bilingual Player/Clan DM and owner-channel notifications, Before/After/Difference labels, Unicode-safe multipart delivery and bilingual daily/weekly/CWL report labels.
+- PR #14 adds parsing for numeric and HTTP-date `Retry-After` headers and bounded ±10% jitter for the shared 429 cooldown. Server-provided retry time remains the lower bound.
+- PR #14 regression coverage checks stable metric normalization for all 35 documented route samples. This verifies the metric templates only; it does **not** prove that every route is currently permitted by the live Supercell token.
+- CI PR #14: regression, SQLite integration, Worker syntax, Wrangler dry-run passed (run [46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179)); secret scan passed (run [46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193)).
+- Cloudflare confirms 16 bindings retained (7 secret-text, 8 plain-text, 1 Durable Object namespace); `DiscordGateway`, existing SQLite namespace/data, compatibility date/flags, observability and Cron `*/1 * * * *` remain unchanged.
+- The deployment confirms code activation, not completion of all live API/Discord/performance gates.
 
-- Worker `bot-coc-lio` đang chạy **v302**, version ID `0307afb2-92af-47f6-915f-4c96629f5c03`, deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`; Cloudflare đã xác nhận **100% traffic**.
-- Bundle production là `worker/index.js` blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`, tương ứng source của PR #13. v302 có thông báo Player/Clan song ngữ, multipart Unicode và báo cáo ngày/tuần/CWL song ngữ.
-- Giữ nguyên 16/16 bindings, Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *`.
+**Coverage/reliability gaps still open:**
+- Live Supercell route/permission/query/paging/response-shape/error verification for the routes actually used by the configured token.
+- Real Discord E2E for DM, owner channel, locale isolation, multipart order, retry/nonce after restart, 403, 429 and 5xx.
+- Compatibility/failure-injection against the existing production Durable Object SQLite data, without reset or replacement namespace.
+- Sustained representative measurements for API request volume, 429, CPU, SQLite reads/writes, storage growth, queue lag and notification latency.
+- Backfill is limited to data still returned by the API. Historical data no longer exposed by an endpoint cannot be recovered.
+- Never mark a route/field as live-covered from mock fixtures or a route-template test alone. Record unsupported/denied routes explicitly and preserve prior snapshots on failed/partial responses.
 
-### GitHub source sau PR #14 — chưa phát hành production
-
-- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`. Blob `worker/index.js` trên `main` hiện là `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
-- Thay đổi: phân tích `Retry-After` dạng số giây hoặc HTTP-date; cooldown 429 dùng jitter ±10% nhưng thời gian server trả về luôn là cận dưới; bổ sung kiểm thử ánh xạ đủ 35 thao tác API đã kiểm kê sang endpoint metric ổn định và kiểm thử HTTP-date.
-- PR #14 không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
-- Trạng thái GitHub tại lần đối chiếu sau merge không trả về status check hoặc workflow run cho commit `20ad7e5`; do đó **không coi CI là đã đạt**. Nội dung này chưa được đưa vào Worker production v302 và GitHub không tự triển khai Cloudflare Worker.
-
-### Các cổng nghiệm thu còn mở
-
-- Xác minh từng route/API thật bằng COC API token được cấu hình: method, permission, query, paging, schema và các phản hồi 400/401/403/404/429/5xx/timeout/partial payload. Kiểm thử 35 mẫu metric là kiểm thử chuẩn hóa endpoint, không chứng minh 35 route đều được collector gọi thành công.
-- Discord E2E thật: DM và owner channel, VI/EN, quyền Guild, thứ tự multipart, retry/nonce, rate limit và phục hồi sau restart.
-- SQLite Durable Object: fixture tương thích dữ liệu production, failure injection, restart, migration và rollback; không reset hoặc thay namespace hiện tại.
-- Đo tải đại diện: API request volume/429, CPU, DO reads/writes, storage growth, queue lag và latency.
-- Chỉ phát hành Worker tiếp theo sau khi CI và các cổng tương thích/E2E nêu trên có bằng chứng đạt; bảo toàn 16 bindings, secrets, namespace, SQLite và Cron.
-
-**Kết luận phát hành:** source `main` đã có PR #14; production vẫn là v302. Không coi code merge, mock test hoặc Wrangler dry-run là bằng chứng live API/Discord E2E.
