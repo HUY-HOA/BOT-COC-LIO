@@ -1,37 +1,27 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-## Định dạng biến động theo ngữ nghĩa — ứng viên feature/semantic-notification-format
+## Định dạng biến động theo ngữ nghĩa — production v310
 
 - [x] Phân loại biến động cúp/điểm, cấp độ, thứ hạng, phần trăm, sao, quân cho/nhận, thành viên, thắng/thua và trạng thái.
-- [x] Cúp hiện tại hiển thị chênh lệch tuyệt đối và tỷ lệ tương đối; không áp dụng tỷ lệ cho kỷ lục hoặc mức yêu cầu.
-- [x] Thứ hạng nhỏ hơn là cải thiện; phần trăm dùng điểm phần trăm; cấp độ thể hiện số cấp tăng/giảm.
-- [x] Bổ sung regression tests cho các kiểu biến động và cập nhật BOT_SPEC.
-- [ ] Chờ CI regression/SQLite/syntax/Wrangler/secret scan; chỉ merge và phát hành khi tất cả cổng tự động đạt.
-- [ ] Sau deploy, chờ Cloudflare cấp lại quota rồi xác minh Cron, Durable Object, Clash API và gửi Discord thật; không reset namespace hoặc xóa outbox/history.
+- [x] Cúp hiển thị mức tăng/giảm và tỷ lệ tương đối; không áp dụng tỷ lệ cho kỷ lục hoặc mức yêu cầu.
+- [x] Thứ hạng nhỏ hơn là cải thiện; phần trăm dùng điểm phần trăm; cấp độ hiển thị số cấp tăng/giảm.
+- [x] Cập nhật BOT_SPEC, regression tests và merge PR #21.
+- [x] CI đạt 96/96 regression tests + 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan.
+- [x] Triển khai Cloudflare v310 với 100% traffic; giữ nguyên 16 bindings, 7 secret bindings, namespace/migration SQLite và Cron.
+- [ ] Chờ Cloudflare cấp lại quota để kiểm chứng Cron/DO/Gateway, Clash API và gửi Discord thật; không reset namespace hoặc xóa outbox/history.
 
+## Trạng thái production đã xác minh — v310
 
-## Trạng thái production đã xác minh — v309
+- PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) đã squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.
+- Worker bot-coc-lio đang chạy v310, version ID dc056c33-b9fb-4596-848c-008266b94996, deployment ID 7a5e6eb2-e499-4e7e-8986-1699531ec685, 100% traffic.
+- v310 hiển thị biến động theo ngữ nghĩa riêng: cúp tăng/giảm và tỷ lệ tương đối; cấp độ theo số cấp; thứ hạng theo chiều cải thiện/tụt hạng; phần trăm theo điểm phần trăm; đơn vị riêng cho sao, quân cho/nhận, thành viên, thắng/thua, điểm và lượt tấn công; trạng thái/new/unlocked/removed có nhãn riêng.
+- CI PR #21: 96/96 regression tests + 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690048826; secret scan https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690047726).
+- Cloudflare xác nhận 16/16 bindings, gồm 7 secret + 8 plain-text và một Durable Object binding; giữ nguyên DiscordGateway, SQLite namespace/data 0dfe7b03a3824d6eb0bcee830927b57d, migration v1, compatibility date 2026-11-24, usage model standard, observability và Cron */1 * * * *.
+- Quota Free ngày 01/12 đã ghi nhận 102.471 rows written so với giới hạn 100.000. v310 đã triển khai; Cron mỗi phút được giữ nguyên, nhưng các tác vụ cần Durable Object storage chỉ hoạt động bình thường sau khi Cloudflare cấp lại allowance. Chưa xác minh gửi thật trên Discord khi quota đang cạn.
+- Không reset/tạo namespace, không xóa snapshot/history/outbox, không ghi đè secret values.
+- Còn mở: sau khi quota được cấp lại, kiểm tra Cron, DO storage, Gateway, Clash API, Discord DM/owner, multipart/retry/nonce và bảo toàn dữ liệu.
 
-- PR [#20](https://github.com/HUY-HOA/BOT-COC-LIO/pull/20) đã squash-merge vào `main`: `18e1189f4e2a44652a7f4472df0431572dd4f061`.
-- Worker `bot-coc-lio` đang chạy **v309**, version ID `3a55ab54-251d-403c-acf6-2186c59dc0ce`, deployment ID `1b0f04b7-523d-4fef-8c19-fcb644074036`, **100% traffic**.
-- PR #20 thay đổi định dạng Player/Clan alerts sang một dòng cho mỗi trường: `giá trị cũ → giá trị mới (+/- chênh lệch)`, song ngữ VI/EN và giữ Embed/icon/Markdown.
-- CI PR #20: **95/95 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan đều thành công.
-- Cloudflare xác nhận **16/16 bindings**, gồm 7 secret + 8 plain-text và một Durable Object binding; giữ nguyên class `DiscordGateway`, SQLite namespace/data `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
-- Cloudflare Free quota ngày 01/12 đã vượt 100.000 rows written (telemetry ghi nhận 102.471). v309 đã triển khai; tuy nhiên tác vụ cần Durable Object storage chưa thể hoạt động đầy đủ cho đến khi allowance được cấp lại. Chưa xác minh gửi thật trên Discord khi quota đang cạn.
-- Không reset/tạo namespace, không xóa snapshot/history/outbox, không thay secret values.
-- **Còn mở:** sau khi quota được cấp lại, kiểm tra Cron, DO storage, Gateway, Clash API, Discord DM/owner, multipart/retry/nonce và bảo toàn dữ liệu.
-
-**Tài liệu:** [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md)
-
-
-## Chuẩn hóa giao diện thông báo song ngữ — PR #20 / v309
-
-- [x] Rút gọn thông báo thay đổi Player/Clan thành một dòng mỗi trường: giá trị cũ → giá trị mới (+/- chênh lệch).
-- [x] Đồng bộ nhãn VI/EN, nhóm sự kiện, Embed, icon nhỏ bên trái, Markdown và timestamp.
-- [x] Giữ nguyên outbox, multipart, nonce/retry, bộ lọc subscriber DM và kênh owner độc lập.
-- [x] Bảo toàn Unicode và giá trị dài qua multipart; kiểm thử 95/95 regression + 4/4 SQLite, cú pháp, Wrangler dry-run và secret scan.
-- [x] Merge PR #20 và triển khai Cloudflare v309 với 100% traffic, giữ nguyên 16 bindings, namespace SQLite và Cron.
-- [ ] Kiểm thử gửi thật trên Discord sau khi Cloudflare cấp lại quota; hiện chưa thể xác nhận hoạt động storage khi allowance ngày đã cạn.
+Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
 
 
 ## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
