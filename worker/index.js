@@ -16450,9 +16450,9 @@ var DiscordGateway = class extends DurableObject {
         }
         continue;
       }
-      const itemCreatedAt = Number(item.createdAt || item.detectedAt ||
+      const outboxCreatedAt = Number(item.createdAt || item.detectedAt ||
         key.slice(outboxPrefix.length, outboxPrefix.length + 13) || 0);
-      if (itemCreatedAt > 0 && itemCreatedAt < notificationEpoch) {
+      if (outboxCreatedAt > 0 && outboxCreatedAt < notificationEpoch) {
         await updateHistoryStatus(item, "cancelled");
         await this.ctx.storage.delete(key);
         cancelled++;
