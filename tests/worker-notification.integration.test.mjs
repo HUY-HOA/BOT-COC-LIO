@@ -775,7 +775,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
       ...ownerBodyLines.filter((line) => line.startsWith("↳ ")).map((line) => line.slice(2))
     ];
     const reconstructed = fragments.join("").replaceAll("\\-", "-");
-    assert.ok(reconstructed.includes(fullValue), "all Unicode field characters must survive delivery");
+    assert.ok(reconstructed.includes(fullValue), `all Unicode field characters must survive delivery (expected=${fullValue.length}, reconstructed=${reconstructed.length}, fragments=${fragments.length}, start=${reconstructed.slice(0, 48)}, end=${reconstructed.slice(-48)})`);
     assert.ok(reconstructed.endsWith("-END"));
     assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
   } finally {
