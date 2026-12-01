@@ -1,3 +1,12 @@
+## 2026-12-01 — CWL season and weekly Player/Clan reports (feature branch only)
+
+- Bổ sung báo cáo CWL theo mùa với gate `group.state === "ended"`, xác nhận mọi War Tag/war detail; tổng hợp roster, standings, từng round, kết quả và thống kê đòn đánh thành viên.
+- Bảng điểm CWL xếp theo tổng sao rồi tổng phá hủy; các Clan bằng nhau theo hai tiêu chí được đồng hạng.
+- Bổ sung báo cáo Player/Clan theo tuần Việt Nam, nhóm theo Guild và tag, đếm sự kiện/thay đổi, trường thay đổi thường gặp và tối đa 5 quan sát gần nhất.
+- Cả hai báo cáo có durable multipart outbox, cursor, retry cùng nonce, khôi phục sau restart và chống gửi lặp.
+- CI tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`: **67/67 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (tests run 46549273691; secret scan run 46549273517).
+- Chỉ ở nhánh PR #8, chưa merge/deploy; production v298 unchanged. Live API/Discord E2E, production DO SQLite compatibility và resource measurement vẫn là release gates.
+
 ## 2026-12-01 — Schema event history idempotency fix (feature branch only)
 
 - Sửa mã định danh sự kiện schema field bị xóa để phân biệt các chu kỳ xóa → xuất hiện lại → xóa; retry cùng chu kỳ vẫn được khử trùng lặp, nhưng chu kỳ mới không bị gộp vào event cũ.

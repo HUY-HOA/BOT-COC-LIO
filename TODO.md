@@ -10,12 +10,14 @@
 - [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
-- [x] CI mới nhất tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`: **64/64 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46547531595 (tests), 46547531614 (secret scan). Bổ sung regression cho chu kỳ schema field bị xóa → xuất hiện lại → xóa lần nữa.
+- [x] Báo cáo CWL theo mùa: chờ group `ended`, đòi hỏi tất cả round/War Tag/war details đầy đủ; bảng điểm theo tổng sao và tổng phá hủy, đồng hạng khi hai tiêu chí bằng nhau; outbox riêng, multipart, retry và chống gửi trùng.
+- [x] Báo cáo Player/Clan theo tuần: nhóm theo từng Guild/đối tượng, đếm event/change, top field changes, 5 quan sát gần nhất; múi giờ Việt Nam; outbox multipart và retry cùng nonce sau restart.
+- [x] CI mới nhất tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`: **67/67 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46549273691 (tests), 46549273517 (secret scan). Kiểm thử thêm báo cáo tuần retry cùng nonce sau restart, báo cáo CWL chỉ khi mùa và mọi trận kết thúc, cùng chu kỳ xóa/khôi phục schema.
 - [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
 - [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
-- [ ] Hoàn thiện báo cáo theo mùa CWL, báo cáo định kỳ theo Clan/Player, backfill lịch sử Capital Raid/CWL/WarLog và xác minh các route API còn thiếu bằng token thật.
+- [ ] Báo cáo mùa CWL và báo cáo tuần Player/Clan đã có code ứng viên; còn kiểm chứng với mùa CWL/Clan/Player thật, Discord thật và dữ liệu lịch sử API còn truy xuất được. Backfill War Log/Capital Raid/CWL cần xác minh retention thực tế của API.
 - [ ] Đo CPU, DO read/write units, dung lượng DB/snapshot/outbox, request volume và độ trễ với tải gần thực tế.
 - [ ] Chỉ merge/deploy production sau khi mọi gate nghiệm thu đạt và có xác nhận phát hành riêng.
 

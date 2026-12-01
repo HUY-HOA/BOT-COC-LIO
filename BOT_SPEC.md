@@ -782,6 +782,18 @@ Mỗi thông báo cần có:
 
 ## 1. Báo cáo ngày
 
+Tự động gửi cho owner sau khi kết thúc ngày theo giờ Asia/Ho_Chi_Minh; ghi outbox trước khi gửi, chia phần, retry cùng nonce sau restart.
+
+## 1A. Báo cáo tuần Player/Clan
+
+- Tổng hợp sự kiện trong tuần đã hoàn tất theo từng Guild, Player và Clan.
+- Thống kê số sự kiện, số thay đổi và các trường thay đổi thường gặp.
+- Hiển thị tối đa 5 quan sát gần nhất của từng đối tượng, gồm thời gian và giá trị trước/sau.
+- Chỉ tổng hợp Player/Clan có event được lưu trong event history; không suy diễn lịch sử trước thời điểm bot bắt đầu quan sát.
+- Chạy đầu tuần theo múi giờ Việt Nam; nếu bị gián đoạn thì tiếp tục tuần còn dang dở trước khi chuyển sang tuần kế tiếp.
+- Báo cáo có outbox riêng, cursor từng phần, retry cùng nonce, khôi phục sau restart và chống gửi lặp tuần đã hoàn tất.
+
+
 Tổng hợp:
 - Người gia nhập Clan.
 - Người rời Clan.
@@ -800,6 +812,10 @@ Tổng hợp:
 - Lỗi API và dữ liệu chưa lấy được.
 
 ## 2. Báo cáo CWL
+
+Báo cáo mùa chỉ được xếp hàng sau khi CWL Group có trạng thái `ended`, mọi War Tag thuộc mọi vòng đều có dữ liệu và mọi trận có trạng thái kết thúc. Nếu còn War Tag thiếu, API lỗi hoặc mùa đang diễn ra, không phát hành báo cáo một phần. Báo cáo gửi qua outbox multipart riêng và chống gửi trùng theo Guild/Clan/Season.
+
+Bảng xếp hạng nhóm dùng tổng sao trước, tổng phần trăm phá hủy sau; Clan bằng nhau theo cả hai tiêu chí được đồng hạng.
 
 Theo mùa:
 - Danh sách Clan.
@@ -1286,7 +1302,7 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | Ranked League Group `/leaguegroup/...` | Đã kiểm kê route và query `playerTag`, nhưng chưa bật polling nền vì cần đủ `leagueGroupTag`, `leagueSeasonId`, `playerTag` từ nguồn hợp lệ và xác minh quyền API thật; không phải CWL Group |
 | Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
 | Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | **64/64 regression tests đạt** tại commit `908f09b91061b705fc1b54511ebc30eb7f75e21a`; Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Có regression cho nhiều chu kỳ xóa/khôi phục schema để không mất event lịch sử |
+| CI nhánh PR #8 | **67/67 regression tests đạt** tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`; Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Có regression cho chu kỳ schema lặp, báo cáo CWL theo mùa và báo cáo Player/Clan theo tuần, gồm retry cùng nonce sau restart |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
 | Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
 | Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |

@@ -31,7 +31,8 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [API_CATALOG.md](API_CATALOG.md) kiểm kê 35 thao tác API v1 theo tài liệu route tham chiếu; Supercell Developer Portal vẫn là nguồn có thẩm quyền cuối cùng. Từng route cần được xác minh lại về method, quyền token, query và response trước khi bật collector.
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
-- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; CI tại implementation commit `6ccce9abe600b64b8ee3cb53e30ed30635eae8b9` ghi nhận 63/63 tests đạt, Worker syntax check, Wrangler local dry-run và secret scan thành công.
+- Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; code nhánh hiện có báo cáo ngày, báo cáo CWL theo mùa (chỉ sau khi toàn bộ mùa kết thúc) và báo cáo tuần theo từng Player/Clan, đều dùng durable outbox multipart.
+- CI mới nhất tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`: **67/67 tests đạt**, Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Các test dùng mock và storage cô lập, không phải E2E production.
 - PR #8 vẫn là nhánh thử nghiệm, chưa merge/deploy. Kiểm thử API thật, Discord thật, Durable Object SQLite tương thích v298 và đo tài nguyên vẫn còn mở. Worker production v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 

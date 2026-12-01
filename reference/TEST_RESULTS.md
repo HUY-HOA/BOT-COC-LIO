@@ -103,3 +103,28 @@ GitHub Actions evidence:
 New regression coverage verifies that two distinct schema disappearance cycles each create a durable global API history event, while replaying the same cycle is deduplicated. This fixes a case where a stable removal key could suppress a later removal after the field had returned.
 
 These checks run against mocked API/Discord and isolated in-memory storage plus a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with the existing production Durable Object SQLite data, or production performance. PR #8 remains draft; production stays v298 and is unchanged.
+
+
+## Latest integrated candidate verification — 2026-12-01
+
+**Branch:** `work/spec-completion-main-reconciled`  
+**Commit:** `588356a30f9f8d312e6639159a79e81027c83ac5`  
+**Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
+
+| Check | Result |
+|---|---|
+| Worker/API regression suite | **67/67 passed** |
+| Worker JavaScript syntax check | Passed |
+| Wrangler local SQLite dry-run | Passed |
+| Repository history secret scan | Passed |
+
+GitHub Actions evidence:
+- [Prototype tests — run 46549273691](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46549273691)
+- [Secret scan — run 46549273517](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46549273517)
+
+New coverage includes:
+- CWL season report waits for `group.state === "ended"` and every War Tag's ended match detail; it reports all rounds, clans/rosters, results and tracked-clan member attacks, with durable multipart delivery and duplicate protection.
+- Weekly Player/Clan report groups history by Guild and entity, summarizes change counts and recent observations, and retries the same part/nonce after restart.
+- Schema event history distinguishes separate field removal cycles while deduplicating a replay of the same cycle.
+
+The checks use mocked Clash/Discord transports, in-memory Durable Object storage and a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with existing production Durable Object SQLite data or production performance. PR #8 remains draft; production stays v298 and is unchanged.
