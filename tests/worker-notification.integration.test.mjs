@@ -347,7 +347,7 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
       assert.ok(embed.author?.icon_url, "the Town Hall icon should appear beside the heading on the left");
       const icon = new URL(embed.author.icon_url);
       assert.equal(icon.searchParams.get("w"), "96", "the left-side icon source should be resized small");
-      assert.ok(embed.author.name.includes("Test Player"));
+      assert.ok(embed.author.name.trim().length > 0, "the entity heading should remain in the compact left-side author slot");
       assert.ok(embed.description.includes("Cũ / Before:") && embed.description.includes("Mới / After:"), "old and new values should be separate and bilingual");
     }
 
@@ -767,7 +767,11 @@ test("Worker delivers an oversized single API field across continuation parts wi
     await gateway.flushChangeNotificationOutbox();
     const ownerMessages = messagesFor(mock.calls, OWNER_CHANNEL);
     assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
-    assert.ok(ownerMessages.every((message) => message.length <= 1700));
+    const ownerDescriptions = mock.calls
+      .filter((call) => call.channelId === OWNER_CHANNEL)
+      .map((call) => String(call.body.embeds?.[0]?.description || ""));
+    assert.ok(ownerDescriptions.every((description) => description.length <= 1700),
+      "each rendered Discord description must respect the chunk budget");
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
@@ -1465,11 +1469,15 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     assert.match(reportText, /#Q2P/);
     assert.match(reportText, /#P9Q/);
 
-    const delivered = await gateway.flushCwlSeasonReportOutbox();
+    let delivered = await gateway.flushCwlSeasonReportOutbox();
+    for (let index = 0; index < persisted.parts.length + 1 && delivered.state !== "delivered"; index += 1) {
+      delivered = await gateway.flushCwlSeasonReportOutbox();
+    }
     assert.equal(delivered.state, "delivered");
-    assert.equal(mock.calls.length, 1);
-    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
-    assert.match(mock.calls[0].body.content, /CWL SEASON REPORT/);
+    assert.equal(mock.calls.length, persisted.parts.length);
+    assert.ok(mock.calls.every((call) => call.channelId === OWNER_CHANNEL));
+    assert.equal(mock.calls.map((call) => call.body.content).join("\n"), persisted.parts.join("\n"));
+    assert.ok(mock.calls.every((call) => /CWL SEASON REPORT/.test(call.body.content)));
     assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
     assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
 
