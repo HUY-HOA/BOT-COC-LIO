@@ -9,6 +9,8 @@
 - Xác nhận **16/16 bindings** giữ nguyên (7 secret-text, 8 plain-text, 1 DO namespace); class `DiscordGateway`, cùng namespace SQLite so với v302, migration tag `v1`, compatibility date `2026-11-24`, usage model `standard` và Cron `*/1 * * * *` không thay đổi.
 - Live Clash API permission/schema/paging, Discord E2E thực tế và đo tài nguyên dưới tải vẫn là các mục nghiệm thu chưa hoàn tất.
 
+> Các mục bên dưới là lịch sử theo đúng thời điểm ghi nhận. Trạng thái production hiện tại được xác định bởi mục v303 ở đầu file, không lấy trạng thái v298/v299/v300 trong các ghi chép cũ làm trạng thái hiện tại.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v302: thông báo song ngữ Player/Clan
 
 - Worker `bot-coc-lio` chuyển sang Cloudflare version **302**: version ID `0307afb2-92af-47f6-915f-4c96629f5c03`; deployment ID `bee71131-f77b-466d-aa91-ed5c631c99ea`; xác nhận **100% traffic**.
