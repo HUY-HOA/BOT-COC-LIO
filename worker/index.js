@@ -8604,6 +8604,99 @@ function normalizeCocMetricEndpoint(rawPath) {
   return path.slice(0, 100);
 }
 __name(normalizeCocMetricEndpoint, "normalizeCocMetricEndpoint");
+
+var COC_DOCUMENTED_API_ROUTE_TEMPLATES = Object.freeze([{"method":"GET","route":"/players/{playerTag}","metric":"/players/{playerTag}"},{"method":"GET","route":"/players/{playerTag}/battlelog","metric":"/players/{playerTag}/battlelog"},{"method":"POST","route":"/players/{playerTag}/verifytoken","metric":"/players/{playerTag}/verifytoken","manualOnly":true},{"method":"GET","route":"/players/{playerTag}/leaguehistory","metric":"/players/{playerTag}/leaguehistory"},{"method":"GET","route":"/clans","metric":"/clans"},{"method":"GET","route":"/clans/{clanTag}","metric":"/clans/{clanTag}"},{"method":"GET","route":"/clans/{clanTag}/members","metric":"/clans/{clanTag}/members"},{"method":"GET","route":"/clans/{clanTag}/currentwar","metric":"/clans/{clanTag}/currentwar"},{"method":"GET","route":"/clans/{clanTag}/warlog","metric":"/clans/{clanTag}/warlog"},{"method":"GET","route":"/clans/{clanTag}/currentwar/leaguegroup","metric":"/clans/{clanTag}/currentwar/leaguegroup"},{"method":"GET","route":"/clans/{clanTag}/capitalraidseasons","metric":"/clans/{clanTag}/capitalraidseasons"},{"method":"GET","route":"/clanwarleagues/wars/{warTag}","metric":"/clanwarleagues/wars/{warTag}"},{"method":"GET","route":"/leagues","metric":"/leagues"},{"method":"GET","route":"/leagues/{leagueId}","metric":"/leagues/{leagueId}"},{"method":"GET","route":"/leagues/{leagueId}/seasons","metric":"/leagues/{leagueId}/seasons"},{"method":"GET","route":"/leagues/{leagueId}/seasons/{seasonId}","metric":"/leagues/{leagueId}/seasons/{seasonId}"},{"method":"GET","route":"/leaguetiers","metric":"/leaguetiers"},{"method":"GET","route":"/leaguetiers/{leagueTierId}","metric":"/leaguetiers/{leagueTierId}"},{"method":"GET","route":"/warleagues","metric":"/warleagues"},{"method":"GET","route":"/warleagues/{leagueId}","metric":"/warleagues/{leagueId}"},{"method":"GET","route":"/builderbaseleagues","metric":"/builderbaseleagues"},{"method":"GET","route":"/builderbaseleagues/{leagueId}","metric":"/builderbaseleagues/{leagueId}"},{"method":"GET","route":"/capitalleagues","metric":"/capitalleagues"},{"method":"GET","route":"/capitalleagues/{leagueId}","metric":"/capitalleagues/{leagueId}"},{"method":"GET","route":"/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}","metric":"/leaguegroup/{leagueGroupTag}/{leagueSeasonId}"},{"method":"GET","route":"/locations","metric":"/locations"},{"method":"GET","route":"/locations/{locationId}","metric":"/locations/{locationId}"},{"method":"GET","route":"/locations/{locationId}/rankings/players","metric":"/locations/{locationId}/rankings/{rankingType}"},{"method":"GET","route":"/locations/{locationId}/rankings/clans","metric":"/locations/{locationId}/rankings/{rankingType}"},{"method":"GET","route":"/locations/{locationId}/rankings/players-builder-base","metric":"/locations/{locationId}/rankings/{rankingType}"},{"method":"GET","route":"/locations/{locationId}/rankings/clans-builder-base","metric":"/locations/{locationId}/rankings/{rankingType}"},{"method":"GET","route":"/locations/{locationId}/rankings/capitals","metric":"/locations/{locationId}/rankings/{rankingType}"},{"method":"GET","route":"/goldpass/seasons/current","metric":"/goldpass/seasons/current"},{"method":"GET","route":"/labels/players","metric":"/labels/players"},{"method":"GET","route":"/labels/clans","metric":"/labels/clans"}]);
+function buildCocApiRouteCoverage(summary) {
+  const source = summary && typeof summary === "object" ? summary : {};
+  const daily = Array.isArray(source.daily) ? source.daily : [];
+  const endpointMetrics = Object.create(null);
+  const metricFields = ["requests", "successes", "clientErrors", "serverErrors", "rateLimited", "transportErrors", "timeouts", "invalidPayloads", "retries", "cacheHits", "latencyTotalMs"];
+  for (const day of daily) {
+    const metrics = day && day.endpointMetrics && typeof day.endpointMetrics === "object" && !Array.isArray(day.endpointMetrics)
+      ? day.endpointMetrics
+      : {};
+    for (const [template, raw] of Object.entries(metrics)) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw) || template === "__other__") continue;
+      const current = endpointMetrics[template] || {
+        requests: 0, successes: 0, clientErrors: 0, serverErrors: 0, rateLimited: 0,
+        transportErrors: 0, timeouts: 0, invalidPayloads: 0, retries: 0,
+        cacheHits: 0, latencyTotalMs: 0, latencyMaxMs: 0, lastRequestAt: 0, statusCodes: {}
+      };
+      for (const field of metricFields) {
+        const amount = Number(raw[field]);
+        if (Number.isFinite(amount) && amount > 0) current[field] += amount;
+      }
+      const maxLatency = Number(raw.latencyMaxMs);
+      if (Number.isFinite(maxLatency) && maxLatency > current.latencyMaxMs) current.latencyMaxMs = maxLatency;
+      const lastRequestAt = Number(raw.lastRequestAt);
+      if (Number.isFinite(lastRequestAt) && lastRequestAt > current.lastRequestAt) current.lastRequestAt = lastRequestAt;
+      const statusCodes = raw.statusCodes && typeof raw.statusCodes === "object" && !Array.isArray(raw.statusCodes) ? raw.statusCodes : {};
+      for (const [status, count] of Object.entries(statusCodes)) {
+        const amount = Number(count);
+        if (Number.isFinite(amount) && amount > 0) current.statusCodes[status] = (current.statusCodes[status] || 0) + amount;
+      }
+      endpointMetrics[template] = current;
+    }
+  }
+  const templateUseCount = Object.create(null);
+  for (const route of COC_DOCUMENTED_API_ROUTE_TEMPLATES) {
+    templateUseCount[route.metric] = (templateUseCount[route.metric] || 0) + 1;
+  }
+  const routes = COC_DOCUMENTED_API_ROUTE_TEMPLATES.map((route) => {
+    const metric = endpointMetrics[route.metric] || {
+      requests: 0, successes: 0, clientErrors: 0, serverErrors: 0, rateLimited: 0,
+      transportErrors: 0, timeouts: 0, invalidPayloads: 0, retries: 0, cacheHits: 0,
+      latencyTotalMs: 0, latencyMaxMs: 0, lastRequestAt: 0, statusCodes: {}
+    };
+    const requests = Math.max(0, Number(metric.requests) || 0);
+    const failures = Math.max(0,
+      Number(metric.clientErrors) + Number(metric.serverErrors) +
+      Number(metric.transportErrors) + Number(metric.invalidPayloads)
+    );
+    return {
+      method: route.method,
+      route: route.route,
+      metricTemplate: route.metric,
+      metricSharedByOperations: templateUseCount[route.metric],
+      state: route.manualOnly ? "manual_only" : requests > 0 ? "observed" : "not_observed",
+      requests,
+      successes: Math.max(0, Number(metric.successes) || 0),
+      failures,
+      rateLimited: Math.max(0, Number(metric.rateLimited) || 0),
+      retries: Math.max(0, Number(metric.retries) || 0),
+      averageLatencyMs: requests > 0 ? Number((Number(metric.latencyTotalMs || 0) / requests).toFixed(2)) : null,
+      lastRequestAt: Number(metric.lastRequestAt) || null,
+      statusCodes: metric.statusCodes && typeof metric.statusCodes === "object" ? metric.statusCodes : {}
+    };
+  });
+  const automaticTemplates = [...new Set(COC_DOCUMENTED_API_ROUTE_TEMPLATES.filter((route) => !route.manualOnly).map((route) => route.metric))];
+  const observedMetricTemplates = automaticTemplates.filter((template) => Number(endpointMetrics[template]?.requests || 0) > 0);
+  const totalRequests = automaticTemplates.reduce((sum, template) => sum + Math.max(0, Number(endpointMetrics[template]?.requests || 0)), 0);
+  return {
+    status: source.status || "no_data",
+    source: source.source || "durable_object_daily_aggregate",
+    windowDays: Math.max(1, Math.min(30, Math.floor(Number(source.windowDays) || 7))),
+    fromDay: String(source.fromDay || ""),
+    toDay: String(source.toDay || ""),
+    generatedAt: Number(source.generatedAt) || Date.now(),
+    totals: {
+      documentedOperations: COC_DOCUMENTED_API_ROUTE_TEMPLATES.length,
+      manualOnlyOperations: COC_DOCUMENTED_API_ROUTE_TEMPLATES.filter((route) => route.manualOnly).length,
+      automaticMetricTemplates: automaticTemplates.length,
+      observedMetricTemplates: observedMetricTemplates.length,
+      unobservedMetricTemplates: automaticTemplates.length - observedMetricTemplates.length,
+      requests: totalRequests
+    },
+    routes,
+    notes: [
+      "not_observed means no request was recorded during the selected metrics window; it does not mean the API route is unsupported or denied.",
+      "Ranking operations share one normalized metric template, so the aggregate cannot distinguish individual ranking types.",
+      "POST /players/{playerTag}/verifytoken is manual-only and is never probed by background tracking."
+    ]
+  };
+}
+__name(buildCocApiRouteCoverage, "buildCocApiRouteCoverage");
+
 function normalizeInput(input) {
   const service = String(input?.service || "").trim().toLowerCase();
   const kind = String(input?.kind || "request").trim().toLowerCase();
@@ -20484,6 +20577,25 @@ var index_default = {
           "api tr\xF2 ch\u01A1i": "l\u1ED7i",
           "chi ti\u1EBFt": String(error?.message || error).slice(0, 240)
         });
+      }
+    }
+    if (req.method === "GET" && u.pathname === "/health/coc/coverage") {
+      if (!await controlAllowed(req, env)) return new Response("Not found", { status: 404 });
+      try {
+        const requestedDays = Number(u.searchParams.get("days") || 7);
+        const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(30, Math.floor(requestedDays))) : 7;
+        const summary = await env.BOT_GATEWAY.getByName("primary").getApiMetricsSummary(days);
+        return json({
+          "dịch vụ": "BOT-COC-LIO",
+          "mục đích": "Tổng hợp mức độ đã ghi nhận các route API Clash of Clans",
+          ...buildCocApiRouteCoverage(summary)
+        });
+      } catch (error) {
+        return json({
+          "dịch vụ": "BOT-COC-LIO",
+          "trạng thái": "không thể đọc metrics route",
+          "chi tiết": String(error?.message || error).slice(0, 180)
+        }, 502);
       }
     }
     if (req.method === "GET" && u.pathname === "/health") {
