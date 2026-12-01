@@ -49,16 +49,17 @@ test('Player and Clan pollers persist deterministic change batches', () => {
   assert.ok(source.includes('batchIndex: Number.isInteger(Number(input.batchIndex))'));
 });
 
-test('Components V2 renderer does not slice notification text and puts media after text', () => {
+test('Components V2 notification renderer uses compact Section thumbnails instead of a large gallery', () => {
   const body = functionBody(
     source,
     "function buildTrackingChangeComponents({ kind = 'player', tag = '', content = '', iconUrl = '' } = {}) {",
-    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');",
+    "__name(buildTrackingChangeComponents, 'buildTrackingChangeComponents');',
   );
-  assert.ok(body.includes('buildCocTextDisplay(raw)'));
-  assert.ok(body.includes('children.push({'));
-  assert.ok(body.includes('MEDIA_GALLERY'));
-  assert.ok(!body.includes('.slice(0,'));
+  assert.ok(body.includes('buildCocIconSection({ content: headerContent'));
+  assert.ok(body.includes('const headerSection ='));
+  assert.ok(body.includes('const groupContainer ='));
+  assert.ok(body.includes('buildCocTextDisplay'));
+  assert.ok(!body.includes('MEDIA_GALLERY'));
   assert.ok(body.includes('Notification part is empty'));
 });
 
