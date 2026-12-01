@@ -3013,7 +3013,7 @@ test("historical API snapshot differences are silently rebased and only later li
   );
   assert.equal(live.length, 1, "a change after the baseline must be reported");
   assert.equal(live[0].before, "5", "compare against the current baseline, not the stale historical value");
-  assert.equal(live[0].after, 4);
+  assert.equal(live[0].after, "4");
 });
 
 }
