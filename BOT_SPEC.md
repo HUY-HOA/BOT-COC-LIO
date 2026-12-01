@@ -1113,7 +1113,7 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 - Lần đăng ký một Player/Clan mới chỉ lưu snapshot hiện tại làm mốc; lần poll thành công đầu tiên bổ sung các endpoint phụ vào snapshot nền và **không tạo thông báo biến động**.
 - Từ các lần poll sau, chỉ diff giữa snapshot đã có và response mới mới được đưa vào outbox.
 - Sự kiện schema/API có thời điểm phát hiện trước thời điểm đăng ký của entity hoặc subscriber không được gửi cho subscriber mới.
-- Subscriber mới trên một entity đang được theo dõi có một lượt baseline riêng: không nhận các event schema/API đã tồn tại trước lúc đăng ký; diff hồ sơ mới vẫn được xử lý.
+- Subscriber mới trên một entity đang được theo dõi có một lượt baseline riêng: poll thành công đầu tiên chỉ chụp mốc hiện tại và không gửi bất kỳ diff nào cho subscriber đó; chỉ các diff ở những poll sau mới được gửi.
 - Khi hủy theo dõi toàn bộ rồi đăng ký lại, outbox của phiên theo dõi cũ không được phát lại. Khi một người dùng hủy rồi đăng ký lại trong lúc entity vẫn được theo dõi, DM cũ của người đó cũng bị hủy.
 - Lịch sử tiếp tục được lưu để tra cứu; không tự động biến history thành hàng loạt thông báo mới.
 - Legacy record thiếu snapshot hoặc snapshot rỗng cũng phải qua một lần baseline im lặng trước khi phát alert.
