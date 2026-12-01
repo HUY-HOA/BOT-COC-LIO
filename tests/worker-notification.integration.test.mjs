@@ -213,6 +213,35 @@ async function configureOwner(gateway, locale = "en") {
   await gateway.setOwnerNotificationLocale(locale);
 }
 
+
+async function seedActiveTrackingRecord(storage, kind, tag) {
+  const now = Date.now();
+  const subscriber = {
+    userId: SUBSCRIBER,
+    displayName: "Notification Test Subscriber",
+    channelId: SUBSCRIBER_CHANNEL,
+    locale: "vi",
+    addedAt: now - 60000,
+    notificationBaselinePending: false
+  };
+  const record = {
+    tag,
+    name: "Notification Test Entity",
+    addedAt: now - 60000,
+    lastPollAt: now - 60000,
+    snapshot: {},
+    notificationBaselinePending: false,
+    subscribers: [subscriber]
+  };
+  if (kind === "clan") {
+    const tracked = await storage.get("tracked_clans") || {};
+    tracked[GUILD] = { ...(tracked[GUILD] || {}), [tag]: record };
+    await storage.put("tracked_clans", tracked);
+  } else {
+    await storage.put("tracked_player:" + GUILD + ":" + tag, record);
+  }
+}
+
 function messageText(messageBody) {
   const result = [];
   if (typeof messageBody?.content === "string") result.push(messageBody.content);
@@ -390,6 +419,7 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
+    await seedActiveTrackingRecord(storage, "clan", "#2PP");
     await gateway.queueChangeNotification({
       kind: "clan",
       iconUrl: "https://api-assets.clashofclans.com/badges/200/test-clan-badge.png",
@@ -440,6 +470,7 @@ test("Player alerts render trophy, level, rank, percentage, donation and status 
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
+    await seedActiveTrackingRecord(storage, "player", PLAYER_TAG);
     await gateway.queueChangeNotification({
       kind: "player",
       guildId: GUILD,
@@ -486,6 +517,7 @@ test("Worker retries the same failed part with the same nonce after restart", as
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
+    await seedActiveTrackingRecord(storage, "player", PLAYER_TAG);
     await gateway.queueChangeNotification({
       kind: "player",
       guildId: GUILD,
@@ -605,6 +637,7 @@ test("pending v298 legacy target migrates as one exact part without re-rendering
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
     await gateway.getTrackingNotificationEpoch();
+    await seedActiveTrackingRecord(storage, "player", PLAYER_TAG);
     const eventId = "0123456789abcdef01234567";
     const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
     const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
@@ -780,6 +813,7 @@ test("Worker delivers an oversized single API field across continuation parts wi
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
+    await seedActiveTrackingRecord(storage, "player", PLAYER_TAG);
     const fullValue = "START-" + "🧙".repeat(1200) + "-END";
     await gateway.queueChangeNotification({
       kind: "player",
