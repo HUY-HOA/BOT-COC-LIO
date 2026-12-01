@@ -17178,12 +17178,13 @@ var DiscordGateway = class extends DurableObject {
       hasMore
     };
   }
-    async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {
+    async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true, options = {}) {
     const isGlobal = kind === "global";
     const safeKind = kind === "player" ? "player" : kind === "clan" ? "clan" : isGlobal ? "global" : "";
     const safeGuild = isGlobal ? "" : String(guildId || "");
     const safeTag = isGlobal ? "" : safeKind === "player" ? normalizePlayerTag(tag) : String(tag || "").toUpperCase();
     const safeEndpoint = String(endpoint || "").toLowerCase();
+    const suppressChanges = options?.suppressChanges === true;
     if (!safeKind || (!isGlobal && (!/^\d{16,22}$/.test(safeGuild) || !/^#[0289PYLQGRJCUV]{3,15}$/.test(safeTag))) || !/^[a-z][a-z0-9_]{1,39}$/.test(safeEndpoint)) {
       throw new TypeError("Invalid API snapshot identity.");
     }
@@ -17436,19 +17437,19 @@ var DiscordGateway = class extends DurableObject {
       addDiff(eventType, path, before, after, identity);
     };
 
-    if (previousPayload !== null && previousVersion !== version) {
+    if (!suppressChanges && previousPayload !== null && previousVersion !== version) {
       walk(previousPayload, payload, "$");
     }
 
     const nextRegistry = [];
     const pending = await this.ctx.storage.get(pendingKey);
     const pendingEvents = Array.isArray(pending) ? pending : [];
-    const pendingById = new Map(pendingEvents.filter((event) => event && typeof event.eventKey === "string").map((event) => [event.eventKey, event]));
+    const pendingById = new Map((suppressChanges ? [] : pendingEvents).filter((event) => event && typeof event.eventKey === "string").map((event) => [event.eventKey, event]));
     const schemaChangesByPath = new Set(diffEvents.map((event) => event.path));
     for (const field of observed.values()) {
       const prior = byPath.get(field.path);
       if (!prior) {
-        if (previousVersion && !schemaChangesByPath.has(field.path)) {
+        if (!suppressChanges && previousVersion && !schemaChangesByPath.has(field.path)) {
           const event = {
             eventKey: "schema|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
             endpoint: safeEndpoint,
@@ -17472,7 +17473,7 @@ var DiscordGateway = class extends DurableObject {
         });
       } else {
         const types = new Set(prior.types || []);
-        if (!types.has(field.type) && !schemaChangesByPath.has(field.path)) {
+        if (!suppressChanges && !types.has(field.type) && !schemaChangesByPath.has(field.path)) {
           const event = {
             eventKey: "schema-type|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
             endpoint: safeEndpoint,
@@ -17484,7 +17485,7 @@ var DiscordGateway = class extends DurableObject {
           };
           if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
         }
-        if (prior.removedAt && !schemaChangesByPath.has(field.path)) {
+        if (!suppressChanges && prior.removedAt && !schemaChangesByPath.has(field.path)) {
           const event = {
             eventKey: "schema-returned|" + previousVersion + "|" + version + "|" + safeEndpoint + "|" + field.path + "|" + field.type,
             endpoint: safeEndpoint,
@@ -17515,6 +17516,10 @@ var DiscordGateway = class extends DurableObject {
     }
     for (const [path, prior] of byPath) {
       if (observed.has(path) || Number(prior.removedAt || 0) > 0) continue;
+      if (suppressChanges) {
+        byPath.set(path, { ...prior, missingCount: 0 });
+        continue;
+      }
       if (complete === true && (!prior.parentPath || observed.has(prior.parentPath))) {
         const missingCount = Number(prior.missingCount || 0) + 1;
         let removedAt = Number(prior.removedAt || 0);
@@ -17807,6 +17812,8 @@ var DiscordGateway = class extends DurableObject {
     const job = state.jobs[definition.key] && typeof state.jobs[definition.key] === "object"
       ? { ...state.jobs[definition.key] }
       : {};
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
+    const baselineOnly = Number(job.lastSuccessAt || 0) < notificationEpoch;
     const MAX_PAGES = 64;
     const MAX_SNAPSHOT_BYTES = 448 * 1024;
     const CHUNK_CHARS = 12000;
@@ -17939,7 +17946,7 @@ var DiscordGateway = class extends DurableObject {
       };
       const aggregateBytes = new TextEncoder().encode(JSON.stringify(aggregate)).byteLength;
       if (aggregateBytes > 512 * 1024) throw new RangeError("Complete global catalogue snapshot exceeded 512 KiB after aggregation.");
-      const schemaChanges = await this.captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true);
+      const schemaChanges = await this.captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true, { suppressChanges: baselineOnly });
       if (schemaChanges.length) {
         await this.persistGlobalApiChangeEvents(definition.key, schemaChanges, now);
         const acknowledgedKeys = schemaChanges.map((change) => change?.apiSchemaEventKey).filter(Boolean);
@@ -18317,10 +18324,12 @@ var DiscordGateway = class extends DurableObject {
         if (!player) throw new Error('Player API prefetch result missing.');
         if (normalizePlayerTag(player?.tag) !== tag) throw new Error("Player API tag mismatch.");
         const previous = entry.record.snapshot && typeof entry.record.snapshot === "object" ? entry.record.snapshot : {};
+        const baselineOnly = entry.record.notificationBaselinePending === true ||
+          Number(entry.record.lastPollAt || 0) < notificationEpoch;
         const schemaEventsByEndpoint = new Map();
         const capturePlayerEndpoint = async (endpoint, payload, complete = true) => {
           try {
-            const events = await this.captureApiResponseSnapshot("player", guildId, tag, endpoint, payload, complete);
+            const events = await this.captureApiResponseSnapshot("player", guildId, tag, endpoint, payload, complete, { suppressChanges: baselineOnly });
             schemaEventsByEndpoint.set(endpoint, events);
             return events;
           } catch (error) {
@@ -18357,9 +18366,9 @@ var DiscordGateway = class extends DurableObject {
           .filter(Boolean);
         if (normalizedRankedGroups.length) freshPlayerSnapshot.rankedLeagueGroups = normalizedRankedGroups;
         freshPlayerSnapshot.tag = tag;
-        const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
-        const baselineOnly = entry.record.notificationBaselinePending === true ||
-          Number(entry.record.lastPollAt || 0) < notificationEpoch;
+        const snapshot = baselineOnly
+          ? mergeTrackedPlayerSnapshot({}, freshPlayerSnapshot)
+          : mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
         const trackingStartedAt = Number(entry.record.addedAt || entry.record.lastPollAt || 0);
         const changes = baselineOnly
           ? []
@@ -19084,10 +19093,12 @@ var DiscordGateway = class extends DurableObject {
           console.warn("BOT-COC-LIO tracked clan War poll unavailable [" + tag + "]:", String(cachedClan.warError?.message || cachedClan.warError).slice(0, 160));
         }
         const previous = record.snapshot && typeof record.snapshot === "object" && !Array.isArray(record.snapshot) ? record.snapshot : {};
+        const baselineOnly = record.notificationBaselinePending === true ||
+          Number(record.lastPollAt || 0) < notificationEpoch;
         const schemaEventsByEndpoint = new Map();
         const captureClanEndpoint = async (endpoint, payload, complete = true) => {
           try {
-            const events = await this.captureApiResponseSnapshot("clan", guildId, tag, endpoint, payload, complete);
+            const events = await this.captureApiResponseSnapshot("clan", guildId, tag, endpoint, payload, complete, { suppressChanges: baselineOnly });
             schemaEventsByEndpoint.set(endpoint, events);
             return events;
           } catch (error) {
@@ -19114,7 +19125,7 @@ var DiscordGateway = class extends DurableObject {
             discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
           }
         }
-        if (fresh.cwlGroup && record.notificationBaselinePending !== true) {
+        if (fresh.cwlGroup && !baselineOnly && record.notificationBaselinePending !== true) {
           try {
             const seasonReport = await this.maybeQueueCwlSeasonReport({
               guildId,
@@ -19129,9 +19140,9 @@ var DiscordGateway = class extends DurableObject {
             console.error("BOT-COC-LIO CWL season report preparation failed [" + tag + "]:", String(error?.message || error).slice(0, 180));
           }
         }
-        const snapshot = mergeTrackedClanSnapshot(previous, fresh);
-        const baselineOnly = record.notificationBaselinePending === true ||
-          Number(record.lastPollAt || 0) < notificationEpoch;
+        const snapshot = baselineOnly
+          ? mergeTrackedClanSnapshot({}, fresh)
+          : mergeTrackedClanSnapshot(previous, fresh);
         const trackingStartedAt = Number(record.addedAt || record.lastPollAt || 0);
         const changes = baselineOnly
           ? []
@@ -19359,6 +19370,7 @@ var DiscordGateway = class extends DurableObject {
   }
   async runDailyTrackingReport() {
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const localNow = new Date(now + 7 * 60 * 60 * 1000);
     if (localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
       return { state: "waiting", reason: "daily_boundary_grace_period" };
@@ -19379,6 +19391,18 @@ var DiscordGateway = class extends DurableObject {
 
     const reportKey = "tracking_daily_report_outbox:" + reportDay;
     let state = await this.ctx.storage.get(reportKey);
+    const reportStartAt = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const reportEndAt = reportStartAt + 86400000;
+    if (reportEndAt <= notificationEpoch) {
+      await this.ctx.storage.delete(reportKey);
+      await this.ctx.storage.put("tracking_daily_report_last_day", reportDay);
+      return { state: "skipped", reason: "before_live_notification_epoch", reportDay };
+    }
+    if (state && Number(state.createdAt || 0) < notificationEpoch) {
+      await this.ctx.storage.delete(reportKey);
+      await this.ctx.storage.put("tracking_daily_report_last_day", reportDay);
+      return { state: "cancelled", reason: "pre_epoch_report", reportDay };
+    }
     const configuredOwnerChannel = await this.getOwnerNotificationChannel();
     if (!state) {
       if (!/^\d{16,22}$/.test(configuredOwnerChannel)) {
@@ -19401,7 +19425,7 @@ var DiscordGateway = class extends DurableObject {
             if (scanned > 50000) throw new RangeError("Daily report exceeded the 50000-event scan budget; no partial report was stored.");
             if (!event || typeof event !== "object") continue;
             const detectedAt = Number(event.detectedAt || 0);
-            if (!(detectedAt >= startAt && detectedAt < endAt)) continue;
+            if (!(detectedAt >= startAt && detectedAt < endAt && detectedAt >= notificationEpoch)) continue;
             if (!/^[a-f0-9]{24}$/.test(String(event.eventId || ""))) continue;
             const identity = String(event.kind || "") + "|" + String(event.guildId || "") + "|" + String(event.eventId);
             if (seen.has(identity)) continue;
@@ -20046,6 +20070,7 @@ var DiscordGateway = class extends DurableObject {
       : { state: "already_queued", season, reportKey };
   }
   async flushCwlSeasonReportOutbox() {
+    const liveNotificationEpoch = await this.getTrackingNotificationEpoch();
     const prefix = "cwl_season_report_outbox:";
     const activeKeyName = "cwl_season_report_active_outbox_key";
     const cursorKey = "cwl_season_report_delivery_cursor";
@@ -20053,6 +20078,16 @@ var DiscordGateway = class extends DurableObject {
     const now = Date.now();
     let activeKey = String(await this.ctx.storage.get(activeKeyName) || "");
     let state = activeKey.startsWith(prefix) ? await this.ctx.storage.get(activeKey) : null;
+    if (state && Number(state.createdAt || 0) < liveNotificationEpoch) {
+      const rawQueue = await this.ctx.storage.get(queueKey);
+      if (Array.isArray(rawQueue) && rawQueue.includes(activeKey)) {
+        await this.ctx.storage.put(queueKey, rawQueue.filter((key) => key !== activeKey));
+      }
+      await this.ctx.storage.delete(activeKey);
+      await this.ctx.storage.delete(activeKeyName);
+      activeKey = "";
+      state = null;
+    }
     if (!state || state.status === "delivered") {
       if (activeKey.startsWith(prefix)) {
         const rawQueue = await this.ctx.storage.get(queueKey);
@@ -20075,9 +20110,10 @@ var DiscordGateway = class extends DurableObject {
       while (queue.length && !state) {
         const queuedKey = queue[0];
         const candidate = await this.ctx.storage.get(queuedKey);
-        if (!candidate || candidate.status === "delivered") {
+        if (!candidate || candidate.status === "delivered" || Number(candidate.createdAt || 0) < liveNotificationEpoch) {
           queue.shift();
           queueChanged = true;
+          if (candidate && Number(candidate.createdAt || 0) < liveNotificationEpoch) await this.ctx.storage.delete(queuedKey);
           continue;
         }
         activeKey = queuedKey;
@@ -20102,6 +20138,10 @@ var DiscordGateway = class extends DurableObject {
         for (const [key, candidate] of entries) {
           startAfter = key;
           if (!candidate || candidate.status === "delivered") continue;
+          if (Number(candidate.createdAt || 0) < liveNotificationEpoch) {
+            await this.ctx.storage.delete(key);
+            continue;
+          }
           activeKey = key;
           state = candidate;
           break;
@@ -20200,6 +20240,7 @@ var DiscordGateway = class extends DurableObject {
   }
   async runWeeklyEntityTrackingReport() {
     const now = Date.now();
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const localNow = new Date(now + 7 * 60 * 60 * 1000);
     const localToday = getVietnamDayKey2(now);
     const addDays = (day, amount) =>
@@ -20228,6 +20269,19 @@ var DiscordGateway = class extends DurableObject {
     const weekEnd = addDays(weekStart, 6);
     const reportKey = "tracking_weekly_entity_report_outbox:" + weekStart;
     let state = await this.ctx.storage.get(reportKey);
+    const weekEndAt = Date.parse(addDays(weekEnd, 1) + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    if (weekEndAt <= notificationEpoch) {
+      await this.ctx.storage.delete(reportKey);
+      await this.ctx.storage.put(lastKey, weekStart);
+      await this.ctx.storage.delete(activeKey);
+      return { state: "skipped", reason: "before_live_notification_epoch", weekStart, weekEnd };
+    }
+    if (state && Number(state.createdAt || 0) < notificationEpoch) {
+      await this.ctx.storage.delete(reportKey);
+      await this.ctx.storage.put(lastKey, weekStart);
+      await this.ctx.storage.delete(activeKey);
+      return { state: "cancelled", reason: "pre_epoch_report", weekStart, weekEnd };
+    }
     const ownerChannel = await this.getOwnerNotificationChannel();
     if (!state) {
       if (!/^\d{16,22}$/.test(String(ownerChannel || ""))) {
@@ -20250,7 +20304,7 @@ var DiscordGateway = class extends DurableObject {
             if (scanned > 50000) throw new RangeError("Weekly entity report exceeded the 50000-event scan budget; no partial report was stored.");
             if (!event || typeof event !== "object") continue;
             const detectedAt = Number(event.detectedAt || 0);
-            if (!(detectedAt >= startAt && detectedAt < endAt)) continue;
+            if (!(detectedAt >= startAt && detectedAt < endAt && detectedAt >= notificationEpoch)) continue;
             if (!/^[a-f0-9]{24}$/.test(String(event.eventId || ""))) continue;
             const kind = event.kind === "player" ? "player" : event.kind === "clan" ? "clan" : "";
             const guildId = String(event.guildId || "");

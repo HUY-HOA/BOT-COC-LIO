@@ -132,7 +132,7 @@ test('Clan member collector fails closed when the roster response is incomplete'
 test('recursive API snapshot capture stores raw versions and fail-closes on budget errors', () => {
   const body = functionBody(
     source,
-    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true) {',
+    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true, options = {}) {',
     'async acknowledgeApiSchemaChanges(',
   );
   for (const field of ['crypto.subtle.digest("SHA-256"', 'currentVersion', 'FIELD_DISCOVERED', 'FIELD_REMOVED', 'FIELD_TYPE_CHANGED', 'if (!complete) return', '512 KiB per-response safety budget', 'pending-event queue exceeds its safe budget']) {
@@ -209,7 +209,7 @@ test('War Log and Capital Raid page snapshots are marked rolling/incomplete for 
 test('recursive schema diff uses endpoint-aware stable identities for API arrays', () => {
   const body = functionBody(
     source,
-    'async captureApiResponseSnapshot(',
+    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true, options = {}) {',
     'async acknowledgeApiSchemaChanges(',
   );
   for (const token of [
@@ -255,6 +255,10 @@ test('new tracking uses a silent baseline and suppresses changes observed before
     'async pollTrackedBatch(batchSize = 6) {',
     '  async getCocApiCheck()',
   );
+  assert.ok(playerPoll.includes('mergeTrackedPlayerSnapshot({}, freshPlayerSnapshot)'), 'Player baseline must discard stale snapshot values');
+  assert.ok(clanPoll.includes('mergeTrackedClanSnapshot({}, fresh)'), 'Clan baseline must discard stale snapshot values');
+  assert.ok(playerPoll.includes('{ suppressChanges: baselineOnly }'));
+  assert.ok(clanPoll.includes('{ suppressChanges: baselineOnly }'));
   for (const poller of [playerPoll, clanPoll]) {
     assert.ok(poller.includes('notificationBaselinePending === true'));
     assert.ok(poller.includes('? []'));
@@ -272,6 +276,13 @@ test('new tracking uses a silent baseline and suppresses changes observed before
   assert.ok(source.includes('outboxCreatedAt < notificationEpoch'));
   assert.ok(source.includes('Number(entry.record.lastPollAt || 0) < notificationEpoch'));
   assert.ok(source.includes('Number(record.lastPollAt || 0) < notificationEpoch'));
+  assert.ok(source.includes('const suppressChanges = options?.suppressChanges === true;'));
+  assert.ok(source.includes('if (!suppressChanges && previousPayload !== null && previousVersion !== version)'));
+  assert.ok(source.includes('const baselineOnly = Number(job.lastSuccessAt || 0) < notificationEpoch'));
+  assert.ok(source.includes('captureApiResponseSnapshot("global", "", "", definition.key, aggregate, true, { suppressChanges: baselineOnly })'));
+  assert.ok(source.includes('if (fresh.cwlGroup && !baselineOnly && record.notificationBaselinePending !== true)'));
+  assert.ok(source.includes('detectedAt >= notificationEpoch'));
+  assert.ok(source.includes('liveNotificationEpoch'));
 });
 
 test('normal tracking Alarm interval is reduced while Gateway recovery remains fast', () => {

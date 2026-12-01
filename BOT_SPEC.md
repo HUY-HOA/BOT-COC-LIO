@@ -1125,6 +1125,14 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 - Outbox có thời điểm tạo trước mốc live được đánh dấu cancelled và xóa khỏi hàng đợi gửi; history vẫn được giữ để tra cứu. Chỉ event được tạo sau mốc live mới được gửi.
 - Nếu chưa lưu được mốc live do Durable Object hết quota, Alarm không chạy poller hoặc flush outbox; thử lại ở tick sau để tránh phát lại backlog.
 
+- **Nguồn so sánh duy nhất cho alert:** snapshot API thành công gần nhất của chính endpoint/đối tượng; không dựng lại alert bằng cách quét hoặc so sánh toàn bộ event history.
+- Khi đăng ký mới, thêm subscriber, nâng cấp Worker hoặc khôi phục sau quota, poll thành công đầu tiên là **baseline im lặng**. Snapshot baseline được thay bằng payload hiện tại đã chuẩn hóa, không ghép các giá trị cũ còn sót từ snapshot trước gián đoạn.
+- Với mỗi endpoint Player/Clan, schema snapshot và snapshot hiển thị đều được rebaseline im lặng. Lượt tiếp theo mới so sánh response hiện tại với snapshot baseline vừa lưu; chỉ chênh lệch ở hai lần quan sát hiện tại liên tiếp mới được tạo alert.
+- Với từng endpoint API toàn cục/catalogue/ranking, lượt poll hoàn tất đầu tiên sau mốc live cũng là baseline. Scan phân trang chỉ được công bố sau khi hoàn tất; không phát các chênh lệch tích lũy từ lần scan trước mốc live.
+- Schema discovery/type/removal events ở lượt baseline không được xếp hàng. Bộ đếm vắng mặt của field được đặt lại để không biến thiếu dữ liệu trong thời gian gián đoạn thành sự kiện xóa mới.
+- Daily/weekly digest và CWL report outbox chỉ được phép mang sự kiện phát hiện từ mốc live trở đi. Báo cáo đã xếp hàng trước mốc live bị hủy; history nguồn vẫn được giữ để tra cứu.
+- Event history là kho tra cứu/đối soát, **không phải hàng đợi thông báo**. Không replay event cũ khi Worker khởi động lại, hết quota hoặc bắt kịp lịch chạy.
+
 # XXIII. QUY TẮC KỸ THUẬT CHO COLLECTOR, SNAPSHOT VÀ DIFF
 
 ## 1. Field registry đệ quy
