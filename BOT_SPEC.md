@@ -1285,34 +1285,35 @@ Quy trình:
 - Không deploy thử nghiệm vào production chỉ để kiểm tra giao diện hoặc logic; dùng Worker/SQLite local-isolated riêng.
 - Worker Dashboard có D1/binding riêng; không deploy hoặc di chuyển nó khi chỉ sửa Discord bot.
 
-# XXVIII. TRẠNG THÁI ĐÃ XÁC MINH VÀ KHOẢNG TRỐNG
+# XXVIII. TRẠNG THÁI TRIỂN KHAI VÀ KHOẢNG TRỐNG ĐÃ XÁC MINH
 
-Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01, dựa trên README.md, TODO.md, API_CATALOG.md, FIELD_COVERAGE_GAP.md, V298_AUDIT.md và PR prototype.
+Ảnh chụp tại ngày 2026-12-01 sau khi triển khai production v299. Trạng thái code, CI, deployment và xác minh runtime được phân biệt; không đồng nhất test mock với E2E live.
 
 | Hạng mục | Trạng thái đã xác minh |
 |---|---|
-| Worker bot-coc-lio v298 | Baseline production đã xác minh nhận 100% traffic; không bị thay đổi trong nhánh thử nghiệm |
-| Player/Clan tracking cơ bản | Đang chạy trên production v298 |
-| Nhánh API-wide candidate | PR #8, nhánh `work/spec-completion-main-reconciled`; chưa merge/deploy |
-| Recursive JSON snapshot/schema registry | Đã tích hợp vào bundle ứng viên cho Player, Clan, CWL, War detail và global collector; cần xác minh API thật |
-| Collection diff và partial response | Có kiểm thử cho empty-vs-missing, snapshot không đầy đủ và trường hợp thiếu timestamp Battle Log |
-| Clan JOIN/LEFT/TRANSFER/REJOIN | Đã sửa profile snapshot: phản hồi Player thành công không có `clan` được hiểu là hiện không thuộc Clan; regression test bao phủ Clan A → rời Clan và Clan A → Clan B. Cần đối chiếu live API payload trước phát hành |
-| CWL rounds/War Tags và season report | Hàng đợi War Tag giới hạn an toàn; báo cáo mùa chỉ gửi khi group ended, roster hợp lệ, mọi Clan xuất hiện đúng một lần mỗi vòng và đủ match detail/score/attacks; FIFO durable outbox, retry cùng nonce. Dữ liệu thật vẫn cần E2E |
-| War Log/Capital Raid pagination | Có cursor/backfill trong bundle ứng viên; phạm vi lịch sử phụ thuộc paging và dữ liệu API còn cung cấp |
-| Player Battle Log archive | Đã thêm durable event/index riêng ngoài cửa sổ gần đây API; hash dedupe, giữ 365 ngày theo cấu hình hiện tại, cursor phân trang và cleanup theo batch; SQLite integration test xác nhận cuộn cửa sổ, Available Loot và khôi phục sau eviction |
-| Global catalogues và configured rankings | Có collector phân trang, cursor và snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình; thay đổi được chuyển thành event history riêng và owner daily digest |
-| Ranked League Group `/leaguegroup/...` | Polling nhóm hiện tại/mùa trước từ Player profile, kèm query `playerTag`; retry state lưu riêng, exponential backoff cho 5xx/mạng, 24 giờ cho 400/401/403/404 và cooldown chung cho 429. Live token permission vẫn cần E2E; không phải CWL Group |
-| Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
-| Event history và báo cáo owner | Player/Clan/global API có event history riêng, chống trùng; daily digest gồm global API và metrics; báo cáo CWL theo mùa + weekly Player/Clan có multipart outbox, FIFO CWL và retention 90 ngày; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | **75/75 regression tests và 4/4 isolated Durable Object SQLite tests đạt** tại commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`; Worker syntax check, Wrangler local dry-run và full-history secret scan thành công (runs `46606170826`, `46606170703`). Kiểm thử gồm Clan leave/transfer, v298 v2 outbox migration giữ DM/owner riêng, Battle Log archive/pagination/eviction, Ranked League retry, CWL, schema diff và báo cáo |
-| Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
-| Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
-| Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |
-| Resource/performance budget | Chưa đo đủ request, CPU, SQLite read/write, tăng trưởng storage/outbox và độ trễ dưới tải đại diện |
-| Production deployment | Chưa triển khai; production vẫn v298, namespace/data/bindings/secrets/Cron/Alarm giữ nguyên |
-| AI | Ngoài phạm vi; không triển khai và không phải điều kiện nghiệm thu |
- 
-Quy tắc báo cáo: Chỉ đánh dấu một mục là hoàn thành khi có bằng chứng code path, test tương ứng và nếu là tính năng production thì có bằng chứng deployment cùng kiểm thử hành vi thực tế. Tài liệu, prototype, CI syntax-check hoặc nút giao diện không thay thế bằng chứng đó.
+| Worker production | Version **v299**, 100% traffic; deployment `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57` |
+| GitHub source | PR #8 đã merge vào `main`, commit `c67f1a0274bc42380f91d6487da3e232bece9691` |
+| Player/Clan/War/CWL/Global schema diff | Có trong bundle v299 đối với collector đã nối scheduler; recursive JSON snapshot và field discovery |
+| Collection diff / missing / null | Có logic phân biệt collection không có dữ liệu và collection rỗng có thẩm quyền; có regression tests |
+| Clan JOIN/LEFT/TRANSFER | Player profile thành công không có/null `clan` được xử lý là hiện không thuộc Clan; có regression tests cho leave và A → B |
+| CWL War Tags / rounds | Hàng đợi War Tag bền vững qua các vòng; backfill detail có giới hạn và retry. Phạm vi lịch sử phụ thuộc API còn trả dữ liệu |
+| Clan War / War Log | Thu thập detail và phân trang War Log có cursor; chưa đối chiếu live mọi biến thể trạng thái/response |
+| Capital Raid | Collector và cursor phân trang có trong bundle; chưa chứng minh mọi mùa/log cũ còn truy xuất được |
+| Player Battle Log | Giữ Available Loot và record thiếu timestamp; archive riêng ngoài rolling window, dedupe, cursor phân trang và retention mặc định 365 ngày |
+| Global catalogues / rankings | Collector catalogue/detail và ranking theo cấu hình, phân trang bền vững; phạm vi là location/type/pages đã cấu hình, không phải toàn cầu không giới hạn |
+| Event history / reports | Player/Clan/global event history, daily owner report, weekly Player/Clan report, CWL season report và multipart outbox v3 đã tích hợp |
+| Notification outbox | Cursor từng phần, retry cùng nonce, restart continuation và lazy migration từ v298 outbox v2 có test cô lập; chưa có Discord live E2E đầy đủ |
+| CI | **75/75 regression tests**, **4/4 isolated SQLite tests**; syntax check, Wrangler local dry-run và full-history secret scan đạt tại code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7` |
+| Production bindings / secrets | 16 binding giữ nguyên: 7 secret-text, 8 plain-text, 1 Durable Object namespace; không thay/đọc secret value |
+| Durable Object | Giữ class `DiscordGateway`, SQLite, namespace hiện tại và migration tag `v1`; không reset/migrate sang namespace mới |
+| Cron / compatibility / observability | Cron `*/1 * * * *`, compatibility date/flags và cấu hình observability/logs/traces giữ nguyên |
+| Post-deploy telemetry | Version v299 có 1 Alarm + 4 JS RPC `outcome=ok`; 0 error event được ghi nhận trong cửa sổ telemetry 10 phút đã truy vấn |
+| Live Clash API E2E | Chưa nghiệm thu tất cả route, token permission, query, paging, schema và lỗi upstream bằng dữ liệu live |
+| Discord DM / owner channel E2E | Chưa xác nhận đầy đủ DM, owner channel, locale, multipart order, 429/5xx, retry/nonce và restart trên Discord thật |
+| Resource/performance budget | Chưa đo đủ tải đại diện dài hạn cho API volume, CPU, SQLite read/write, storage growth, queue lag và latency |
+| Rollback | Version v298 vẫn tồn tại trong lịch sử version/deployment; cần kiểm tra telemetry và quyết định rollback nếu phát hiện lỗi thực tế |
+
+Quy tắc báo cáo: code đã triển khai không đồng nghĩa mọi endpoint đều được API Supercell cho phép hoặc mọi thông báo Discord đã E2E thành công. Chỉ đánh dấu live coverage khi có bằng chứng response thực tế, quyền truy cập, paging và xử lý lỗi tương ứng.
 
 # XXIX. CỔNG NGHIỆM THU VÀ THỨ TỰ PHÁT HÀNH
 
@@ -1369,7 +1370,7 @@ Quy tắc báo cáo: Chỉ đánh dấu một mục là hoàn thành khi có b�
 - Đo tài nguyên và độ trễ trước/sau dưới tải đại diện.
 - Có rollback đã xác minh về v298.
 - Không reset namespace, đổi secrets/bindings hoặc thay Dashboard ngoài phạm vi.
-- Chỉ deploy khi toàn bộ gate bắt buộc đạt; sau deploy phải kiểm tra live version, traffic, telemetry và hành vi Discord thật.
+- Vì v299 đã được phát hành theo quyết định triển khai trực tiếp, các mục còn lại là kiểm tra hậu triển khai. Theo dõi live version, traffic, telemetry, Discord delivery và API metrics; rollback về v298 nếu có lỗi nghiêm trọng được xác nhận.
 
 ## Thứ tự ưu tiên
 
