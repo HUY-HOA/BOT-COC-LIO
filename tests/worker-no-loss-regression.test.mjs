@@ -269,7 +269,7 @@ test('new tracking uses a silent baseline and suppresses changes observed before
   assert.ok(source.includes('itemCreatedAt >= Number(subscriber.addedAt || 0)'));
   assert.ok(source.includes('if (!activeSubscription || !activeSubscribers.length ||'));
   assert.ok(source.includes('tracking_notifications_live_since'));
-  assert.ok(source.includes('itemCreatedAt < notificationEpoch'));
+  assert.ok(source.includes('outboxCreatedAt < notificationEpoch'));
   assert.ok(source.includes('Number(entry.record.lastPollAt || 0) < notificationEpoch'));
   assert.ok(source.includes('Number(record.lastPollAt || 0) < notificationEpoch'));
 });
