@@ -991,3 +991,54 @@ test("Clash API metrics aggregate normalized endpoint and preserve HTTP status b
 
 
 }
+
+test("global API changes are persisted once and included in the owner daily digest", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const localToday = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const reportDay = new Date(Date.parse(localToday + "T00:00:00.000Z") - 86400000)
+      .toISOString().slice(0, 10);
+    const reportStart = Date.parse(reportDay + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+    const detectedAt = reportStart + 12 * 60 * 60 * 1000;
+    const change = {
+      key: "api.labels_players.items[#123].name.UPDATED",
+      type: "text",
+      labelVi: "Tên nhãn người chơi thay đổi",
+      labelEn: "Player label name changed",
+      before: "Old Label",
+      after: "New Label",
+      apiSchemaEventKey: "diff|0123456789abcdef01234567|abcdef0123456789abcdef01|items.name|UPDATED|"
+    };
+
+    const first = await gateway.persistGlobalApiChangeEvents("labels_players", [change], detectedAt);
+    const replay = await gateway.persistGlobalApiChangeEvents("labels_players", [change], detectedAt);
+    assert.equal(first.persisted, 1);
+    assert.equal(replay.persisted, 0);
+    assert.equal(replay.duplicate, 1);
+
+    const history = await storage.list({ prefix: "global_api_history_event:" });
+    assert.equal(history.size, 1);
+    const event = [...history.values()][0];
+    assert.equal(event.kind, "global");
+    assert.equal(event.endpoint, "labels_players");
+    assert.equal(event.detectedAt, detectedAt);
+    assert.equal(event.changes[0].before, "Old Label");
+    assert.equal(event.changes[0].after, "New Label");
+
+    const report = await gateway.runDailyTrackingReport();
+    assert.ok(["pending", "delivered"].includes(report.state));
+    const ownerMessages = mock.calls.filter((call) => call.channelId === OWNER_CHANNEL);
+    assert.ok(ownerMessages.length >= 1);
+    const allText = ownerMessages.map((call) => String(call.body?.content || messageText(call.body))).join("\n");
+    assert.match(allText, /Global API: 1/);
+    assert.match(allText, /labels_players/);
+    assert.match(allText, /Old Label/);
+    assert.match(allText, /New Label/);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
