@@ -7,7 +7,7 @@
 - Sửa renderer embed để không cắt giá trị dài hoặc các đoạn Unicode continuation; vẫn giữ giới hạn chia part ở tầng outbox. Tin v298 còn pending được giữ nguyên body/legacy rendering.
 - CI PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, syntax check, Wrangler local dry-run và repository-history secret scan đều thành công (test run [46613423763](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423763), secret scan [46613423856](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46613423856)). Wrangler bundle dry-run: 1269.59 KiB, gzip 272.28 KiB.
 - Sau deploy: 100% traffic xác nhận; 16 bindings (7 secret-text, 8 plain-text, 1 Durable Object namespace), namespace SQLite, class `DiscordGateway`, migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên. Không đọc/đổi secret value, không tạo namespace mới hoặc reset dữ liệu.
-- Telemetry query đúng version v300 trong cửa sổ đầu sau deploy chưa thấy event; cần theo dõi lượt Alarm/JS RPC và xác minh thông báo Discord thực tế. Chưa tuyên bố Discord E2E hoàn tất.
+- Lần truy vấn đầu theo version v300 chưa có event; truy vấn tiếp theo trong cửa sổ 10 phút ghi nhận 6 event gồm 1 Alarm, 1 Scheduled và 4 JS RPC, tất cả `outcome=ok`, 0 error event. Đây chỉ là xác nhận Worker/DO hoạt động; chưa tuyên bố Discord DM/owner E2E hoàn tất.
 - v299 và v298 vẫn còn trong lịch sử deployment để rollback nếu cần.
 
 ## 2026-12-01 — Triển khai production BOT-COC-LIO v299 (PR #8)
