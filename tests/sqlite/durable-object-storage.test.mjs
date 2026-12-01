@@ -231,4 +231,98 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
     expect(restored.registry.some((row) => row.path === "runtimeDiscoveredField.enabled")).toBe(true);
   });
 
+
+  it("migrates a pending v298 version-2 notification target into a durable single-part v3 cursor", async () => {
+    const instanceName = "sqlite-v298-outbox-migration-" + crypto.randomUUID();
+    const id = env.BOT_GATEWAY.idFromName(instanceName);
+    const stub = env.BOT_GATEWAY.get(id);
+    const outboxKey = "change_alert_outbox:1790000000000:aaaaaaaaaaaaaaaaaaaaaaaa";
+    const historyKey = "tracked_player_history:" + GUILD_ID + ":" + PLAYER_TAG;
+    const legacyContent = "v298 stored notification text — exact legacy content must remain intact.";
+    const now = Date.now();
+
+    await runInDurableObject(stub, async (instance, state) => {
+      await instance.setOwnerAccessGuildId(GUILD_ID);
+      const subscriber = {
+        userId: USER_ID,
+        username: "SQLite legacy subscriber",
+        displayName: "SQLite legacy subscriber",
+        locale: "en",
+        addedAt: now - 1000
+      };
+      await state.storage.put({
+        ["tracked_player:" + GUILD_ID + ":" + PLAYER_TAG]: {
+          tag: PLAYER_TAG,
+          name: "Legacy SQLite Player",
+          channelId: CHANNEL_ID,
+          locale: "en",
+          subscribers: [subscriber]
+        },
+        [historyKey]: [{
+          eventId: "aaaaaaaaaaaaaaaaaaaaaaaa",
+          outboxKey,
+          detectedAt: now - 500,
+          content: legacyContent,
+          changes: [{ key: "name", before: "Old", after: "New" }],
+          deliveryStatus: "pending"
+        }],
+        [outboxKey]: {
+          version: 2,
+          eventId: "aaaaaaaaaaaaaaaaaaaaaaaa",
+          nonce: "aaaaaaaaaaaaaaaaaaaaaaaa",
+          kind: "player",
+          guildId: GUILD_ID,
+          tag: PLAYER_TAG,
+          channelId: CHANNEL_ID,
+          locale: "en",
+          content: legacyContent,
+          changes: [{ key: "name", before: "Old", after: "New" }],
+          iconUrl: "",
+          targets: [{
+            id: "dm:" + USER_ID,
+            kind: "dm",
+            destinationId: USER_ID,
+            content: legacyContent,
+            iconUrl: "",
+            state: "pending",
+            attempts: 0,
+            nextAttemptAt: now + 60 * 60 * 1000,
+            leaseUntil: 0
+          }],
+          historyKey,
+          createdAt: now - 500,
+          attempts: 0,
+          state: "pending",
+          nextAttemptAt: 0,
+          leaseUntil: 0
+        }
+      });
+
+      const result = await instance.flushChangeNotificationOutbox();
+      expect(result.checked).toBeGreaterThanOrEqual(1);
+      const migrated = await state.storage.get(outboxKey);
+      expect(migrated?.version).toBe(3);
+      expect(migrated?.eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
+      expect(migrated?.targets).toHaveLength(1);
+      expect(migrated.targets[0].parts).toEqual([legacyContent]);
+      expect(migrated.targets[0].partIndex).toBe(0);
+      expect(migrated.targets[0].partCount).toBe(1);
+      expect(migrated.targets[0].legacySinglePart).toBe(true);
+      expect(migrated.targets[0].state).toBe("pending");
+      expect(migrated.targets[0].content).toBe(legacyContent);
+      expect(await state.storage.get(historyKey)).toHaveLength(1);
+    });
+
+    await evictDurableObject(stub);
+    const restored = await runInDurableObject(stub, async (_instance, state) => ({
+      outbox: await state.storage.get(outboxKey),
+      history: await state.storage.get(historyKey)
+    }));
+    expect(restored.outbox?.version).toBe(3);
+    expect(restored.outbox?.targets[0]?.parts).toEqual([legacyContent]);
+    expect(restored.outbox?.targets[0]?.partIndex).toBe(0);
+    expect(restored.history).toHaveLength(1);
+    expect(restored.history[0].eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
+  });
+
 });
