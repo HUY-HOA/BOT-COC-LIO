@@ -12,7 +12,8 @@
 - [x] Sửa capture CWL group: chỉ đánh dấu complete khi có rounds và clans; bỏ capture trùng War Log/Capital Raid cùng response page.
 - [x] Báo cáo CWL theo mùa: chờ group `ended`, đòi hỏi tất cả round/War Tag/war details đầy đủ; bảng điểm theo tổng sao và tổng phá hủy, đồng hạng khi hai tiêu chí bằng nhau; outbox riêng, multipart, retry và chống gửi trùng.
 - [x] Báo cáo Player/Clan theo tuần: nhóm theo từng Guild/đối tượng, đếm event/change, top field changes, 5 quan sát gần nhất; múi giờ Việt Nam; outbox multipart và retry cùng nonce sau restart.
-- [x] CI mới nhất tại commit `588356a30f9f8d312e6639159a79e81027c83ac5`: **67/67 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46549273691 (tests), 46549273517 (secret scan). Kiểm thử thêm báo cáo tuần retry cùng nonce sau restart, báo cáo CWL chỉ khi mùa và mọi trận kết thúc, cùng chu kỳ xóa/khôi phục schema.
+- [x] Dọn outbox báo cáo: giữ bản `delivered` 90 ngày; xóa theo batch/cursor cho daily, weekly Player/Clan và CWL; không xóa pending/retry hoặc active CWL; xử lý đúng biên phân trang khi tổng record đúng bằng kích thước batch.
+- [x] CI mới nhất tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`: **69/69 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46550048303 (tests), 46550048338 (secret scan).
 - [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.

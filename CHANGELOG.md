@@ -1,3 +1,9 @@
+## 2026-12-01 — Report outbox retention and bounded cleanup (feature branch only)
+
+- Bổ sung cleanup cho daily, weekly Player/Clan và CWL season report outbox: chỉ xóa record `delivered` quá 90 ngày; giữ pending/retry và CWL report đang được active pointer tham chiếu.
+- Cleanup giới hạn 50 record mỗi prefix mỗi alarm mặc định, cursor theo prefix; xử lý chính xác trường hợp trang cuối có đúng kích thước batch mà không lặp vô hạn.
+- CI tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`: **69/69 tests passed**, Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công (tests run 46550048303; secret scan run 46550048338).
+
 ## 2026-12-01 — CWL season and weekly Player/Clan reports (feature branch only)
 
 - Bổ sung báo cáo CWL theo mùa với gate `group.state === "ended"`, xác nhận mọi War Tag/war detail; tổng hợp roster, standings, từng round, kết quả và thống kê đòn đánh thành viên.
