@@ -2122,4 +2122,112 @@ test("Player Battle Log and League History retry transient API failures and pres
   }
 });
 
+
+test("unchanged API snapshots avoid repeated Durable Object SQLite writes", async () => {
+  const storage = new MemoryStorage();
+  let rowsWritten = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    rowsWritten += arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
+      ? Object.keys(key).length
+      : 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+
+  try {
+    const payload = {
+      items: [{ id: "stable-1", name: "Legend League", enabled: true }],
+      metadata: { count: 1, page: "first" }
+    };
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", payload, true);
+    const firstWriteCount = rowsWritten;
+    const headKey = "coc_api_snapshot:global:labels_players:head";
+    const firstHead = await storage.get(headKey);
+    assert.ok(firstWriteCount > 0);
+    assert.ok(firstHead?.currentVersion);
+
+    clock += 60 * 1000;
+    const repeated = await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", payload, true);
+    assert.equal(repeated.length, 0);
+    assert.equal(rowsWritten, firstWriteCount, "An unchanged response inside the heartbeat window must not write SQLite rows.");
+
+    clock += 5 * 60 * 1000;
+    await gateway.captureApiResponseSnapshot("global", "", "", "labels_players", payload, true);
+    const heartbeatHead = await storage.get(headKey);
+    assert.ok(rowsWritten > firstWriteCount, "The bounded five-minute heartbeat must still refresh discovery metadata.");
+    assert.ok(heartbeatHead.observedAt > firstHead.observedAt);
+
+    const afterHeartbeat = rowsWritten;
+    clock += 60 * 1000;
+    const changed = await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players",
+      { ...payload, metadata: { ...payload.metadata, count: 2 } },
+      true
+    );
+    assert.ok(changed.some((item) => item.key.includes("metadata.count")));
+    assert.ok(rowsWritten > afterHeartbeat, "A real API data change must still persist.");
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("removed API schema fields stop producing repeated registry writes after confirmation", async () => {
+  const storage = new MemoryStorage();
+  let rowsWritten = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    rowsWritten += arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
+      ? Object.keys(key).length
+      : 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+
+  try {
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players",
+      { stable: "kept", legacyField: "will disappear" },
+      true
+    );
+    clock += 1000;
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players",
+      { stable: "kept" },
+      true
+    );
+    clock += 1000;
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players",
+      { stable: "kept" },
+      true
+    );
+    const afterRemovalConfirmation = rowsWritten;
+    const registry = await storage.get("coc_api_snapshot:global:labels_players:fields");
+    const removed = registry.find((row) => row.path === "legacyField");
+    assert.ok(removed?.removedAt > 0);
+    assert.ok(removed.missingCount >= 2);
+
+    clock += 1000;
+    await gateway.captureApiResponseSnapshot(
+      "global", "", "", "labels_players",
+      { stable: "kept" },
+      true
+    );
+    assert.equal(
+      rowsWritten,
+      afterRemovalConfirmation,
+      "A confirmed removed field must not rewrite its registry row on every identical poll."
+    );
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 }

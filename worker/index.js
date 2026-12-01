@@ -16983,6 +16983,9 @@ var DiscordGateway = class extends DurableObject {
     }
 
     const now = Date.now();
+    // Durable Object SQLite free-tier writes are charged per row. Refresh discovery
+    // observations at a bounded cadence, not on every 15-second scheduler tick.
+    const metadataRefreshMs = 5 * 60 * 1000;
     const registry = await this.ctx.storage.get(registryKey);
     const rows = Array.isArray(registry) ? registry : [];
     const byPath = new Map(rows.filter((row) => row && typeof row.path === "string").map((row) => [row.path, {
@@ -17250,20 +17253,24 @@ var DiscordGateway = class extends DurableObject {
           if (!pendingById.has(event.eventKey)) pendingById.set(event.eventKey, event);
         }
         types.add(field.type);
+        const previousLastSeenAt = Number(prior.lastSeenAt || prior.firstSeenAt || 0);
+        const refreshObservation = previousVersion !== version ||
+          !Number.isFinite(previousLastSeenAt) || previousLastSeenAt <= 0 ||
+          now - previousLastSeenAt >= metadataRefreshMs;
         byPath.set(field.path, {
           ...prior,
           parentPath: prior.parentPath ?? field.parentPath,
           types: [...types].sort(),
           firstSeenAt: Number(prior.firstSeenAt || now),
-          lastSeenAt: now,
-          observations: Number(prior.observations || 0) + 1,
+          lastSeenAt: refreshObservation ? now : previousLastSeenAt,
+          observations: Math.max(1, Number(prior.observations || 1)) + (refreshObservation ? 1 : 0),
           missingCount: 0,
           removedAt: 0
         });
       }
     }
     for (const [path, prior] of byPath) {
-      if (observed.has(path)) continue;
+      if (observed.has(path) || Number(prior.removedAt || 0) > 0) continue;
       if (complete === true && (!prior.parentPath || observed.has(prior.parentPath))) {
         const missingCount = Number(prior.missingCount || 0) + 1;
         let removedAt = Number(prior.removedAt || 0);
@@ -17292,10 +17299,15 @@ var DiscordGateway = class extends DurableObject {
     const pendingBytes = encoder.encode(JSON.stringify(nextPending)).byteLength;
     if (pendingBytes > 220000) throw new RangeError("API pending-event queue exceeds the safe Durable Object storage budget; events were not discarded.");
 
-    const writeEntries = {
-      [registryKey]: nextRegistry,
-      [pendingKey]: nextPending
-    };
+    // Only write rows whose durable values actually changed. Identical API responses
+    // otherwise rewrote three SQLite rows per endpoint on every scheduler tick.
+    const writeEntries = {};
+    if (!Array.isArray(registry) || JSON.stringify(nextRegistry) !== JSON.stringify(rows)) {
+      writeEntries[registryKey] = nextRegistry;
+    }
+    if (!Array.isArray(pending) || JSON.stringify(nextPending) !== JSON.stringify(pendingEvents)) {
+      writeEntries[pendingKey] = nextPending;
+    }
     let newHead = previousHead || {};
     if (previousVersion !== version) {
       const chunkPrefix = root + ":v:" + version + ":";
@@ -17317,11 +17329,20 @@ var DiscordGateway = class extends DurableObject {
         complete: complete === true,
         observedAt: now
       };
+      writeEntries[headKey] = newHead;
     } else {
-      newHead = { ...previousHead, observedAt: now, complete: complete === true };
+      const lastObservedAt = Number(previousHead?.observedAt || 0);
+      const refreshHead = !Number.isFinite(lastObservedAt) || lastObservedAt <= 0 ||
+        now - lastObservedAt >= metadataRefreshMs ||
+        previousHead?.complete !== (complete === true);
+      if (refreshHead) {
+        newHead = { ...previousHead, observedAt: now, complete: complete === true };
+        writeEntries[headKey] = newHead;
+      }
     }
-    writeEntries[headKey] = newHead;
-    await this.ctx.storage.put(writeEntries);
+    if (Object.keys(writeEntries).length) {
+      await this.ctx.storage.put(writeEntries);
+    }
     if (previousVersion !== version) {
       const oldVersions = await this.ctx.storage.list({ prefix: root + ":v:" });
       const keep = new Set([version, previousVersion].filter(Boolean));
