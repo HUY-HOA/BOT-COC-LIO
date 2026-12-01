@@ -61,7 +61,12 @@ test('Components V2 notification renderer uses compact Section thumbnails instea
   assert.ok(body.includes('buildCocTextDisplay'));
   assert.ok(!body.includes('MEDIA_GALLERY'));
   assert.ok(body.includes('Notification part is empty'));
-  assert.ok(!body.includes('.slice(0,'));
+  assert.ok(body.includes("const before = body.slice(splitAt + 1, arrowAt).trim() || '—';"));
+  assert.ok(!body.includes("const before = body.slice(splitAt + 1, arrowAt).trim().slice"));
+  assert.ok(!body.includes("const after = (deltaAt >= 0 ? afterRaw.slice(0, deltaAt) : afterRaw).trim().slice"));
+  assert.ok(!body.includes("const delta = deltaAt >= 0 ? afterRaw.slice(deltaAt + deltaMarker.length).trim().slice"));
+  assert.ok(!body.includes("bodyText.slice(0,"));
+  assert.ok(!body.includes("notes.join(newline).slice("));
 });
 
 test('tracked text values are escaped without length truncation', () => {
