@@ -17254,8 +17254,9 @@ var DiscordGateway = class extends DurableObject {
         }
         types.add(field.type);
         const previousLastSeenAt = Number(prior.lastSeenAt || prior.firstSeenAt || 0);
-        const refreshObservation = !Number.isFinite(previousLastSeenAt) ||
-          previousLastSeenAt <= 0 || now - previousLastSeenAt >= metadataRefreshMs;
+        const refreshObservation = previousVersion !== version ||
+          !Number.isFinite(previousLastSeenAt) || previousLastSeenAt <= 0 ||
+          now - previousLastSeenAt >= metadataRefreshMs;
         byPath.set(field.path, {
           ...prior,
           parentPath: prior.parentPath ?? field.parentPath,
@@ -17328,6 +17329,7 @@ var DiscordGateway = class extends DurableObject {
         complete: complete === true,
         observedAt: now
       };
+      writeEntries[headKey] = newHead;
     } else {
       const lastObservedAt = Number(previousHead?.observedAt || 0);
       const refreshHead = !Number.isFinite(lastObservedAt) || lastObservedAt <= 0 ||
