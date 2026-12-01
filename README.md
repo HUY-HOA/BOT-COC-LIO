@@ -11,16 +11,17 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 ## Bản sao mã nguồn hiện tại
 
 - Worker: `bot-coc-lio`
-- Phiên bản Cloudflare đang chạy: **298**
-- Live Version ID: `66ea1ab6-a473-4b06-868d-e796c1670e19`
-- Live Deployment ID: `571e164a-f23a-4d40-aefb-aae8a5c63f58`
+- Phiên bản Cloudflare đang chạy: **299**
+- Live Version ID: `312fb7f0-24e1-46f7-aa26-1f527262d77b`
+- Live Deployment ID: `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57`
 - Tỷ lệ traffic đã xác minh: **100%**
-- Quy tắc chức năng: bot Discord chỉ theo dõi Player/Clan và gửi thông báo; tra cứu nằm trong web app.
-- Ngày cập nhật: 2026-11-30
-- `worker/index.js` là bundle Worker v298 đã triển khai, gồm tối ưu batch Player/Clan và Durable Object Storage. File là bundle JavaScript, không phải cấu trúc module nguồn ban đầu. Deployment hiện tại dùng chế độ DO immediate; v296 được giữ làm mốc hoàn nguyên. Telemetry sau cập nhật ghi nhận RPC/Alarm outcome ok trong cửa sổ kiểm tra ngắn; kiểm thử end-to-end trên Discord thật và đo đạc trước/sau vẫn còn thiếu.
-- File: [worker/index.js](worker/index.js)
+- Merge commit: `c67f1a0274bc42380f91d6487da3e232bece9691` (PR #8)
+- Ngày cập nhật: 2026-12-01
+- Worker v299 đưa nhánh theo dõi API diện rộng, schema diff, lịch sử sự kiện, CWL/War/Capital backfill và durable multipart outbox vào production. Durable Object `DiscordGateway`, SQLite namespace, migration tag `v1`, 16 bindings, compatibility date/flags, observability và Cron `*/1 * * * *` được giữ nguyên từ v298.
+- Kiểm tra sau triển khai: Cloudflare xác nhận v299 nhận 100% traffic; telemetry version-scoped ghi nhận Alarm/JS RPC thành công và không có error event trong cửa sổ quan sát ngắn. Cần tiếp tục giám sát live Clash API routes, Discord DM/owner delivery, API rate limit, queue lag và tài nguyên; test CI không thay thế E2E production.
+- `worker/index.js` là Worker bundle đã triển khai, không phải cấu trúc module nguồn ban đầu.
 
-`worker/index.js` là bản bundle JavaScript lấy từ Worker đang chạy trên Cloudflare, không phải cấu trúc file mã nguồn ban đầu theo từng module.
+[CHANGELOG.md](CHANGELOG.md) ghi lại deployment và các kiểm tra sau triển khai.
 
 ## Đặc tả tổng thể
 
