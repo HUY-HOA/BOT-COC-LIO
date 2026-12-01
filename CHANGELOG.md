@@ -6,9 +6,11 @@
 - Subscriber mới trên entity đang theo dõi có mốc nền riêng; event schema/API tồn tại trước thời điểm họ đăng ký không được gửi vào DM mới.
 - Chỉ gửi diff mới sau mốc theo dõi; sự kiện schema/API có thời điểm trước khi đăng ký entity/subscriber bị loại khỏi thông báo.
 - Pending DM thuộc phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy; lịch sử chỉ giữ vai trò tra cứu, không tự tạo thông báo phát lại.
+- Thêm mốc live bền vững `tracking_notifications_live_since`: entity chưa poll kể từ mốc này được baseline im lặng; outbox trước mốc được đánh dấu cancelled và xóa khỏi hàng đợi, không phát dồn sau khi hết quota.
 - DM dùng nội dung đã lọc theo subscriber thay vì dựng lại từ toàn bộ change list, bảo đảm preferences và mốc đăng ký có hiệu lực.
 - Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron bảo trì/health-check giảm từ mỗi phút xuống mỗi 5 phút (giảm 80% lượt chạy); Alarm tracking bình thường 60 giây khi Gateway online, 15 giây khi offline. Batch Player/Clan được giữ nguyên.
-- Cần CI và kiểm tra production sau merge; chưa triển khai Cloudflare trong bước cập nhật mã nguồn này.
+- Cloudflare production Cron đã được đổi từ `*/1` sang `*/5 * * * *` lúc `2026-12-01T18:28:34Z`; giữ nguyên namespace, SQLite và secrets.
+- Worker code PR #23 vẫn chưa merge/deploy; Worker production hiện v310. Cần CI, SQLite integration, Wrangler dry-run và kiểm tra quota/Discord thật trước khi phát hành v311.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
 
