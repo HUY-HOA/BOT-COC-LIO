@@ -18849,12 +18849,19 @@ var DiscordGateway = class extends DurableObject {
 
     lines.push("", isEnglish ? "GROUP STANDINGS" : "BẢNG TỔNG KẾT NHÓM");
     const standingsRows = [...standings.values()].sort((a, b) =>
-      b.stars - a.stars || b.destructionTotal - a.destructionTotal ||
-      b.wins - a.wins || a.name.localeCompare(b.name)
+      b.stars - a.stars || b.destructionTotal - a.destructionTotal || a.name.localeCompare(b.name)
     );
+    let previousRank = 0;
+    let previousStars = null;
+    let previousDestruction = null;
     for (let index = 0; index < standingsRows.length; index++) {
       const row = standingsRows[index];
-      lines.push((index + 1) + ". " + row.name + " (" + row.tag + ") | " +
+      const tiedWithPrevious = row.stars === previousStars && row.destructionTotal === previousDestruction;
+      const rank = tiedWithPrevious ? previousRank : index + 1;
+      previousRank = rank;
+      previousStars = row.stars;
+      previousDestruction = row.destructionTotal;
+      lines.push(rank + ". " + row.name + " (" + row.tag + ") | " +
         row.wins + "-" + row.losses + "-" + row.ties + " | " +
         (isEnglish ? "Stars " : "Sao ") + row.stars + " | " +
         (isEnglish ? "Total destruction " : "Tổng phá hủy ") + displayNumber(row.destructionTotal) + "%");

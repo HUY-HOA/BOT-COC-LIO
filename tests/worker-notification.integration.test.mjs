@@ -902,7 +902,7 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
     assert.equal(mock.calls.length, 1);
     assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
     const text = mock.calls[0].body.content;
-    assert.match(text, /WEEKLY PLAYER \\/ CLAN REPORT/);
+    assert.ok(text.includes("WEEKLY PLAYER / CLAN REPORT"));
     assert.match(text, /2026-11-30/);
     assert.match(text, /2026-12-06/);
     assert.match(text, /PLAYER.*Player Two/s);
