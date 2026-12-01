@@ -604,6 +604,7 @@ test("pending v298 legacy target migrates as one exact part without re-rendering
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "vi");
+    await gateway.getTrackingNotificationEpoch();
     const eventId = "0123456789abcdef01234567";
     const historyKey = "tracked_player_history:" + GUILD + ":" + PLAYER_TAG;
     const outboxKey = "change_alert_outbox:" + String(Date.now()).padStart(13, "0") + ":" + eventId;
@@ -2716,6 +2717,8 @@ test("DM delivery preserves the already-filtered per-subscriber notification bod
 test("a pending DM from before a user's re-subscription is cancelled, not replayed", async () => {
   const now = Date.now();
   const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await gateway.getTrackingNotificationEpoch();
   await storage.put("tracked_player:" + GUILD + ":" + PLAYER_TAG, {
     tag: PLAYER_TAG, name: "Re-subscribed Player", addedAt: now - 60000, lastPollAt: now - 5000,
     subscribers: [{ userId: SUBSCRIBER, displayName: "Subscriber", channelId: SUBSCRIBER_CHANNEL, locale: "vi", addedAt: now - 1000 }],
@@ -2731,7 +2734,6 @@ test("a pending DM from before a user's re-subscription is cancelled, not replay
 
   const mock = installDiscordMock();
   try {
-    const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
     await gateway.flushChangeNotificationOutbox();
     assert.equal(mock.calls.length, 0, "the stale event must not be sent to the re-subscribed user");
@@ -2779,6 +2781,7 @@ test("an old queued notification is cancelled when the tracked entity no longer 
   try {
     const gateway = await instantiateGateway(storage);
     await configureOwner(gateway, "en");
+    await gateway.getTrackingNotificationEpoch();
     const eventId = "abcdef0123456789abcdef01";
     const outboxKey = "change_alert_outbox:" + String(Date.now() - 10000).padStart(13, "0") + ":" + eventId;
     await storage.put(outboxKey, {
@@ -2864,6 +2867,19 @@ test("legacy empty Player and Clan snapshots are upgraded through a silent basel
   );
   const clans = await storage.get("tracked_clans");
   assert.equal(clans[GUILD]["#8VV"].notificationBaselinePending, true);
+});
+
+
+test("the live-notification epoch persists across Durable Object restarts", async () => {
+  const storage = new MemoryStorage();
+  const first = await instantiateGateway(storage);
+  const firstEpoch = await first.getTrackingNotificationEpoch();
+  assert.ok(Number.isSafeInteger(firstEpoch) && firstEpoch > 0);
+  assert.equal(await storage.get("tracking_notifications_live_since"), firstEpoch);
+
+  const restarted = await instantiateGateway(storage);
+  const secondEpoch = await restarted.getTrackingNotificationEpoch();
+  assert.equal(secondEpoch, firstEpoch, "restarts must not move the live boundary forward and discard new alerts");
 });
 
 }
