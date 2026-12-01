@@ -1,3 +1,13 @@
+## 2026-12-01 — Clan transition correctness and durable Player Battle Log archive (feature branch only)
+
+- Sửa Player snapshot: successful full profile không có trường `clan` được hiểu là hiện không thuộc Clan; regression test bao phủ Clan A → rời và Clan A → Clan B.
+- Thêm Battle Log archive bền vững theo Player ngoài cửa sổ 30 trận API gần đây; hash dedupe, first/last observed timestamps, cursor read API, retention mặc định 365 ngày và cleanup theo batch.
+- Thêm SQLite integration test cho rolling API window, duplicate observations, Available Loot, phân trang và phục hồi sau Durable Object eviction.
+- Thêm regression fixture v298 outbox v2 → v3, giữ nội dung DM/owner channel riêng biệt sau migration; test xác nhận không gửi sớm target chưa tới hạn.
+- CI code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests, 4/4 SQLite tests**, Worker syntax check và Wrangler local dry-run đạt; full-history secret scan cũng đạt (runs `46606170826`, `46606170703`).
+- Cập nhật PR #8, README, TODO, API_CATALOG và BOT_SPEC để ghi đúng code/test evidence và các gate còn thiếu.
+- **Không áp dụng production:** PR #8 vẫn Draft; Worker production vẫn v298, traffic 100%; không đổi DO namespace/SQLite, secrets, bindings, Cron hoặc Alarm. Live API, Discord thật, fixture SQLite production và resource/load tests vẫn phải nghiệm thu.
+
 ## 2026-12-01 — Xác nhận CI trên head tài liệu cuối (feature branch only)
 
 - Workflow [46604570473](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570473) trên head PR hiện tại trước ghi chú này: **74/74 regression tests**, **3/3 SQLite integration tests**, Worker syntax check và Wrangler local dry-run đều thành công.
