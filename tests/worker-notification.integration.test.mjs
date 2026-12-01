@@ -1948,6 +1948,9 @@ test("Clash API metrics aggregate normalized endpoint and preserve HTTP status b
       attempt: 2
     });
 
+    const flush = await gateway.flushApiMetricsBatch();
+    assert.equal(flush.state, "ok");
+    assert.equal(flush.flushed, 3);
     const stored = await storage.get("api_metrics_daily:2026-12-02");
     const endpoint = stored.services.coc.endpointMetrics["/players/{playerTag}/battlelog"];
     assert.ok(endpoint);
@@ -2488,5 +2491,134 @@ test("Gateway session sequence checkpoint cadence survives Durable Object restar
     Date.now = originalNow;
   }
 });
+
+
+test("API metrics buffer many request events into one durable SQLite write", async () => {
+  const storage = new MemoryStorage();
+  let metricRowWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    const keys = arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
+      ? Object.keys(key)
+      : [String(key)];
+    if (keys.some((item) => item.startsWith("api_metrics_daily:"))) metricRowWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  for (let index = 0; index < 120; index += 1) {
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%23" + (index % 2 === 0 ? "2PP" : "ABC") + "/battlelog?limit=10",
+      statusCode: index % 10 === 0 ? 429 : 200,
+      latencyMs: 25 + index,
+      retryAfterMs: index % 10 === 0 ? 3000 : 0,
+      attempt: index % 10 === 0 ? 2 : 1
+    });
+  }
+  assert.equal(metricRowWrites, 0, "recordApiMetric should only enqueue request telemetry.");
+  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+
+  const flushed = await gateway.flushApiMetricsBatch();
+  assert.equal(flushed.state, "ok");
+  assert.equal(flushed.flushed, 120);
+  assert.equal(flushed.days, 1);
+  assert.equal(metricRowWrites, 1, "A batch of 120 request metrics should create one SQLite row write.");
+
+  const stored = await storage.get("api_metrics_daily:2026-12-01");
+  const coc = stored.services.coc;
+  assert.equal(coc.requests, 120);
+  assert.equal(coc.successes, 108);
+  assert.equal(coc.rateLimited, 12);
+  assert.equal(coc.retries, 12);
+  assert.equal(coc.endpointMetrics["/players/{playerTag}/battlelog"].requests, 120);
+  assert.equal(coc.endpointMetrics["/players/{playerTag}/battlelog"].statusCodes["200"], 108);
+  assert.equal(coc.endpointMetrics["/players/{playerTag}/battlelog"].statusCodes["429"], 12);
+  assert.equal((await gateway.flushApiMetricsBatch()).state, "idle");
+  assert.equal(metricRowWrites, 1);
+});
+
+test("API metrics batch is requeued after a storage failure and retried without loss", async () => {
+  const storage = new MemoryStorage();
+  const originalPut = storage.put.bind(storage);
+  let failMetricsWrite = true;
+  storage.put = async function (key, value) {
+    const keys = arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
+      ? Object.keys(key)
+      : [String(key)];
+    if (failMetricsWrite && keys.some((item) => item.startsWith("api_metrics_daily:"))) {
+      throw new Error("simulated SQLite quota failure");
+    }
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  for (let index = 0; index < 5; index += 1) {
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%232PP",
+      statusCode: 200,
+      latencyMs: 10 + index
+    });
+  }
+  const deferred = await gateway.flushApiMetricsBatch();
+  assert.equal(deferred.state, "deferred");
+  assert.equal(deferred.pending, 5);
+  assert.equal(await storage.get("api_metrics_daily:2026-12-01"), undefined);
+
+  failMetricsWrite = false;
+  const retried = await gateway.flushApiMetricsBatch();
+  assert.equal(retried.state, "ok");
+  assert.equal(retried.flushed, 5);
+  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5);
+  assert.equal((await gateway.flushApiMetricsBatch()).state, "idle");
+});
+
+test("API metrics buffer is bounded and reports dropped diagnostic samples", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  for (let index = 0; index < 5003; index += 1) {
+    await gateway.recordApiMetric({
+      service: "coc",
+      endpoint: "/players/%232PP",
+      statusCode: 200,
+      latencyMs: 1
+    });
+  }
+  assert.equal(gateway.pendingApiMetrics.length, 5000);
+  assert.equal(gateway.apiMetricsDropped, 3);
+  const result = await gateway.flushApiMetricsBatch();
+  assert.equal(result.state, "ok");
+  assert.equal(result.flushed, 5000);
+  assert.equal(result.dropped, 3);
+  assert.equal((await storage.get("api_metrics_daily:2026-12-01")).services.coc.requests, 5000);
+  assert.equal(gateway.apiMetricsDropped, 0);
+});
+
+test("alarm flushes buffered API metrics and records the flush outcome", async () => {
+  const storage = new MemoryStorage();
+  storage.setAlarm = async () => {};
+  const gateway = await instantiateGateway(storage);
+  gateway.ensure = async () => ({ ready: true });
+  gateway.pollTrackedPlayers = async () => ({ checked: 0, notified: 0, total: 0 });
+  gateway.pollTracked = async () => ({ checked: 0, notified: 0, total: 0 });
+  gateway.flushChangeNotificationOutbox = async () => ({ checked: 0, delivered: 0 });
+  gateway.pollGlobalApiCatalogueBatch = async () => ({ state: "idle" });
+  gateway.runDailyTrackingReport = async () => ({ state: "idle" });
+  gateway.runWeeklyEntityTrackingReport = async () => ({ state: "idle" });
+  gateway.flushCwlSeasonReportOutbox = async () => ({ state: "idle" });
+  gateway.cleanupTrackingReportOutboxesBatch = async () => ({ scanned: 0, deleted: 0 });
+  await gateway.recordApiMetric({
+    service: "coc",
+    endpoint: "/players/%232PP",
+    statusCode: 200,
+    latencyMs: 20
+  });
+  await gateway.alarm();
+  const day = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  assert.equal((await storage.get("api_metrics_daily:" + day)).services.coc.requests, 1);
+  const alarmStatus = await storage.get("tracking_alarm_status");
+  assert.equal(alarmStatus.apiMetrics.state, "ok");
+  assert.equal(alarmStatus.apiMetrics.result.flushed, 1);
+});
+
 
 }
