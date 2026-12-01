@@ -1,11 +1,13 @@
-## 2026-12-01 — Ứng viên: phân loại biến động theo ngữ nghĩa dữ liệu
+## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
 
-- Thông báo Player/Clan giữ một dòng cho mỗi trường nhưng diễn giải chênh lệch riêng theo loại: cúp, cấp độ, thứ hạng, phần trăm, sao, quân cho/nhận, thành viên, chiến thắng/thất bại, điểm và trạng thái.
-- Cúp hiển thị tăng/giảm theo số lượng, kèm tỷ lệ biến động tương đối khi có mẫu số hợp lệ; cấp độ thể hiện số cấp tăng/giảm; thứ hạng tính đúng chiều tốt/xấu; phần trăm dùng điểm phần trăm.
-- Trạng thái boolean, phần tử mới/mở khóa và thay đổi chữ có chỉ báo riêng; không tự đánh giá mọi mức tăng là tiến bộ.
-- Giữ nguyên nhãn song ngữ, nhóm dữ liệu, Embed/icon, outbox, multipart, nonce/retry, bộ lọc DM/kênh chủ bot và Durable Object state.
-- Thêm regression tests cho cúp tăng/giảm, nâng cấp, thứ hạng, điểm phần trăm, quân cho và trạng thái bật.
-- Đây là ứng viên trên nhánh `feature/semantic-notification-format`; chỉ cập nhật trạng thái production sau khi CI và deploy được xác minh.
+- PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.
+- Worker bot-coc-lio lên Cloudflare version **310**: version ID dc056c33-b9fb-4596-848c-008266b94996; deployment ID 7a5e6eb2-e499-4e7e-8986-1699531ec685; xác nhận **100% traffic**.
+- Cúp thể hiện chiều tăng/giảm, độ lớn chênh lệch và tỷ lệ tương đối; nâng cấp thể hiện số cấp; thứ hạng tính đúng chiều cải thiện/tụt hạng; phần trăm dùng điểm phần trăm.
+- Sao, quân cho/nhận, thành viên, trận thắng/thua, điểm, lượt tấn công và trạng thái dùng đơn vị/chỉ báo riêng. Giá trị chữ thông thường giữ nguyên, không bị thêm hậu tố làm thay đổi dữ liệu gốc.
+- Giữ bố cục một dòng mỗi trường, song ngữ VI/EN, Embed/icon, nhóm dữ liệu, outbox, multipart, nonce/retry, bộ lọc DM/owner và Durable Object state.
+- CI PR #21: **96/96 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690048826; secret scan https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690047726).
+- Cloudflare xác nhận 16/16 bindings giữ nguyên, gồm 7 secret bindings; giữ nguyên lớp DiscordGateway, SQLite namespace, migration v1, compatibility date, usage model, observability và Cron */1 * * * *. Không reset namespace hoặc ghi đè secret values.
+- **Quota Free vẫn đang cạn:** telemetry ngày 01/12 ghi nhận 102.471 rows written so với giới hạn 100.000. Code v310 đã triển khai; chưa thể xác minh hoạt động storage và gửi Discord thật cho tới khi Cloudflare cấp lại allowance. Cron mỗi phút được giữ nguyên, nên bot sẽ tự tiếp tục lịch chạy khi quota phục hồi.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v309: chuẩn hóa thông báo song ngữ gọn
 
