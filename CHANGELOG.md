@@ -1,3 +1,12 @@
+## 2026-12-01 — Sửa và xác nhận migration outbox v298 trên SQLite (feature branch only)
+
+- Bổ sung integration test dựng record outbox v2 theo dạng v298 trong Durable Object SQLite cô lập, sau đó gọi pipeline thật để xác nhận lazy migration sang v3.
+- Test xác nhận content cũ được giữ nguyên thành một phần duy nhất, cursor ở phần 0, event/history không mất sau DO eviction/restart và target chưa tới hạn không bị gửi sớm.
+- Lượt CI sau sửa: [run 46604400027](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604400027) — **74/74 regression tests**, **3/3 SQLite integration tests**, syntax check và Wrangler local dry-run đều đạt.
+- Secret scan [run 46604399921](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604399921) đạt.
+- Lần CI trước test mới bị lỗi do test kỳ vọng `checked >= 1` trong khi target có `nextAttemptAt` ở tương lai; sửa kỳ vọng về không gửi sớm và kiểm tra trạng thái migration trực tiếp. Không cần sửa Worker runtime cho lỗi test này.
+- Đây vẫn là SQLite test cô lập bằng fixture, chưa phải phép thử trên SQLite production hoặc Discord thật. Production giữ v298; PR #8 vẫn Draft.
+
 ## 2026-12-01 — Xác nhận CI cuối sau cập nhật PR (feature branch only)
 
 - Validation run `46604022742`: **74/74** regression tests; **2/2** SQLite integration tests; Worker syntax check; Wrangler local dry-run — tất cả thành công.
