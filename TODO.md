@@ -5,7 +5,7 @@
 - PR [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) đã squash-merge vào `main`: `f0112a6327b2ef094abde8244efc354e678fe597`.
 - Worker `bot-coc-lio` đang chạy **v304**, version ID `4f79b7c0-bb0a-4ef3-a155-5fd04141518e`, deployment ID `e1c69413-a224-4c2d-920c-df77b42f2470`, **100% traffic**.
 - Source bundle: `worker/index.js`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
-- Endpoint mới: `GET /health/coc/coverage?days=7`, chủ bot truy cập bằng `BOT_CONTROL_SECRET`; tham số `days` từ 1 đến 30, mặc định 7.
+- Endpoint mới: `GET /health/coc/coverage?days=7`, chủ bot truy cập bằng `BOT_CONTROL_SECRET`; tham số `days` từ 1 đến 30, mặc định 7. Header xác thực: `X-Bot-Control: <BOT_CONTROL_SECRET>`; không truyền secret qua query string.
 - Endpoint tổng hợp metrics Durable Object đã lưu cho 35 operation trong API catalogue, thể hiện observed/not_observed/manual_only, số request, success/error, 429, retry, latency và HTTP status. Đây là số liệu đã quan sát, không tự kiểm tra permission live.
 - Chỉ đọc metrics đã có, **không phát sinh request tới Supercell API**, không thay snapshot, event history hoặc SQLite records.
 - Ghi chú phân loại: `not_observed` nghĩa là không có request metric trong cửa sổ đã chọn, không có nghĩa route không được hỗ trợ; năm loại ranking chia sẻ một metric template; `POST /players/{playerTag}/verifytoken` chỉ dùng thủ công.
