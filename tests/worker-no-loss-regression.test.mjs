@@ -264,7 +264,8 @@ test('new tracking uses a silent baseline and suppresses changes observed before
     assert.ok(poller.includes('filterTrackingChangesAfter'));
     assert.ok(poller.includes('subscriberBaselineChanges'));
   }
-  assert.ok(source.includes('const localizedContent = person.content;'));
+  assert.ok(source.includes('const localizedContent = person.preRendered === true'));
+  assert.ok(source.includes('!Array.isArray(target.parts) && !String(target.content || "").trim()'));
   assert.ok(source.includes('itemCreatedAt >= Number(subscriber.addedAt || 0)'));
 });
 

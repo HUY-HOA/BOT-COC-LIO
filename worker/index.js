@@ -16556,7 +16556,10 @@ var DiscordGateway = class extends DurableObject {
           if (!stillSubscribed) {
             target.state = "cancelled";
             itemChanged = true;
-          } else if (!Array.isArray(target.parts)) {
+          } else if (!Array.isArray(target.parts) && !String(target.content || "").trim()) {
+            // Older pending records may not contain a rendered target body. Rebuild only
+            // those legacy targets; current outbox content is immutable after enqueue so
+            // subscriber filtering cannot be undone during delivery.
             const subscriber = activeSubscribers.find((entry) => entry.userId === destinationId);
             const selectedChanges = filterTrackingChangesForSubscriber(notificationChanges, subscriber, item.kind === "clan");
             if (!subscriber || !selectedChanges.length) {
