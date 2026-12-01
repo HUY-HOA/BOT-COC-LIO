@@ -5769,32 +5769,141 @@ function splitTrackingChangesIntoBatches(changes, batchSize = 100) {
 }
 __name(splitTrackingChangesIntoBatches, "splitTrackingChangesIntoBatches");
 
-function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes, locale = "vi" } = {}) {
-  const language = String(locale).toLowerCase().startsWith("en") ? "en" : "vi";
-  const tag = normalizePlayerTag(playerTag);
-  const name = safeDiscordText(playerName || tag || (language === "en" ? "Unknown player" : "Ng\u01B0\u1EDDi ch\u01A1i ch\u01B0a r\xF5"));
-  const lines = [language === "en" ? "\u{1F514} **Player data changed: " + name + " (" + tag + ")**" : "\u{1F514} **D\u1EEF li\u1EC7u ng\u01B0\u1EDDi ch\u01A1i thay \u0111\u1ED5i: " + name + " (" + tag + ")**"];
-  for (const change of Array.isArray(changes) ? changes : []) {
-    let selectedLabel = language === "en" ? change.labelEn : change.labelVi;
-    if (language !== "en" && String(change.key || "").startsWith("achievements.")) {
-      const labelParts = String(selectedLabel || "").split(" \u2022 ");
-      if (labelParts.length >= 2) {
-        const achievementName = String(change.achievementName || labelParts[1]).trim();
-        labelParts[1] = localizePlayerAchievementName(achievementName, "vi");
-        selectedLabel = labelParts.join(" \u2022 ");
-      }
-    }
-    const label = safeDiscordText(selectedLabel);
-    const beforeText = displayValue2(change.before, change.type, language);
-    const afterText = displayValue2(change.after, change.type, language);
-    const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
-    lines.push("\u2022 " + label + ": " + beforeText + " \u2192 " + afterText + (deltaText ? " | Chênh lệch: " + deltaText : ""));
+
+function formatBilingualReportText(vietnamese, english) {
+  const vi = String(vietnamese ?? "").trim(), en = String(english ?? "").trim();
+  if (!vi) return en;
+  if (!en || vi === en) return vi;
+  const vb = vi.match(/^\*\*(.*?)\*\*$/), eb = en.match(/^\*\*(.*?)\*\*$/);
+  if (vb && eb) return "**" + vb[1].trim() + " / " + eb[1].trim() + "**";
+  const vBullet = vi.startsWith("• "), eBullet = en.startsWith("• ");
+  const left = vBullet ? vi.slice(2) : vi, right = eBullet ? en.slice(2) : en;
+  const prefix = vBullet && eBullet ? "• " : "";
+  if (left.endsWith(":") && right.endsWith(":")) {
+    return prefix + left.slice(0,-1).trim() + " / " + right.slice(0,-1).trim() + ":";
   }
-  const content = lines.join("\n");
-  return content;
+  return prefix + left + " / " + right;
+}
+__name(formatBilingualReportText, "formatBilingualReportText");
+
+function humanizeNotificationKey(value) {
+  const raw = String(value ?? "").trim();
+  const spaced = raw.replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/[._-]+/g," ").replace(/\s+/g," ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase()+spaced.slice(1) : "Data field";
+}
+__name(humanizeNotificationKey, "humanizeNotificationKey");
+
+function getBilingualNotificationLabel(change = {}) {
+  const key = String(change.key || ""), compact = key.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const dictionary = [
+    ["FIELDDISCOVERED","Trường dữ liệu mới được phát hiện","New API field detected"],
+    ["FIELDREMOVED","Trường dữ liệu đã bị gỡ","API field removed"],
+    ["FIELDTYPECHANGED","Kiểu dữ liệu API thay đổi","API field type changed"],
+    ["RANKCHANGED","Thứ hạng thay đổi","Ranking changed"]
+  ];
+  const pair = dictionary.find(([token]) => compact.includes(token));
+  const fallbackEn = humanizeNotificationKey(key);
+  let vi = String(change.labelVi || "").trim(), en = String(change.labelEn || "").trim();
+  if (!vi || vi === key) vi = pair?.[1] || ("Trường dữ liệu: " + fallbackEn);
+  if (!en || en === key) en = pair?.[2] || fallbackEn;
+  return {vi,en};
+}
+__name(getBilingualNotificationLabel, "getBilingualNotificationLabel");
+
+function formatTrackingNotificationValue(value, maxLength = 180) {
+  const flatten = (item, depth=0) => {
+    if (item===undefined || item===null || item==="") return "—";
+    if (depth>3) return "…";
+    if (Array.isArray(item)) return item.map(x=>flatten(x,depth+1)).join(", ") || "—";
+    if (typeof item==="object") return Object.entries(item).map(([k,v])=>humanizeNotificationKey(k)+": "+flatten(v,depth+1)).join("; ") || "—";
+    if (typeof item==="boolean") return item ? "Có / Yes" : "Không / No";
+    return String(item);
+  };
+  const raw=flatten(value).replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().replace(/@/g,"@\u200b");
+  return escapeTrackingFieldText(raw.slice(0,Math.max(1,Number(maxLength)||180)));
+}
+__name(formatTrackingNotificationValue, "formatTrackingNotificationValue");
+
+function humanizeClashApiEndpoint(endpoint) {
+  const raw=String(endpoint||"").trim(), normalized=raw.toLowerCase().replace(/\/+$/,"");
+  const known=[
+    [/^\/players\/\{playertag\}\/battlelog$/,"Nhật ký chiến đấu / Player battle log"],
+    [/^\/players\/\{playertag\}\/leaguehistory$/,"Lịch sử giải đấu / Player league history"],
+    [/^\/players\/\{playertag\}$/,"Hồ sơ người chơi / Player profile"],
+    [/^\/clans\/\{clantag\}\/members$/,"Danh sách thành viên / Clan member list"],
+    [/^\/clans\/\{clantag\}\/currentwar$/,"Trận chiến hiện tại / Current war"],
+    [/^\/clans\/\{clantag\}\/warlog$/,"Nhật ký chiến tranh / Clan war log"],
+    [/^\/clans\/\{clantag\}\/capitalraidseasons$/,"Mùa Đột kích Thủ đô / Capital Raid seasons"],
+    [/^\/clans\/\{clantag\}$/,"Hồ sơ hội / Clan profile"]
+  ];
+  for(const [pattern,label] of known) if(pattern.test(normalized)) return label;
+  const cleaned=raw.replace(/^\/v\d+\//i,"").replace(/\{([^}]+)\}/g,"$1").split("/").filter(Boolean)
+    .map(p=>p.replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/[-_]+/g," ")).join(" › ");
+  return cleaned ? "API: "+cleaned : "Clash API";
+}
+__name(humanizeClashApiEndpoint, "humanizeClashApiEndpoint");
+
+function formatTrackingChangeValue(change,value,isClan,locale) {
+  if(value===undefined||value===null||value==="") return "—";
+  if(typeof value==="object") return formatTrackingNotificationValue(value,180);
+  const rendered=isClan ? displayValue3(value,change.type,locale,change.key) : displayValue2(value,change.type,locale);
+  return escapeTrackingFieldText(String(rendered));
+}
+__name(formatTrackingChangeValue, "formatTrackingChangeValue");
+
+function buildStructuredTrackingNotification({kind="player",name="",tag="",changes=[]}={}) {
+  const isClan=kind==="clan", items=Array.isArray(changes)?changes.filter(x=>x&&typeof x==="object"):[];
+  const safeName=escapeTrackingFieldText(String(name||(isClan?"Hội chưa rõ / Unknown clan":"Người chơi chưa rõ / Unknown player")));
+  const safeTag=escapeTrackingFieldText(String(tag||"—"));
+  const lines=[
+    "🔔 "+safeName,
+    isClan?"**Mã hội / Clan ID:** "+safeTag:"**Mã người chơi / Player ID:** "+safeTag,
+    "**Số mục thay đổi / Changed fields:** "+items.length
+  ];
+  const order=["war","capital","heroes","magic","army","resources","trophies","village","achievements","clan"];
+  const headings={
+    war:"⚔️ **CHIẾN TRANH / WAR**",capital:"🏛️ **THỦ ĐÔ / CAPITAL**",heroes:"🦸 **ANH HÙNG / HEROES**",
+    magic:"✨ **THẦN CHÚ / SPELLS**",army:"🪖 **QUÂN ĐỘI / ARMY**",resources:"💰 **TÀI NGUYÊN / RESOURCES**",
+    trophies:"🏆 **CÚP & GIẢI ĐẤU / TROPHIES & LEAGUES**",village:"🏡 **THÔNG TIN LÀNG / VILLAGE PROFILE**",
+    achievements:"🎖️ **THÀNH TỰU / ACHIEVEMENTS**",clan:"🛡️ **HỘI / CLAN**"
+  };
+  const groups=new Map();
+  for(const change of items) {
+    const category=trackingChangeCategory(change,isClan)||(isClan?"clan":"village");
+    if(!groups.has(category)) groups.set(category,[]);
+    groups.get(category).push(change);
+  }
+  for(const [category,group] of [...groups.entries()].sort((a,b)=>{
+    const x=order.indexOf(a[0]),y=order.indexOf(b[0]); return (x<0?999:x)-(y<0?999:y);
+  })) {
+    lines.push("","────────────────────────",headings[category]||headings[isClan?"clan":"village"]);
+    for(const change of group) {
+      const label=getBilingualNotificationLabel(change), labelText=label.vi===label.en?label.vi:label.vi+" / "+label.en;
+      const before=formatTrackingChangeValue(change,change.before,isClan,"vi");
+      const after=formatTrackingChangeValue(change,change.after,isClan,"vi");
+      lines.push("• **"+escapeTrackingFieldText(labelText)+"**");
+      lines.push("  **Cũ / Before:** "+before);
+      lines.push("  **Mới / After:** "+after);
+      if(change.type==="number"||(typeof change.before==="number"&&typeof change.after==="number")) {
+        const oldN=Number(change.before),newN=Number(change.after);
+        if(Number.isFinite(oldN)&&Number.isFinite(newN)) {
+          const delta=newN-oldN, formatted=(delta>0?"+":"")+delta.toLocaleString("en-US",{maximumFractionDigits:2});
+          lines.push("  **Chênh lệch / Difference:** "+(delta===0?"0 (Không đổi / No change)":formatted));
+        }
+      }
+      lines.push("");
+    }
+  }
+  return lines.join("\n");
+}
+__name(buildStructuredTrackingNotification, "buildStructuredTrackingNotification");
+
+function buildTrackedPlayerNotificationContent({ playerName, playerTag, changes, locale = "vi" } = {}) {
+  const tag=normalizePlayerTag(playerTag)||"—";
+  const name=safeDiscordText(playerName||tag||"Người chơi chưa rõ / Unknown player");
+  return buildStructuredTrackingNotification({kind:"player",name,tag,changes});
 }
 __name(buildTrackedPlayerNotificationContent, "buildTrackedPlayerNotificationContent");
-
 // src/tracked_players_helpers.js
 function isRecord13(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -6957,25 +7066,11 @@ function safeDiscordText2(value) {
 }
 __name(safeDiscordText2, "safeDiscordText");
 function buildTrackedClanNotificationContent({ clanName, clanTag, changes, locale = "vi" } = {}) {
-  const language = String(locale).toLowerCase().startsWith("en") ? "en" : "vi";
-  const tag = String(clanTag || "").slice(0, 20);
-  const name = safeDiscordText2(clanName || tag || (language === "en" ? "Unknown clan" : "H\u1ED9i ch\u01B0a r\xF5"));
-  const title = language === "en" ? "\u{1F514} **Clan data changed: " + name + " (" + tag + ")**" : "\u{1F514} **D\u1EEF li\u1EC7u H\u1ED9i thay \u0111\u1ED5i: " + name + " (" + tag + ")**";
-  const lines = [title];
-  for (const change of Array.isArray(changes) ? changes : []) {
-    const label = escapeTrackingFieldText(language === "en" ? change.labelEn : change.labelVi);
-    const beforeValue = displayValue3(change.before, change.type, language, change.key);
-    const afterValue = displayValue3(change.after, change.type, language, change.key);
-    const before = change.type === "text" ? escapeTrackingFieldText(beforeValue) : beforeValue;
-    const after = change.type === "text" ? escapeTrackingFieldText(afterValue) : afterValue;
-    const deltaText = change.type === "number" ? formatNumericDelta(change.before, change.after, language) : "";
-    lines.push("\u2022 " + label + ": " + before + " \u2192 " + after + (deltaText ? " | Chênh lệch: " + deltaText : ""));
-  }
-  const content = lines.join("\n");
-  return content;
+  const tag=String(clanTag||"—").trim().slice(0,20)||"—";
+  const name=safeDiscordText2(clanName||tag||"Hội chưa rõ / Unknown clan");
+  return buildStructuredTrackingNotification({kind:"clan",name,tag,changes});
 }
 __name(buildTrackedClanNotificationContent, "buildTrackedClanNotificationContent");
-
 // src/search_history.js
 var MAX_SEARCH_HISTORY_ITEMS = 25;
 function normalizeSearchHistoryItem(item) {
@@ -9818,21 +9913,17 @@ __name(formatDiagnosticAge, "formatDiagnosticAge");
 
 // src/guild_member_notifications.js
 var USER_ID_PATTERN5 = /^\d{16,22}$/;
-function buildGuildMemberNotificationContent(event, userId, locale = "vi") {
-  const id = String(userId || "").trim();
-  if (!USER_ID_PATTERN5.test(id)) return "";
-  const english = String(locale || "vi").toLowerCase().startsWith("en");
-  const mention = "<@" + id + ">";
-  if (event === "join") {
-    return english ? "Welcome " + mention + " to the server!" : "Ch\xE0o m\u1EEBng " + mention + " \u0111\u1EBFn v\u1EDBi m\xE1y ch\u1EE7!";
-  }
-  if (event === "leave") {
-    return english ? "Member " + mention + " has left the server." : "Th\xE0nh vi\xEAn " + mention + " \u0111\xE3 r\u1EDDi m\xE1y ch\u1EE7.";
-  }
+function buildGuildMemberNotificationContent(event,userId,locale="vi") {
+  const id=String(userId||"").trim();
+  if(!USER_ID_PATTERN5.test(id)) return "";
+  const mention="<@"+id+">";
+  if(event==="join") return "👋 **THÀNH VIÊN MỚI / NEW MEMBER**\n**Thành viên / Member:** "+mention+
+    "\n**Sự kiện / Event:** Đã tham gia máy chủ / Joined the server";
+  if(event==="leave") return "👋 **THÀNH VIÊN RỜI MÁY CHỦ / MEMBER LEFT**\n**Thành viên / Member:** "+mention+
+    "\n**Sự kiện / Event:** Đã rời máy chủ / Left the server";
   return "";
 }
 __name(buildGuildMemberNotificationContent, "buildGuildMemberNotificationContent");
-
 // src/index.js
 var API = "https://discord.com/api/v10";
 var GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -12637,89 +12728,28 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
 function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {
-  const raw = String(content ?? "").replace(/\r\n?/g, "\n").trim();
-  if (!raw) throw new TypeError("Notification part is empty.");
-
-  const sourceLines = raw.split("\n");
-  const rawHeading = String(sourceLines.shift() || "").trim();
-  const heading = rawHeading
-    .replace(/^🔔\s*/, "")
-    .replace(/^\*\*/, "")
-    .replace(/\*\*$/, "")
-    .trim();
-  const isClan = kind === "clan";
-  const preserveDiscordText = (value) => String(value ?? "")
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/@/g, "@\u200b");
-  const authorName = String(heading || (
-    isClan ? "HỘI thay đổi dữ liệu (" + String(tag || "") + ")" :
-      "Người chơi thay đổi dữ liệu (" + String(tag || "") + ")"
-  ))
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/@/g, "@\u200b")
-    .slice(0, 256);
-
-  const descriptionLines = [];
-  for (const rawLine of sourceLines) {
-    const line = String(rawLine || "").trim();
-    if (!line) {
-      if (descriptionLines.length && descriptionLines[descriptionLines.length - 1] !== "") descriptionLines.push("");
-      continue;
-    }
-    const bullet = line.match(/^[•*\-]\s*(.*)$/);
-    if (!bullet) {
-      descriptionLines.push(preserveDiscordText(line));
-      continue;
-    }
-
-    const body = bullet[1].trim();
-    const colon = body.indexOf(":");
-    const arrow = colon >= 0 ? body.indexOf("→", colon + 1) : -1;
-    if (colon <= 0 || arrow <= colon) {
-      descriptionLines.push("• " + preserveDiscordText(body));
-      continue;
-    }
-
-    const label = safeDiscordText(body.slice(0, colon).trim()).slice(0, 180);
-    const before = preserveDiscordText(body.slice(colon + 1, arrow).trim());
-    let afterRaw = body.slice(arrow + 1).trim();
-    let delta = "";
-    let deltaLabel = "";
-    for (const marker of [" | Chênh lệch:", " | Delta:", " | Difference:"]) {
-      const position = afterRaw.lastIndexOf(marker);
-      if (position >= 0 && position + marker.length > deltaLabel.length) {
-        delta = preserveDiscordText(afterRaw.slice(position + marker.length).trim());
-        deltaLabel = marker.includes("Chênh lệch") ? "Chênh lệch" : marker.includes("Delta") ? "Delta" : "Difference";
-        afterRaw = afterRaw.slice(0, position).trim();
-      }
-    }
-    const after = preserveDiscordText(afterRaw);
-    descriptionLines.push("• **" + label + "**\n  " + before + " → " + after +
-      (delta ? "\n  " + deltaLabel + ": " + delta : ""));
-  }
-
-  const description = descriptionLines.join("\n").trim() ||
-    (isClan ? "Không có chi tiết thay đổi bổ sung." : "Không có chi tiết thay đổi bổ sung.");
-  if (description.length > 4000) throw new RangeError("Notification embed description exceeds Discord's 4000-character limit.");
-
-  const icon = squareImageUrl(safeTrackingIconUrl(iconUrl), 96);
-  const embed = {
-    author: {
-      name: authorName,
-      ...(icon ? { icon_url: icon } : {})
-    },
-    description,
-    color: 0x00FF00,
-    footer: { text: "BOT-COC-LIO • Clash of Clans" }
+  const raw=String(content??"").replace(/\r\n?/g,"\n").trim();
+  if(!raw) throw new TypeError("Notification part is empty.");
+  const lines=raw.split("\n");
+  const heading=String(lines.shift()||"").trim().replace(/^🔔\s*/,"").replace(/^\*\*/,"").replace(/\*\*$/,"").trim();
+  const isClan=kind==="clan";
+  const safe=(value)=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().replace(/@/g,"@\u200b");
+  const description=lines.map(line=>line.trimEnd()).join("\n").trim()||
+    "Không có chi tiết thay đổi bổ sung / No additional change details.";
+  if(description.length>4000) throw new RangeError("Notification embed description exceeds Discord's 4000-character limit.");
+  const icon=squareImageUrl(safeTrackingIconUrl(iconUrl),96);
+  return {
+    embeds:[{
+      author:{name:safe(heading||(isClan?"Hội / Clan":"Người chơi / Player")).slice(0,256),...(icon?{icon_url:icon}:{})},
+      title:isClan?"🛡️ CẬP NHẬT HỘI / CLAN UPDATE":"🏡 CẬP NHẬT LÀNG / VILLAGE UPDATE",
+      description,color:0x2ECC71,
+      footer:{text:"BOT-COC-LIO • Clash of Clans • Song ngữ / Bilingual"},
+      timestamp:new Date().toISOString()
+    }],
+    allowed_mentions:{parse:[]}
   };
-  return { embeds: [embed], allowed_mentions: { parse: [] } };
 }
 __name(buildTrackingChangeMessage, "buildTrackingChangeMessage");
-
 async function discord(env, path, method = "GET", body, reason, metricTarget = null) {
   try {
     return await requestDiscordJson({
@@ -18913,33 +18943,31 @@ var DiscordGateway = class extends DurableObject {
       const apiRetryCount = Number(apiMetrics?.retries || 0);
 
       const lines = [
-        isEnglish ? "📊 **BOT-COC-LIO | DAILY TRACKING REPORT**"
-          : "📊 **BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY**",
+        formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY**", "📊 **BOT-COC-LIO | DAILY TRACKING REPORT**"),
         isEnglish ? "📅 **Date:** " + reportDay + " (Asia/Ho_Chi_Minh)"
           : "📅 **Ngày:** " + reportDay + " (giờ Việt Nam)",
         "",
-        isEnglish ? "**OVERVIEW**" : "**TỔNG QUAN**",
-        (isEnglish ? "• Events: " : "• Sự kiện: ") + collected.length,
-        (isEnglish ? "• Players: " : "• Người chơi: ") + playerEvents,
-        (isEnglish ? "• Clans: " : "• Clan: ") + clanEvents,
-        (isEnglish ? "• Global API: " : "• API toàn cục: ") + globalApiEvents,
-        (isEnglish ? "• Total changes: " : "• Tổng thay đổi: ") + changeCount,
+        formatBilingualReportText("**TỔNG QUAN**", "**OVERVIEW**"),
+        (formatBilingualReportText("• Sự kiện: ", "• Events: ")) + collected.length,
+        (formatBilingualReportText("• Người chơi: ", "• Players: ")) + playerEvents,
+        (formatBilingualReportText("• Clan: ", "• Clans: ")) + clanEvents,
+        (formatBilingualReportText("• API toàn cục: ", "• Global API: ")) + globalApiEvents,
+        (formatBilingualReportText("• Tổng thay đổi: ", "• Total changes: ")) + changeCount,
         "",
-        isEnglish ? "**API SCHEMA & RANKING**" : "**SCHEMA API & XẾP HẠNG**",
-        (isEnglish ? "• Schema changes: " : "• Thay đổi schema: ") + schemaChangeCount,
-        (isEnglish ? "• Ranking changes: " : "• Thay đổi thứ hạng: ") + rankChangeCount,
+        formatBilingualReportText("**SCHEMA API & XẾP HẠNG**", "**API SCHEMA & RANKING**"),
+        (formatBilingualReportText("• Thay đổi schema: ", "• Schema changes: ")) + schemaChangeCount,
+        (formatBilingualReportText("• Thay đổi thứ hạng: ", "• Ranking changes: ")) + rankChangeCount,
         "",
-        isEnglish ? "**CLASH API ACTIVITY**" : "**HOẠT ĐỘNG CLASH API**",
+        formatBilingualReportText("**HOẠT ĐỘNG CLASH API**", "**CLASH API ACTIVITY**"),
         ...(apiMetrics ? [
-          (isEnglish ? "• Requests: " : "• Yêu cầu: ") + apiRequestCount,
-          (isEnglish ? "• Success: " : "• Thành công: ") + apiSuccessCount,
-          (isEnglish ? "• Errors: " : "• Lỗi: ") + apiFailureCount,
-          (isEnglish ? "• HTTP 429: " : "• Bị giới hạn 429: ") + apiRateLimitCount,
-          (isEnglish ? "• Timeouts: " : "• Timeout: ") + apiTimeoutCount,
-          (isEnglish ? "• Retries: " : "• Thử lại: ") + apiRetryCount
+          (formatBilingualReportText("• Yêu cầu: ", "• Requests: ")) + apiRequestCount,
+          (formatBilingualReportText("• Thành công: ", "• Success: ")) + apiSuccessCount,
+          (formatBilingualReportText("• Lỗi: ", "• Errors: ")) + apiFailureCount,
+          (formatBilingualReportText("• Bị giới hạn 429: ", "• HTTP 429: ")) + apiRateLimitCount,
+          (formatBilingualReportText("• Timeout: ", "• Timeouts: ")) + apiTimeoutCount,
+          (formatBilingualReportText("• Thử lại: ", "• Retries: ")) + apiRetryCount
         ] : [
-          isEnglish ? "• No Clash API request metrics were recorded for this day."
-            : "• Không có số liệu yêu cầu Clash API được ghi nhận trong ngày."
+          formatBilingualReportText("• Không có số liệu yêu cầu Clash API được ghi nhận trong ngày.", "• No Clash API request metrics were recorded for this day.")
         ])
       ];
       const endpointMetricRows = Object.entries(
@@ -18962,38 +18990,29 @@ var DiscordGateway = class extends DurableObject {
         .slice(0, 5);
       if (endpointMetricRows.length) {
         lines.push("");
-        lines.push(isEnglish ? "Top Clash API endpoints (requests / errors / 429 / avg ms):"
-          : "Endpoint Clash API nổi bật (yêu cầu / lỗi / 429 / ms trung bình):");
+        lines.push(formatBilingualReportText("Endpoint Clash API nổi bật (yêu cầu / lỗi / 429 / ms trung bình):", "Top Clash API endpoints (requests / errors / 429 / avg ms):"));
         for (const row of endpointMetricRows) {
           const statusSummary = Object.entries(row.statusCodes)
             .filter(([status, count]) => /^[0-9]{3}$/.test(status) && Number(count) > 0)
             .sort((left, right) => Number(left[0]) - Number(right[0]))
             .map(([status, count]) => status + "=" + count)
             .join(", ");
-          lines.push("- **" + row.endpoint + "**");
-          lines.push("  • " + (isEnglish ? "Requests: " : "Yêu cầu: ") + row.requests);
-          lines.push("  • " + (isEnglish ? "Errors: " : "Lỗi: ") + row.errors);
+          lines.push("- **" + humanizeClashApiEndpoint(row.endpoint) + "**");
+          lines.push("  • " + (formatBilingualReportText("Yêu cầu: ", "Requests: ")) + row.requests);
+          lines.push("  • " + (formatBilingualReportText("Lỗi: ", "Errors: ")) + row.errors);
           lines.push("  • 429: " + row.rateLimited);
-          lines.push("  • " + (isEnglish ? "Average latency: " : "Độ trễ trung bình: ") + Math.round(row.averageLatencyMs) + " ms");
+          lines.push("  • " + (formatBilingualReportText("Độ trễ trung bình: ", "Average latency: ")) + Math.round(row.averageLatencyMs) + " ms");
           if (statusSummary) lines.push("  • HTTP: " + statusSummary);
         }
       }
       if (!collected.length) {
         lines.push("");
-        lines.push(isEnglish ? "No tracked changes were recorded for this Vietnam-time day."
-          : "Không ghi nhận thay đổi theo dõi nào trong ngày theo giờ Việt Nam.");
+        lines.push(formatBilingualReportText("Không ghi nhận thay đổi theo dõi nào trong ngày theo giờ Việt Nam.", "No tracked changes were recorded for this Vietnam-time day."));
       } else {
-        const displayValue = (value) => {
-          if (value === undefined || value === null || value === "") return "—";
-          const raw = typeof value === "string" ? value : JSON.stringify(value);
-          return String(raw === undefined ? value : raw)
-            .replace(/[\u0000-\u001f\u007f]/g, " ")
-            .replace(/\s+/g, " ")
-            .replace(/@/g, "@\u200b");
-        };
+        const displayValue = (value,max=180) => formatTrackingNotificationValue(value,max);
         for (const event of collected) {
           const kindLabel = event.kind === "player" ? "👤 PLAYER" : event.kind === "clan" ? "🏰 CLAN" : "🌐 GLOBAL API";
-          const time = new Date(Number(event.detectedAt)).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
+          const time = new Date(Number(event.detectedAt)).toLocaleString("vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
             day: "2-digit",
             month: "2-digit",
@@ -19007,21 +19026,23 @@ var DiscordGateway = class extends DurableObject {
           const guild = displayValue(event.guildId || "—");
           const changes = Array.isArray(event.changes) ? event.changes : [];
           lines.push("");
+          lines.push("────────────────────────");
           lines.push("**" + kindLabel + " • " + displayValue(event.entityName || tag) + "**");
-          lines.push("• " + (isEnglish ? "Tag: " : "Thẻ: ") + tag);
-          lines.push("• Guild: " + guild);
-          lines.push("• " + (isEnglish ? "Time: " : "Thời gian: ") + time);
-          lines.push("• " + (isEnglish ? "Changes: " : "Số thay đổi: ") + changes.length);
+          lines.push("• " + (formatBilingualReportText("Thẻ: ", "Tag: ")) + tag);
+          lines.push("**Máy chủ / Guild ID:** " + guild);
+          lines.push("• " + (formatBilingualReportText("Thời gian: ", "Time: ")) + time);
+          lines.push("• " + (formatBilingualReportText("Số thay đổi: ", "Changes: ")) + changes.length);
           if (!changes.length) {
-            lines.push("  " + displayValue(event.content || (isEnglish ? "No change details stored." : "Không có chi tiết thay đổi.")));
+            lines.push("  " + displayValue(event.content || (formatBilingualReportText("Không có chi tiết thay đổi.", "No change details stored."))));
             continue;
           }
           for (const change of changes) {
             if (!change || typeof change !== "object") continue;
-            const label = isEnglish ? (change.labelEn || change.key || "API field") : (change.labelVi || change.key || "Trường API");
+            const label = getBilingualNotificationLabel(change);
+            const labelText = label.vi === label.en ? label.vi : label.vi + " / " + label.en;
             lines.push("- **" + displayValue(label) + "**");
-            lines.push("  • " + (isEnglish ? "Before: " : "Trước: ") + displayValue(change.before));
-            lines.push("  • " + (isEnglish ? "After: " : "Sau: ") + displayValue(change.after));
+            lines.push("  • " + (formatBilingualReportText("Trước: ", "Before: ")) + displayValue(change.before));
+            lines.push("  • " + (formatBilingualReportText("Sau: ", "After: ")) + displayValue(change.after));
           }
         }
       }
@@ -19272,10 +19293,10 @@ var DiscordGateway = class extends DurableObject {
       return String(Math.round(number * factor) / factor);
     };
     const resultLabel = (value) => {
-      if (value === "win") return isEnglish ? "WIN" : "THẮNG";
-      if (value === "lose") return isEnglish ? "LOSS" : "THUA";
-      if (value === "tie") return isEnglish ? "TIE" : "HÒA";
-      return isEnglish ? "UNKNOWN" : "CHƯA RÕ";
+      if (value === "win") return formatBilingualReportText("THẮNG", "WIN");
+      if (value === "lose") return formatBilingualReportText("THUA", "LOSS");
+      if (value === "tie") return formatBilingualReportText("HÒA", "TIE");
+      return formatBilingualReportText("CHƯA RÕ", "UNKNOWN");
     };
     const standings = new Map();
     for (const clan of group.clans) {
@@ -19387,30 +19408,30 @@ var DiscordGateway = class extends DurableObject {
     const trackedClan = group.clans.find((clan) => normalizeTag(clan?.tag) === clanTag);
     const trackedClanName = clean(input.clanName || trackedClan?.name || clanTag);
     const lines = [
-      isEnglish
-        ? "BOT-COC-LIO | CWL SEASON REPORT | " + season
-        : "BOT-COC-LIO | BÁO CÁO CWL THEO MÙA | " + season,
-      (isEnglish ? "Tracked Clan: " : "Clan theo dõi: ") + trackedClanName + " (" + clanTag + ")",
-      (isEnglish ? "Guild: " : "Guild: ") + guildId,
-      (isEnglish ? "Completed rounds: " : "Số vòng đã hoàn tất: ") + roundWarTags.length,
-      (isEnglish ? "Completed wars: " : "Số trận đã hoàn tất: ") + completedWars.length
+      "🏆 **BÁO CÁO CWL THEO MÙA / CWL SEASON REPORT**",
+      "**Mùa giải / Season:** " + season,
+      (formatBilingualReportText("Clan theo dõi: ", "Tracked Clan: ")) + trackedClanName + " (" + clanTag + ")",
+      (formatBilingualReportText("Guild: ", "Guild: ")) + guildId,
+      (formatBilingualReportText("Số vòng đã hoàn tất: ", "Completed rounds: ")) + roundWarTags.length,
+      (formatBilingualReportText("Số trận đã hoàn tất: ", "Completed wars: ")) + completedWars.length
     ];
 
-    lines.push("", isEnglish ? "GROUP CLANS AND ROSTERS" : "DANH SÁCH CLAN VÀ THÀNH VIÊN");
+    lines.push("", "────────────────────────", "**DANH SÁCH HỘI VÀ THÀNH VIÊN / GROUP CLANS AND ROSTERS**");
     for (const clan of group.clans) {
       const tag = normalizeTag(clan?.tag);
       if (!tag) continue;
       const members = Array.isArray(clan.members) ? clan.members : [];
       lines.push("- " + clean(clan.name) + " (" + tag + ") | " +
-        (isEnglish ? "Level " : "Cấp ") + clean(clan.clanLevel) + " | " +
-        (isEnglish ? "Members: " : "Thành viên: ") + members.length);
+        (formatBilingualReportText("Cấp ", "Level ")) + clean(clan.clanLevel) + " | " +
+        (formatBilingualReportText("Thành viên: ", "Members: ")) + members.length);
       for (const member of members) {
-        lines.push("  • " + clean(member?.name) + " (" + clean(member?.tag, 24) + ")" +
-          (member?.townHallLevel ? " | TH " + clean(member.townHallLevel, 4) : ""));
+        lines.push("  - **" + clean(member?.name) + "**");
+        lines.push("    **Mã người chơi / Player ID:** " + clean(member?.tag, 24));
+        if (member?.townHallLevel) lines.push("    **Nhà chính / Town Hall:** " + clean(member.townHallLevel, 4));
       }
     }
 
-    lines.push("", isEnglish ? "GROUP STANDINGS" : "BẢNG TỔNG KẾT NHÓM");
+    lines.push("", "────────────────────────", "**BẢNG XẾP HẠNG / GROUP STANDINGS**");
     const standingsRows = [...standings.values()].sort((a, b) =>
       b.stars - a.stars || b.destructionTotal - a.destructionTotal || a.name.localeCompare(b.name)
     );
@@ -19425,27 +19446,31 @@ var DiscordGateway = class extends DurableObject {
       previousStars = row.stars;
       previousDestruction = row.destructionTotal;
       lines.push(rank + ". " + row.name + " (" + row.tag + ") | " +
-        (isEnglish ? "Played " : "Trận ") + row.played + " | " +
+        (formatBilingualReportText("Trận ", "Played ")) + row.played + " | " +
         row.wins + "-" + row.losses + "-" + row.ties + " | " +
-        (isEnglish ? "Stars " : "Sao ") + row.stars + " | " +
-        (isEnglish ? "Attacks " : "Lượt đánh ") + row.attacks + " | " +
-        (isEnglish ? "Total destruction " : "Tổng phá hủy ") + displayNumber(row.destructionTotal) + "%");
+        (formatBilingualReportText("Sao ", "Stars ")) + row.stars + " | " +
+        (formatBilingualReportText("Lượt đánh ", "Attacks ")) + row.attacks + " | " +
+        (formatBilingualReportText("Tổng phá hủy ", "Total destruction ")) + displayNumber(row.destructionTotal) + "%");
     }
 
-    lines.push("", isEnglish ? "ROUND MATCHES AND RESULTS" : "CÁC VÒNG ĐẤU VÀ KẾT QUẢ");
+    lines.push("", "────────────────────────", "**CÁC VÒNG ĐẤU VÀ KẾT QUẢ / ROUND MATCHES AND RESULTS**");
     for (let roundIndex = 0; roundIndex < roundWarTags.length; roundIndex++) {
-      lines.push((isEnglish ? "Round " : "Vòng ") + (roundIndex + 1));
+      lines.push((formatBilingualReportText("Vòng ", "Round ")) + (roundIndex + 1));
       for (const warTag of roundWarTags[roundIndex]) {
         const war = warsByTag.get(warTag);
         const ownResult = matchResult(war);
-        lines.push("- " + warTag + " | " + clean(war.clan.name) + " (" + clean(war.clan.tag, 24) + ") " +
-          clean(war.clan.stars, 8) + "★ / " + clean(war.clan.destructionPercentage, 8) + "% : " +
-          clean(war.opponent.stars, 8) + "★ / " + clean(war.opponent.destructionPercentage, 8) + "% " +
-          clean(war.opponent.name) + " (" + clean(war.opponent.tag, 24) + ") | " + resultLabel(ownResult));
+        lines.push("• **" + clean(war.clan.name) + "**");
+        lines.push("  **Mã hội / Clan ID:** " + clean(war.clan.tag, 24));
+        lines.push("  **Tỷ số / Score:** " + clean(war.clan.stars, 8) + "★ — " + clean(war.opponent.stars, 8) + "★");
+        lines.push("  **Phá hủy / Destruction:** " + clean(war.clan.destructionPercentage, 8) + "% — " + clean(war.opponent.destructionPercentage, 8) + "%");
+        lines.push("• **Đối thủ / Opponent:** " + clean(war.opponent.name));
+        lines.push("  **Mã hội / Clan ID:** " + clean(war.opponent.tag, 24));
+        lines.push("  **Kết quả / Result:** " + resultLabel(ownResult));
+        lines.push("  **Mã trận / War ID:** " + warTag);
       }
     }
 
-    lines.push("", (isEnglish ? "TRACKED CLAN MEMBER PERFORMANCE — " : "THỐNG KÊ THÀNH VIÊN CLAN ĐANG THEO DÕI — ") + trackedClanName);
+    lines.push("", (formatBilingualReportText("THỐNG KÊ THÀNH VIÊN CLAN ĐANG THEO DÕI — ", "TRACKED CLAN MEMBER PERFORMANCE — ")) + trackedClanName);
     const memberRows = [...memberStats.values()].sort((a, b) =>
       b.stars - a.stars || b.attacks - a.attacks || a.name.localeCompare(b.name)
     );
@@ -19453,16 +19478,16 @@ var DiscordGateway = class extends DurableObject {
       const averageDamage = member.damageCount ? displayNumber(member.damageTotal / member.damageCount) + "%" : "—";
       lines.push("- " + member.name + " (" + member.tag + ")" +
         (member.townHall ? " | TH " + member.townHall : "") +
-        " | " + (isEnglish ? "Wars " : "Trận ") + member.wars +
-        " | " + (isEnglish ? "Attacks " : "Đánh ") + member.attacks +
-        " | " + (isEnglish ? "Stars " : "Sao ") + member.stars +
-        " | " + (isEnglish ? "3-star " : "3 sao ") + member.threeStars +
-        " | " + (isEnglish ? "Avg. damage " : "Phá hủy TB ") + averageDamage);
+        " | " + (formatBilingualReportText("Trận ", "Wars ")) + member.wars +
+        " | " + (formatBilingualReportText("Đánh ", "Attacks ")) + member.attacks +
+        " | " + (formatBilingualReportText("Sao ", "Stars ")) + member.stars +
+        " | " + (formatBilingualReportText("3 sao ", "3-star ")) + member.threeStars +
+        " | " + (formatBilingualReportText("Phá hủy TB ", "Avg. damage ")) + averageDamage);
       for (const attack of member.attackLog) {
-        lines.push("  • " + (isEnglish ? "War " : "Trận ") + attack.warTag +
+        lines.push("  • " + (formatBilingualReportText("Trận ", "War ")) + attack.warTag +
           " #" + (attack.order || "—") + " | " + (attack.stars === null ? "—" : attack.stars) +
           "★ / " + (attack.damage === null ? "—" : displayNumber(attack.damage)) + "% | " +
-          (isEnglish ? "Target " : "Mục tiêu ") + attack.target);
+          (formatBilingualReportText("Mục tiêu ", "Target ")) + attack.target);
       }
     }
     const content = lines.join("\n");
@@ -19776,41 +19801,38 @@ var DiscordGateway = class extends DurableObject {
       const totalEvents = orderedGroups.reduce((sum, group) => sum + group.events.length, 0);
       const totalChanges = orderedGroups.reduce((sum, group) => sum + group.changeCount, 0);
       const lines = [
-        isEnglish
-          ? "📊 **BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT**"
-          : "📊 **BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN**",
-        (isEnglish ? "📅 Period: " : "📅 Thời gian: ") + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
+        formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN**", "📊 **BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT**"),
+        (formatBilingualReportText("📅 Thời gian: ", "📅 Period: ")) + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
         "",
-        isEnglish ? "**WEEKLY SUMMARY**" : "**TỔNG KẾT TUẦN**",
-        (isEnglish ? "• Tracked entities: " : "• Đối tượng theo dõi: ") + orderedGroups.length,
-        (isEnglish ? "• Events: " : "• Sự kiện: ") + totalEvents,
-        (isEnglish ? "• Changes: " : "• Thay đổi: ") + totalChanges
+        formatBilingualReportText("**TỔNG KẾT TUẦN**", "**WEEKLY SUMMARY**"),
+        (formatBilingualReportText("• Đối tượng theo dõi: ", "• Tracked entities: ")) + orderedGroups.length,
+        (formatBilingualReportText("• Sự kiện: ", "• Events: ")) + totalEvents,
+        (formatBilingualReportText("• Thay đổi: ", "• Changes: ")) + totalChanges
       ];
       if (!orderedGroups.length) {
-        lines.push("", isEnglish ? "No Player or Clan changes were recorded in this week."
-          : "Không ghi nhận thay đổi Player hoặc Clan trong tuần này.");
+        lines.push("", formatBilingualReportText("Không ghi nhận thay đổi Player hoặc Clan trong tuần này.", "No Player or Clan changes were recorded in this week."));
       }
       for (const group of orderedGroups) {
         const orderedEvents = group.events.sort((a, b) => a.detectedAt - b.detectedAt);
         const kindLabel = group.kind === "player" ? "PLAYER" : "CLAN";
-        lines.push("", "**[" + kindLabel + "] " + clean(group.name) + "**");
-        lines.push("• " + (isEnglish ? "Tag: " : "Thẻ: ") + clean(group.tag, 24));
+        lines.push("", "────────────────────────", "**" + kindLabel + " / " + clean(group.name) + "**");
+        lines.push("• " + (formatBilingualReportText("Thẻ: ", "Tag: ")) + clean(group.tag, 24));
         lines.push("• Guild: " + group.guildId);
-        lines.push("• " + (isEnglish ? "Events: " : "Sự kiện: ") + group.events.length);
-        lines.push("• " + (isEnglish ? "Changes: " : "Thay đổi: ") + group.changeCount);
+        lines.push("• " + (formatBilingualReportText("Sự kiện: ", "Events: ")) + group.events.length);
+        lines.push("• " + (formatBilingualReportText("Thay đổi: ", "Changes: ")) + group.changeCount);
         const topChanges = [...group.changeCounts.entries()]
           .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
           .slice(0, 8);
         if (topChanges.length) {
-          lines.push(isEnglish ? "**Most frequent changes:**" : "**Thay đổi thường gặp:**");
+          lines.push(formatBilingualReportText("**Thay đổi thường gặp:**", "**Most frequent changes:**"));
           for (const [key, item] of topChanges) {
             lines.push("- " + clean(isEnglish ? item.labelEn : item.labelVi) + " × " + item.count);
           }
         }
         const recentEvents = orderedEvents.slice(-5).reverse();
-        if (recentEvents.length) lines.push(isEnglish ? "**Latest observations:**" : "**Ghi nhận gần nhất:**");
+        if (recentEvents.length) lines.push(formatBilingualReportText("**Ghi nhận gần nhất:**", "**Latest observations:**"));
         for (const event of recentEvents) {
-          const time = new Date(event.detectedAt).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
+          const time = new Date(event.detectedAt).toLocaleString("vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
             day: "2-digit",
             month: "2-digit",
@@ -19821,12 +19843,13 @@ var DiscordGateway = class extends DurableObject {
           lines.push("• " + time);
           for (const change of (Array.isArray(event.changes) ? event.changes : []).slice(0, 5)) {
             if (!change || typeof change !== "object") continue;
-            const label = isEnglish ? (change.labelEn || change.key || "API field") : (change.labelVi || change.key || "Trường API");
+            const label = getBilingualNotificationLabel(change);
+            const labelText = label.vi === label.en ? label.vi : label.vi + " / " + label.en;
             const before = change.before === undefined || change.before === null ? "—" : clean(typeof change.before === "object" ? JSON.stringify(change.before) : change.before, 90);
             const after = change.after === undefined || change.after === null ? "—" : clean(typeof change.after === "object" ? JSON.stringify(change.after) : change.after, 90);
             lines.push("  - **" + clean(label) + "**");
-            lines.push("    • " + (isEnglish ? "Before: " : "Trước: ") + before);
-            lines.push("    • " + (isEnglish ? "After: " : "Sau: ") + after);
+            lines.push("    • " + (formatBilingualReportText("Trước: ", "Before: ")) + before);
+            lines.push("    • " + (formatBilingualReportText("Sau: ", "After: ")) + after);
           }
         }
       }
@@ -20753,12 +20776,30 @@ var index_default = {
         addMetric("do_storage_write_units_24h", "Số hàng SQLite Durable Object ghi (ngày UTC)", storageMetrics?.rowsWrittenTodayUtc, limits.doWriteUnits24h, "rows");
         const batch = await stub.prepareResourceAlertBatch(metrics);
         if (!batch) return metrics.length ? { status: "ok", checkedMetrics: metrics.length, alerts: 0 } : { status: "no_data", reason: "Cloudflare chưa trả dữ liệu sử dụng đủ điều kiện để so sánh." };
-        const fields = batch.alerts.slice(0, 5).map((item) => ({ name: item.label, value: "**" + item.usagePercent.toFixed(1) + "%** — " + new Intl.NumberFormat("vi-VN").format(Math.round(item.currentValue)) + " / " + new Intl.NumberFormat("vi-VN").format(Math.round(item.limit)) + " " + item.unit + " (mốc " + item.level + "%)", inline: false }));
+        const metricLabels = {
+          worker_requests_24h: "Yêu cầu Worker / Worker requests",
+          do_storage_bytes: "Dung lượng lưu trữ / Durable Object storage",
+          do_storage_read_units_24h: "Lượt đọc SQLite / SQLite read units",
+          do_storage_write_units_24h: "Lượt ghi SQLite / SQLite write units"
+        };
+        const fields = batch.alerts.slice(0, 5).map((item) => {
+          const unitLabel = item.unit === "requests" ? "lượt / requests" : item.unit === "bytes" ? "byte / bytes" : "hàng / rows";
+          const current = new Intl.NumberFormat("en-US").format(Math.round(item.currentValue));
+          const limit = new Intl.NumberFormat("en-US").format(Math.round(item.limit));
+          return {
+            name: metricLabels[item.key] || formatBilingualReportText(item.label || "Tài nguyên", item.label || "Resource"),
+            value: "**Mức sử dụng / Usage:** " + item.usagePercent.toFixed(1) + "%" +
+              "\n**Hiện tại / Current:** " + current + " " + unitLabel +
+              "\n**Giới hạn / Limit:** " + limit + " " + unitLabel +
+              "\n**Ngưỡng cảnh báo / Alert threshold:** " + item.level + "%",
+            inline: false
+          };
+        });
         const highest = Math.max(...batch.alerts.map((item) => item.level));
         let sent = false;
         try {
           await discord(env, "/channels/" + ownerChannel + "/messages", "POST", {
-            embeds: [{ title: "⚠️ BOT-COC-LIO • CẢNH BÁO TÀI NGUYÊN CLOUDFLARE", description: "Mức sử dụng đã chạm ngưỡng theo dõi. Bot sẽ tiếp tục kiểm tra và chỉ gửi khi chạm mốc cao hơn.", color: highest >= 95 ? 15158332 : 15105570, fields, footer: { text: "Giới hạn Workers Free • thống kê theo ngày UTC và dữ liệu Cloudflare" }, timestamp: new Date().toISOString() }],
+            embeds: [{ title: "⚠️ BOT-COC-LIO • CẢNH BÁO TÀI NGUYÊN / RESOURCE ALERT", description: "Tài nguyên đã chạm ngưỡng theo dõi. Bot tiếp tục giám sát và chỉ gửi lại khi chạm mốc cao hơn. / Resource usage reached a monitored threshold. The bot will alert again only at the next higher threshold.", color: highest >= 95 ? 15158332 : 15105570, fields, footer: { text: "Giới hạn Workers Free / Workers Free limits • Thống kê UTC / UTC usage data" }, timestamp: new Date().toISOString() }],
             allowed_mentions: { parse: [] }
           }, "owner_resource_usage_alert");
           sent = true;
