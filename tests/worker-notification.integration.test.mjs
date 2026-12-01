@@ -842,6 +842,130 @@ test("global API schema removal history distinguishes separate disappearance cyc
   }
 });
 
+test("completed CWL seasons queue a durable full report and deliver it once", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const makeWar = (warTag, opponentTag, roundIndex) => ({
+      state: "warEnded",
+      warTag,
+      roundIndexes: [roundIndex],
+      result: "win",
+      clan: {
+        tag: "#8VV",
+        name: "LIO Clan",
+        stars: 40,
+        destructionPercentage: 95,
+        attacks: 10,
+        members: [{
+          tag: "#P2",
+          name: "Player Two",
+          mapPosition: 1,
+          townhallLevel: 18,
+          attacks: [{
+            order: 1,
+            attackerTag: "#P2",
+            defenderTag: opponentTag,
+            stars: 3,
+            destructionPercentage: 100,
+            duration: 200
+          }]
+        }]
+      },
+      opponent: {
+        tag: opponentTag,
+        name: "Opponent",
+        stars: 35,
+        destructionPercentage: 90,
+        attacks: 10,
+        members: []
+      }
+    });
+    const group = {
+      season: "2026-11",
+      clans: [
+        {
+          tag: "#8VV",
+          name: "LIO Clan",
+          clanLevel: 25,
+          members: [{ tag: "#P2", name: "Player Two", townHallLevel: 18 }]
+        },
+        {
+          tag: "#2PP",
+          name: "Opponent",
+          clanLevel: 20,
+          members: []
+        }
+      ],
+      rounds: [
+        { warTags: ["#Q2P"] },
+        { warTags: ["#P9Q"] }
+      ],
+      wars: [
+        makeWar("#Q2P", "#2PP", 0),
+        makeWar("#P9Q", "#2PP", 1)
+      ]
+    };
+
+    const incomplete = {
+      ...group,
+      wars: [{ ...group.wars[0], state: "inWar" }]
+    };
+    const notReady = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group: incomplete
+    });
+    assert.equal(notReady.state, "incomplete");
+    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 0);
+
+    const queued = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(queued.state, "queued");
+    assert.equal(queued.wars, 2);
+    const entries = await storage.list({ prefix: "cwl_season_report_outbox:" });
+    assert.equal(entries.size, 1);
+    const persisted = [...entries.values()][0];
+    const reportText = persisted.parts.join("\n");
+    assert.match(reportText, /CWL SEASON REPORT/);
+    assert.match(reportText, /2026-11/);
+    assert.match(reportText, /GROUP CLANS AND ROSTERS/);
+    assert.match(reportText, /ROUND MATCHES AND RESULTS/);
+    assert.match(reportText, /Round 1/);
+    assert.match(reportText, /Round 2/);
+    assert.match(reportText, /Player Two/);
+    assert.match(reportText, /3-star 2/);
+    assert.match(reportText, /#Q2P/);
+    assert.match(reportText, /#P9Q/);
+
+    const delivered = await gateway.flushCwlSeasonReportOutbox();
+    assert.equal(delivered.state, "delivered");
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    assert.match(mock.calls[0].body.content, /CWL SEASON REPORT/);
+    assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
+
+    const replay = await gateway.maybeQueueCwlSeasonReport({
+      guildId: GUILD,
+      clanTag: "#8VV",
+      clanName: "LIO Clan",
+      group
+    });
+    assert.equal(replay.state, "already_delivered");
+    assert.equal((await storage.list({ prefix: "cwl_season_report_outbox:" })).size, 1);
+    assert.equal(mock.calls.length, 1, "a completed season report must not be sent twice");
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
 test("daily report summarizes Player and Clan history once and stores owner locale", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();

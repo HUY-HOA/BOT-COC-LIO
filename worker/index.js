@@ -18156,6 +18156,21 @@ var DiscordGateway = class extends DurableObject {
             discoveredSchemaChanges.push(...await captureClanEndpoint(endpoint, cwlWar.war, true));
           }
         }
+        if (fresh.cwlGroup) {
+          try {
+            const seasonReport = await this.maybeQueueCwlSeasonReport({
+              guildId,
+              clanTag: tag,
+              clanName: clan.name || currentRecord.name || tag,
+              group: fresh.cwlGroup
+            });
+            if (seasonReport.state === "queued") {
+              console.log("BOT-COC-LIO CWL season report queued [" + tag + "/" + seasonReport.season + "].");
+            }
+          } catch (error) {
+            console.error("BOT-COC-LIO CWL season report preparation failed [" + tag + "]:", String(error?.message || error).slice(0, 180));
+          }
+        }
         const snapshot = mergeTrackedClanSnapshot(previous, fresh);
         const changes = diffTrackedClanSnapshots(previous, snapshot);
         changes.push(...discoveredSchemaChanges);
@@ -18638,6 +18653,397 @@ var DiscordGateway = class extends DurableObject {
       return { state: "retry", reportDay, part: partIndex + 1, parts: state.parts.length, error: message };
     }
   }
+  async maybeQueueCwlSeasonReport(input) {
+    const guildId = String(input?.guildId || "");
+    const clanTag = normalizeTag(input?.clanTag);
+    const group = input?.group && typeof input.group === "object" && !Array.isArray(input.group) ? input.group : null;
+    const season = typeof group?.season === "string"
+      ? group.season.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 48)
+      : "";
+    if (!/^\d{16,22}$/.test(guildId) || !clanTag || !group || !season ||
+        !Array.isArray(group.rounds) || !Array.isArray(group.clans) || group.clans.length < 2 || group.clans.length > 8) {
+      return { state: "not_ready", reason: "missing_group_identity_or_rosters" };
+    }
+
+    const roundWarTags = group.rounds.map((round) =>
+      [...new Set((Array.isArray(round?.warTags) ? round.warTags : [])
+        .map((value) => normalizeTag(value)).filter(Boolean))]
+    );
+    const expectedWarTags = [...new Set(roundWarTags.flat())];
+    if (!expectedWarTags.length || expectedWarTags.length > 256) {
+      return { state: "not_ready", reason: "invalid_war_tag_count" };
+    }
+    const warsByTag = new Map();
+    for (const war of Array.isArray(group.wars) ? group.wars : []) {
+      const warTag = normalizeTag(war?.warTag);
+      if (!warTag || warsByTag.has(warTag)) continue;
+      warsByTag.set(warTag, war);
+    }
+    if (expectedWarTags.some((warTag) => !warsByTag.has(warTag))) {
+      return { state: "incomplete", expected: expectedWarTags.length, loaded: warsByTag.size };
+    }
+    const completedWars = expectedWarTags.map((warTag) => warsByTag.get(warTag));
+    if (completedWars.some((war) =>
+      String(war?.state || "").toLowerCase() !== "warended" ||
+      !normalizeTag(war?.clan?.tag) || !normalizeTag(war?.opponent?.tag)
+    )) {
+      return { state: "incomplete", expected: expectedWarTags.length, loaded: completedWars.length };
+    }
+
+    const ownerChannel = await this.getOwnerNotificationChannel();
+    if (!/^\d{16,22}$/.test(String(ownerChannel || ""))) {
+      return { state: "disabled", reason: "owner_channel_not_configured" };
+    }
+    const seasonDigest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("cwl-season|" + guildId + "|" + clanTag + "|" + season)
+    );
+    const seasonHash = Array.from(new Uint8Array(seasonDigest)).slice(0, 12)
+      .map((value) => value.toString(16).padStart(2, "0")).join("");
+    const reportKey = "cwl_season_report_outbox:" + guildId + ":" + clanTag.slice(1) + ":" + seasonHash;
+    const existing = await this.ctx.storage.get(reportKey);
+    if (existing) return { state: existing.status === "delivered" ? "already_delivered" : "already_queued", season, reportKey };
+
+    const locale = await this.getOwnerNotificationLocale();
+    const isEnglish = locale === "en";
+    const clean = (value, max = 120) => String(value === undefined || value === null || value === "" ? "—" : value)
+      .replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").replace(/@/g, "@\u200b").slice(0, max);
+    const displayNumber = (value, digits = 1) => {
+      const number = Number(value);
+      if (!Number.isFinite(number)) return "—";
+      const factor = 10 ** digits;
+      return String(Math.round(number * factor) / factor);
+    };
+    const resultLabel = (value) => {
+      if (value === "win") return isEnglish ? "WIN" : "THẮNG";
+      if (value === "lose") return isEnglish ? "LOSS" : "THUA";
+      if (value === "tie") return isEnglish ? "TIE" : "HÒA";
+      return isEnglish ? "UNKNOWN" : "CHƯA RÕ";
+    };
+    const standings = new Map();
+    for (const clan of group.clans) {
+      const tag = normalizeTag(clan?.tag);
+      if (!tag) continue;
+      standings.set(tag, {
+        tag,
+        name: clean(clan.name),
+        played: 0,
+        wins: 0,
+        losses: 0,
+        ties: 0,
+        stars: 0,
+        destructionTotal: 0,
+        destructionCount: 0,
+        attacks: 0
+      });
+    }
+    const memberStats = new Map();
+    const matchResult = (war) => {
+      if (war.result === "win" || war.result === "lose" || war.result === "tie") return war.result;
+      const ownStars = Number(war.clan?.stars);
+      const opponentStars = Number(war.opponent?.stars);
+      const ownDamage = Number(war.clan?.destructionPercentage);
+      const opponentDamage = Number(war.opponent?.destructionPercentage);
+      if (!Number.isFinite(ownStars) || !Number.isFinite(opponentStars)) return null;
+      if (ownStars > opponentStars) return "win";
+      if (ownStars < opponentStars) return "lose";
+      if (!Number.isFinite(ownDamage) || !Number.isFinite(opponentDamage)) return null;
+      return ownDamage > opponentDamage ? "win" : ownDamage < opponentDamage ? "lose" : "tie";
+    };
+    for (const war of completedWars) {
+      const ownTag = normalizeTag(war.clan.tag);
+      const opponentTag = normalizeTag(war.opponent.tag);
+      const result = matchResult(war);
+      for (const [side, sideTag, sideResult] of [
+        [war.clan, ownTag, result],
+        [war.opponent, opponentTag, result === "win" ? "lose" : result === "lose" ? "win" : result]
+      ]) {
+        const row = standings.get(sideTag);
+        if (!row) continue;
+        row.played++;
+        row.stars += Number(side.stars) || 0;
+        row.attacks += Number(side.attacks) || 0;
+        const damage = Number(side.destructionPercentage);
+        if (Number.isFinite(damage)) {
+          row.destructionTotal += damage;
+          row.destructionCount++;
+        }
+        if (sideResult === "win") row.wins++;
+        else if (sideResult === "lose") row.losses++;
+        else if (sideResult === "tie") row.ties++;
+      }
+      const trackedSide = ownTag === clanTag ? war.clan : opponentTag === clanTag ? war.opponent : null;
+      if (!trackedSide) continue;
+      for (const member of Array.isArray(trackedSide.members) ? trackedSide.members : []) {
+        const memberTag = normalizeTag(member?.tag);
+        if (!memberTag) continue;
+        let stat = memberStats.get(memberTag);
+        if (!stat) {
+          stat = {
+            tag: memberTag,
+            name: clean(member.name),
+            townHall: Number(member.townhallLevel) || null,
+            wars: 0,
+            attacks: 0,
+            stars: 0,
+            damageTotal: 0,
+            damageCount: 0,
+            threeStars: 0,
+            attackLog: []
+          };
+          memberStats.set(memberTag, stat);
+        }
+        stat.wars++;
+        for (const attack of Array.isArray(member.attacks) ? member.attacks : []) {
+          stat.attacks++;
+          const stars = Number(attack?.stars);
+          const damage = Number(attack?.destructionPercentage);
+          if (Number.isFinite(stars)) {
+            stat.stars += stars;
+            if (stars === 3) stat.threeStars++;
+          }
+          if (Number.isFinite(damage)) {
+            stat.damageTotal += damage;
+            stat.damageCount++;
+          }
+          stat.attackLog.push({
+            warTag: clean(war.warTag, 24),
+            order: Number(attack?.order) || 0,
+            stars: Number.isFinite(stars) ? stars : null,
+            damage: Number.isFinite(damage) ? damage : null,
+            target: clean(attack?.defenderTag, 24)
+          });
+        }
+      }
+    }
+
+    const trackedClan = group.clans.find((clan) => normalizeTag(clan?.tag) === clanTag);
+    const trackedClanName = clean(input.clanName || trackedClan?.name || clanTag);
+    const lines = [
+      isEnglish
+        ? "BOT-COC-LIO | CWL SEASON REPORT | " + season
+        : "BOT-COC-LIO | BÁO CÁO CWL THEO MÙA | " + season,
+      (isEnglish ? "Tracked Clan: " : "Clan theo dõi: ") + trackedClanName + " (" + clanTag + ")",
+      (isEnglish ? "Guild: " : "Guild: ") + guildId,
+      (isEnglish ? "Completed rounds: " : "Số vòng đã hoàn tất: ") + roundWarTags.length,
+      (isEnglish ? "Completed wars: " : "Số trận đã hoàn tất: ") + completedWars.length
+    ];
+
+    lines.push("", isEnglish ? "GROUP CLANS AND ROSTERS" : "DANH SÁCH CLAN VÀ THÀNH VIÊN");
+    for (const clan of group.clans) {
+      const tag = normalizeTag(clan?.tag);
+      if (!tag) continue;
+      const members = Array.isArray(clan.members) ? clan.members : [];
+      lines.push("- " + clean(clan.name) + " (" + tag + ") | " +
+        (isEnglish ? "Level " : "Cấp ") + clean(clan.clanLevel) + " | " +
+        (isEnglish ? "Members: " : "Thành viên: ") + members.length);
+      for (const member of members) {
+        lines.push("  • " + clean(member?.name) + " (" + clean(member?.tag, 24) + ")" +
+          (member?.townHallLevel ? " | TH " + clean(member.townHallLevel, 4) : ""));
+      }
+    }
+
+    lines.push("", isEnglish ? "GROUP STANDINGS" : "BẢNG TỔNG KẾT NHÓM");
+    const standingsRows = [...standings.values()].sort((a, b) =>
+      b.wins - a.wins || b.stars - a.stars ||
+      (b.destructionCount ? b.destructionTotal / b.destructionCount : 0) -
+      (a.destructionCount ? a.destructionTotal / a.destructionCount : 0) ||
+      a.name.localeCompare(b.name)
+    );
+    for (let index = 0; index < standingsRows.length; index++) {
+      const row = standingsRows[index];
+      const avgDamage = row.destructionCount ? displayNumber(row.destructionTotal / row.destructionCount) + "%" : "—";
+      lines.push((index + 1) + ". " + row.name + " (" + row.tag + ") | " +
+        row.wins + "-" + row.losses + "-" + row.ties + " | " +
+        (isEnglish ? "Stars " : "Sao ") + row.stars + " | " +
+        (isEnglish ? "Avg. destruction " : "Phá hủy TB ") + avgDamage);
+    }
+
+    lines.push("", isEnglish ? "ROUND MATCHES AND RESULTS" : "CÁC VÒNG ĐẤU VÀ KẾT QUẢ");
+    for (let roundIndex = 0; roundIndex < roundWarTags.length; roundIndex++) {
+      lines.push((isEnglish ? "Round " : "Vòng ") + (roundIndex + 1));
+      for (const warTag of roundWarTags[roundIndex]) {
+        const war = warsByTag.get(warTag);
+        const ownResult = matchResult(war);
+        lines.push("- " + warTag + " | " + clean(war.clan.name) + " (" + clean(war.clan.tag, 24) + ") " +
+          clean(war.clan.stars, 8) + "★ / " + clean(war.clan.destructionPercentage, 8) + "% : " +
+          clean(war.opponent.stars, 8) + "★ / " + clean(war.opponent.destructionPercentage, 8) + "% " +
+          clean(war.opponent.name) + " (" + clean(war.opponent.tag, 24) + ") | " + resultLabel(ownResult));
+      }
+    }
+
+    lines.push("", (isEnglish ? "TRACKED CLAN MEMBER PERFORMANCE — " : "THỐNG KÊ THÀNH VIÊN CLAN ĐANG THEO DÕI — ") + trackedClanName);
+    const memberRows = [...memberStats.values()].sort((a, b) =>
+      b.stars - a.stars || b.attacks - a.attacks || a.name.localeCompare(b.name)
+    );
+    for (const member of memberRows) {
+      const averageDamage = member.damageCount ? displayNumber(member.damageTotal / member.damageCount) + "%" : "—";
+      lines.push("- " + member.name + " (" + member.tag + ")" +
+        (member.townHall ? " | TH " + member.townHall : "") +
+        " | " + (isEnglish ? "Wars " : "Trận ") + member.wars +
+        " | " + (isEnglish ? "Attacks " : "Đánh ") + member.attacks +
+        " | " + (isEnglish ? "Stars " : "Sao ") + member.stars +
+        " | " + (isEnglish ? "3-star " : "3 sao ") + member.threeStars +
+        " | " + (isEnglish ? "Avg. damage " : "Phá hủy TB ") + averageDamage);
+      for (const attack of member.attackLog) {
+        lines.push("  • " + (isEnglish ? "War " : "Trận ") + attack.warTag +
+          " #" + (attack.order || "—") + " | " + (attack.stars === null ? "—" : attack.stars) +
+          "★ / " + (attack.damage === null ? "—" : displayNumber(attack.damage)) + "% | " +
+          (isEnglish ? "Target " : "Mục tiêu ") + attack.target);
+      }
+    }
+    const content = lines.join("\n");
+    const parts = splitTrackingNotificationContent(content, 1700, 256);
+    const persisted = {
+      version: 1,
+      guildId,
+      clanTag,
+      clanName: trackedClanName,
+      season,
+      seasonHash,
+      channelId: String(ownerChannel),
+      locale,
+      parts,
+      partIndex: 0,
+      partCount: parts.length,
+      warCount: completedWars.length,
+      roundCount: roundWarTags.length,
+      memberCount: memberRows.length,
+      createdAt: Date.now(),
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: 0,
+      leaseUntil: 0,
+      currentNonce: ""
+    };
+    if (!parts.length || new TextEncoder().encode(JSON.stringify(persisted)).byteLength > 220000) {
+      throw new RangeError("CWL season report exceeds its safe Durable Object value budget; no report was truncated or stored.");
+    }
+    await this.ctx.storage.put(reportKey, persisted);
+    return { state: "queued", season, reportKey, parts: parts.length, wars: completedWars.length };
+  }
+  async flushCwlSeasonReportOutbox() {
+    const prefix = "cwl_season_report_outbox:";
+    const activeKeyName = "cwl_season_report_active_outbox_key";
+    const cursorKey = "cwl_season_report_delivery_cursor";
+    const now = Date.now();
+    let activeKey = String(await this.ctx.storage.get(activeKeyName) || "");
+    let state = activeKey.startsWith(prefix) ? await this.ctx.storage.get(activeKey) : null;
+    if (!state || state.status === "delivered") {
+      if (activeKey.startsWith(prefix)) {
+        await this.ctx.storage.put(cursorKey, activeKey);
+      }
+      await this.ctx.storage.delete(activeKeyName);
+      activeKey = "";
+      state = null;
+    }
+    if (!state) {
+      let cursor = String(await this.ctx.storage.get(cursorKey) || "");
+      let startAfter = cursor.startsWith(prefix) ? cursor : "";
+      for (let page = 0; page < 10 && !state; page++) {
+        const options = { prefix, limit: 100 };
+        if (startAfter) options.startAfter = startAfter;
+        const entries = await this.ctx.storage.list(options);
+        if (!entries.size && startAfter) {
+          startAfter = "";
+          cursor = "";
+          await this.ctx.storage.delete(cursorKey);
+          continue;
+        }
+        for (const [key, candidate] of entries) {
+          startAfter = key;
+          if (!candidate || candidate.status === "delivered") continue;
+          activeKey = key;
+          state = candidate;
+          break;
+        }
+        if (state || entries.size < 100) break;
+      }
+      if (!state) return { state: "idle" };
+      await this.ctx.storage.put(activeKeyName, activeKey);
+    }
+
+    if (!state || state.seasonHash === undefined || !Array.isArray(state.parts) ||
+        !Number.isInteger(Number(state.partIndex)) || Number(state.partIndex) < 0 ||
+        Number(state.partIndex) >= state.parts.length || !/^\d{16,22}$/.test(String(state.channelId || ""))) {
+      throw new Error("Persisted CWL season report outbox is invalid; no part was skipped.");
+    }
+    if (Number(state.nextAttemptAt || 0) > now ||
+        state.status === "sending" && Number(state.leaseUntil || 0) > now) {
+      return {
+        state: "pending",
+        season: state.season,
+        part: Number(state.partIndex) + 1,
+        parts: state.parts.length,
+        nextAttemptAt: Number(state.nextAttemptAt || state.leaseUntil || 0)
+      };
+    }
+
+    const partIndex = Number(state.partIndex);
+    const partContent = state.parts[partIndex];
+    if (typeof partContent !== "string" || partContent.length > 1900) {
+      throw new Error("Persisted CWL season report part is invalid; no part was skipped.");
+    }
+    const nonce = String(state.currentNonce || "") ||
+      await buildTrackingDeliveryNonce("cwl-season-" + state.seasonHash, state.channelId, partIndex + 1);
+    const attempts = Math.max(0, Number(state.attempts || 0)) + 1;
+    state = {
+      ...state,
+      status: "sending",
+      attempts,
+      currentNonce: nonce,
+      leaseUntil: now + 90000,
+      lastAttemptAt: now
+    };
+    await this.ctx.storage.put(activeKey, state);
+    try {
+      await discord(
+        this.env,
+        "/channels/" + encodeURIComponent(state.channelId) + "/messages",
+        "POST",
+        { content: partContent, nonce, enforce_nonce: true, allowed_mentions: { parse: [] } },
+        "send CWL season report",
+        this
+      );
+      const nextIndex = partIndex + 1;
+      const completed = nextIndex >= state.parts.length;
+      state = {
+        ...state,
+        partIndex: nextIndex,
+        status: completed ? "delivered" : "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0,
+        currentNonce: "",
+        lastPartDeliveredAt: Date.now(),
+        ...(completed ? { deliveredAt: Date.now() } : {})
+      };
+      await this.ctx.storage.put(activeKey, state);
+      if (completed) {
+        await this.ctx.storage.put(cursorKey, activeKey);
+        await this.ctx.storage.delete(activeKeyName);
+      }
+      return {
+        state: completed ? "delivered" : "pending",
+        season: state.season,
+        part: nextIndex,
+        parts: state.parts.length,
+        wars: Number(state.warCount || 0)
+      };
+    } catch (error) {
+      const message = String(error?.message || error).slice(0, 180);
+      const retryDelay = Math.min(60 * 60 * 1000, 60000 * 2 ** Math.min(6, attempts - 1));
+      state = {
+        ...state,
+        status: "pending",
+        nextAttemptAt: Date.now() + retryDelay,
+        leaseUntil: 0,
+        lastError: message
+      };
+      await this.ctx.storage.put(activeKey, state);
+      return { state: "retry", season: state.season, part: partIndex + 1, parts: state.parts.length, error: message };
+    }
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -18676,8 +19082,10 @@ var DiscordGateway = class extends DurableObject {
     const globalCatalogues = await run(() => this.pollGlobalApiCatalogueBatch());
     // Daily digest is lowest priority and advances one durable message part per Alarm.
     const dailyReport = await run(() => this.runDailyTrackingReport());
+    // CWL season reports use their own durable multipart outbox and run after the daily digest.
+    const cwlSeasonReports = await run(() => this.flushCwlSeasonReportOutbox());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport
+      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, cwlSeasonReports
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
