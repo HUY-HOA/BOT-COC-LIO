@@ -300,7 +300,7 @@ The official API does not provide a supported way to read:
 - Thông báo Player/Clan mới dùng embed Discord với ảnh Nhà chính/huy hiệu Clan làm icon 96px bên trái tên; không dùng Media Gallery ảnh lớn. Báo cáo ngày/tuần được chia nhóm và trình bày chỉ số, endpoint, event, giá trị trước/sau thành từng dòng. Giá trị dài/Unicode tiếp tục được phân đoạn nhưng không bị cắt nội dung.
 - CI PR #10: **76/76 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và full-history secret scan đạt.
 - Sau deploy, settings xác nhận 16 bindings giữ nguyên (7 secret-text, 8 plain-text, 1 Durable Object namespace); `DiscordGateway`, SQLite namespace/migration tag `v1`, compatibility date/flags, observability và Cron `*/1 * * * *` giữ nguyên. Không reset namespace hoặc đọc/đổi secret value.
-- Telemetry lọc theo version v300 trong lần truy vấn ngay sau deploy chưa có event; chờ chu kỳ Alarm/JS RPC tiếp theo để có dữ liệu runtime. Không suy luận rằng Discord DM/owner E2E đã được xác minh chỉ từ việc deployment thành công.
+- Telemetry lọc theo version v300 trong cửa sổ 10 phút ghi nhận 6 event (1 Alarm, 1 Scheduled, 4 JS RPC), tất cả `outcome=ok`, 0 error event. Điều này xác nhận Worker/DO có hoạt động; không thay thế kiểm thử DM/owner Discord E2E.
 
 **Coverage/reliability gaps cần tiếp tục xác minh khi vận hành:**
 - CI dùng mocked API/Discord và SQLite cô lập; chưa chứng minh quyền truy cập, schema, query, paging và phản hồi lỗi của toàn bộ 35 thao tác bằng token live.
