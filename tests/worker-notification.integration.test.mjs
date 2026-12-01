@@ -921,6 +921,64 @@ test("weekly entity report groups Player and Clan events and delivers a durable 
   }
 });
 
+test("weekly entity report retries the same part and nonce after restart", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock([500]);
+  const originalNow = Date.now;
+  Date.now = () => Date.UTC(2026, 11, 6, 17, 10, 0);
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "vi");
+    await storage.put(
+      "tracked_player_history_event:" + GUILD + ":" + PLAYER_TAG + ":0001",
+      {
+        eventId: "444444444444444444444444",
+        kind: "player",
+        guildId: GUILD,
+        tag: PLAYER_TAG,
+        entityName: "Retry Weekly Player",
+        detectedAt: Date.UTC(2026, 10, 30, 9, 0, 0),
+        changes: [{
+          key: "townHallLevel",
+          labelVi: "Nhà chính",
+          labelEn: "Town Hall",
+          before: 18,
+          after: 19
+        }]
+      }
+    );
+
+    const failed = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(failed.state, "retry");
+    assert.equal(mock.calls.length, 1);
+    const reportKey = "tracking_weekly_entity_report_outbox:2026-11-30";
+    let state = await storage.get(reportKey);
+    assert.ok(state);
+    assert.equal(state.partIndex, 0);
+    assert.equal(state.status, "pending");
+    const failedNonce = state.currentNonce;
+    assert.ok(failedNonce);
+
+    state.nextAttemptAt = 0;
+    state.leaseUntil = 0;
+    await storage.put(reportKey, state);
+    const restarted = await instantiateGateway(storage);
+    const retried = await restarted.runWeeklyEntityTrackingReport();
+    assert.equal(retried.state, "delivered");
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].body.nonce, failedNonce);
+    assert.equal(mock.calls[1].body.nonce, failedNonce);
+    state = await storage.get(reportKey);
+    assert.equal(state.partIndex, 1);
+    assert.equal(state.status, "delivered");
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+    assert.equal(await storage.get("tracking_weekly_entity_report_active_week"), undefined);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 test("completed CWL seasons queue a durable full report and deliver it once", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
