@@ -266,7 +266,7 @@ describe("Worker API snapshot regression", () => {
 
 
   it("builds owner API route coverage from stored metrics without treating unobserved as unsupported", () => {
-    const declaration = source.match(/var COC_DOCUMENTED_API_ROUTE_TEMPLATES = Object\\.freeze\\((\\[[\\s\\S]*?\\])\\);/);
+    const declaration = source.match(/var COC_DOCUMENTED_API_ROUTE_TEMPLATES = Object\.freeze\((\[[\s\S]*?\])\);/);
     assert.ok(declaration, "Worker must declare its documented API route matrix");
     const routes = vm.runInNewContext(declaration[1]);
     const build = loadFunction("buildCocApiRouteCoverage", {
