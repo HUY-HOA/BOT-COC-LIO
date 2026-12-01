@@ -1287,14 +1287,14 @@ Quy trình:
 
 # XXVIII. TRẠNG THÁI TRIỂN KHAI VÀ KHOẢNG TRỐNG ĐÃ XÁC MINH
 
-Ảnh chụp ngày 2026-12-01 sau khi triển khai production v303. Code, CI và deployment được phân biệt với kiểm thử live API/Discord; không đồng nhất mock tests với E2E thật.
+Ảnh chụp ngày 2026-12-01 sau khi triển khai production v304. Code, CI và deployment được phân biệt với kiểm thử live API/Discord; không đồng nhất mock tests hoặc metrics không có dữ liệu với E2E thật.
 
 | Hạng mục | Trạng thái đã xác minh |
 |---|---|
-| Worker production | Version **v303**, 100% traffic; deployment `c936451c-5af5-4d66-8f33-4bce15aee0ab` |
-| GitHub source | PR #8, #10, #12, #13, #14 đã merge; PR #14 commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a` |
-| Production bundle | `worker/index.js` trên `main`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3` |
-| Player/Clan/War/CWL/Global schema diff | Recursive JSON snapshot/schema discovery đã tích hợp vào bundle, cho các collector đã nối scheduler |
+| Worker production | Version **v304**, 100% traffic; deployment `e1c69413-a224-4c2d-920c-df77b42f2470` |
+| GitHub source | PR #8, #10, #12, #13, #14, #15 đã merge; PR #15 commit `f0112a6327b2ef094abde8244efc354e678fe597` |
+| Production bundle | `worker/index.js` trên `main`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8` |
+| Player/Clan/War/CWL/Global schema diff | Recursive JSON snapshot/schema discovery đã tích hợp vào bundle cho collector đã nối scheduler |
 | Collection diff / missing / null | Có logic phân biệt collection thiếu dữ liệu và collection rỗng có thẩm quyền; có regression tests |
 | Clan JOIN/LEFT/TRANSFER | Player profile thành công không có/null `clan` được xử lý là hiện không thuộc Clan; regression tests bao phủ leave và A → B |
 | CWL War Tags / rounds | Hàng đợi War Tag qua các vòng, war detail queue và retry; lịch sử backfill phụ thuộc API còn cung cấp |
@@ -1303,21 +1303,23 @@ Quy trình:
 | Player Battle Log | Giữ Available Loot và record thiếu timestamp; archive riêng ngoài rolling window, dedupe, cursor phân trang, retention mặc định 365 ngày |
 | Global catalogues / rankings | Collector catalogue/detail và ranking theo cấu hình, phân trang bền vững; chỉ theo location/type/pages đã cấu hình |
 | Event history / reports | Player/Clan/global event history, daily owner report, weekly Player/Clan report, CWL season report và multipart outbox v3 |
-| Player/Clan notification layout | Embed Discord dùng icon Nhà chính/Clan 96px bên trái tên; bỏ Media Gallery lớn; tin v298 pending vẫn giữ exact legacy content |
+| Player/Clan notification layout | Embed Discord dùng icon Nhà chính/Clan 96px bên trái tên; bỏ Media Gallery lớn; tin legacy pending giữ nguyên body đã lưu |
 | Daily/weekly report layout | Tách tổng quan, schema/xếp hạng, API metrics, endpoint, từng Player/Clan và từng thay đổi; before/after thành dòng riêng |
-| Unicode/long field delivery | Giá trị dài được chia continuation parts; renderer giữ nguyên chuỗi escaped/Unicode, không cắt 180/700 ký tự |
-| Retry/rate-limit behavior | v303 đọc `Retry-After` dạng số và HTTP-date; cooldown 429 dùng jitter ±10% và không ngắn hơn thời gian server yêu cầu |
-| API route metric templates | Regression test bao phủ 35 mẫu route tài liệu; chỉ kiểm tra chuẩn hóa metric, không chứng minh live permission/schema cho đủ 35 route |
-| CI PR #14 | Regression, 4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và secret scan đạt (runs `46638672179`, `46638672193`) |
+| Unicode/long field delivery | Giá trị dài được chia continuation parts; renderer giữ nguyên chuỗi escaped/Unicode |
+| Retry/rate-limit behavior | v303+ đọc `Retry-After` dạng số và HTTP-date; cooldown 429 dùng jitter ±10% và không ngắn hơn thời gian server yêu cầu |
+| API route metric templates | Regression test chuẩn hóa 35 mẫu route tài liệu; đây chỉ là metric template coverage, không chứng minh live permission/schema đủ 35 route |
+| Owner route coverage endpoint | v304 có `GET /health/coc/coverage?days=7`, owner-only, 1–30 ngày, đọc metrics đã lưu; không gọi Supercell API và không ghi SQLite |
+| Coverage semantics | `observed`, `not_observed`, `manual_only`; `not_observed` không đồng nghĩa unsupported/denied; 5 ranking operations chia sẻ một metric template |
+| CI PR #15 | Regression, 4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và secret scan đạt (runs `46641274331`, `46641274334`) |
 | Production bindings / secrets | 16 binding giữ nguyên: 7 secret-text, 8 plain-text, 1 Durable Object namespace; không đọc/đổi secret values |
-| Durable Object | Giữ class `DiscordGateway`, SQLite và namespace hiện tại; không reset hoặc tạo namespace thay thế |
+| Durable Object | Giữ class `DiscordGateway`, SQLite và namespace/data hiện tại; không reset hoặc tạo namespace thay thế |
 | Cron / compatibility / observability | Cron `*/1 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
 | Live Clash API E2E | Chưa nghiệm thu mọi route, token permission, query, paging, schema và lỗi upstream bằng dữ liệu live |
 | Discord DM / owner channel E2E | Chưa xác nhận đầy đủ DM/owner channel, locale, multipart order, rate limit, retry/nonce và restart trên Discord thật |
 | Resource/performance budget | Chưa đo đủ tải đại diện dài hạn cho API volume, CPU, SQLite read/write, storage growth, queue lag và latency |
-| Rollback | v302/v300 và các bản cũ vẫn có trong lịch sử version/deployment; có thể chuyển traffic lại khi cần |
+| Rollback | v303/v302/v300 và các bản cũ vẫn có trong lịch sử version/deployment; có thể chuyển traffic lại khi cần |
 
-Quy tắc báo cáo: code đã triển khai không đồng nghĩa mọi endpoint đều được API Supercell cho phép hoặc mọi thông báo Discord đã E2E thành công. Chỉ tuyên bố live coverage khi có response API hợp lệ thực tế, quyền truy cập, paging và xử lý lỗi tương ứng.
+Quy tắc báo cáo: code đã triển khai không đồng nghĩa mọi endpoint đều được API Supercell cho phép hoặc mọi thông báo Discord đã E2E thành công. Chỉ tuyên bố live coverage khi có response API hợp lệ thực tế, quyền truy cập, paging và xử lý lỗi tương ứng. Metrics `not_observed` chỉ nói rằng không có request trong cửa sổ đã chọn.
 
 # XXIX. CỔNG NGHIỆM THU VÀ THỨ TỰ PHÁT HÀNH
 
