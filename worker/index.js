@@ -15567,6 +15567,7 @@ var DiscordGateway = class extends DurableObject {
     this.storageMetricsPromise = null;
     this.trackingCursorState = new Map();
     this.lastAlarmStatusPersistAt = 0;
+    this.trackingNotificationEpoch = 0;
     this.lastGatewayAckPersistAt = 0;
     this.lastGatewaySessionPersistAt = 0;
     // API telemetry is diagnostic data: buffer it in memory and flush one
@@ -16243,6 +16244,7 @@ var DiscordGateway = class extends DurableObject {
     return Array.from(new Uint8Array(digest)).slice(0, 12).map((value) => value.toString(16).padStart(2, "0")).join("");
   }
   async queueChangeNotification(input) {
+    await this.getTrackingNotificationEpoch();
     const kind = String(input.kind || "");
     const guildId = String(input.guildId || "");
     const tag = String(input.tag || "");
@@ -16378,6 +16380,7 @@ var DiscordGateway = class extends DurableObject {
     return { queued: !pending && hasDeliveryTargets, eventId };
   }
   async flushChangeNotificationOutbox() {
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     const outboxPrefix = "change_alert_outbox:";
     const cursorKey = "change_alert_outbox_cursor";
     const previousCursor = await this.ctx.storage.get(cursorKey);
@@ -16445,6 +16448,15 @@ var DiscordGateway = class extends DurableObject {
           failed++;
           console.error("BOT-COC-LIO delivered alert finalization failed:", String(error?.message || error).slice(0, 160));
         }
+        continue;
+      }
+      const itemCreatedAt = Number(item.createdAt || item.detectedAt ||
+        key.slice(outboxPrefix.length, outboxPrefix.length + 13) || 0);
+      if (itemCreatedAt > 0 && itemCreatedAt < notificationEpoch) {
+        await updateHistoryStatus(item, "cancelled");
+        await this.ctx.storage.delete(key);
+        cancelled++;
+        checked++;
         continue;
       }
       const now = Date.now();
@@ -18029,6 +18041,28 @@ var DiscordGateway = class extends DurableObject {
       };
     }
   }
+  async getTrackingNotificationEpoch() {
+    if (Number.isSafeInteger(this.trackingNotificationEpoch) && this.trackingNotificationEpoch > 0) {
+      return this.trackingNotificationEpoch;
+    }
+    const key = "tracking_notifications_live_since";
+    const stored = Number(await this.ctx.storage.get(key) || 0);
+    if (Number.isSafeInteger(stored) && stored > 0) {
+      this.trackingNotificationEpoch = stored;
+      return stored;
+    }
+    return this.withUserStorageLock(async () => {
+      const current = Number(await this.ctx.storage.get(key) || 0);
+      if (Number.isSafeInteger(current) && current > 0) {
+        this.trackingNotificationEpoch = current;
+        return current;
+      }
+      const now = Date.now();
+      await this.ctx.storage.put(key, now);
+      this.trackingNotificationEpoch = now;
+      return now;
+    });
+  }
   async readTrackingCursor(key) {
     let state = this.trackingCursorState.get(key);
     if (!state) {
@@ -18103,6 +18137,7 @@ var DiscordGateway = class extends DurableObject {
       return record && normalizeTrackingSubscribers(record).length ? [{ ...entry, record }] : [];
     });
     if (!selected.length) return { checked: 0, notified: 0, total: entries.length };
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     let checked = 0;
     let notified = 0;
     const playerApiCache = new Map();
@@ -18323,7 +18358,8 @@ var DiscordGateway = class extends DurableObject {
         if (normalizedRankedGroups.length) freshPlayerSnapshot.rankedLeagueGroups = normalizedRankedGroups;
         freshPlayerSnapshot.tag = tag;
         const snapshot = mergeTrackedPlayerSnapshot(previous, freshPlayerSnapshot);
-        const baselineOnly = entry.record.notificationBaselinePending === true;
+        const baselineOnly = entry.record.notificationBaselinePending === true ||
+          Number(entry.record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(entry.record.addedAt || entry.record.lastPollAt || 0);
         const changes = baselineOnly
           ? []
@@ -18757,6 +18793,7 @@ var DiscordGateway = class extends DurableObject {
     );
     const scanIndex = (cursor + count) % entries.length;
     await this.writeTrackingCursor("tracked_clans_cursor", scanIndex);
+    const notificationEpoch = await this.getTrackingNotificationEpoch();
     let checked = 0;
     let notified = 0;
     const clanApiCache = new Map();
@@ -19093,7 +19130,8 @@ var DiscordGateway = class extends DurableObject {
           }
         }
         const snapshot = mergeTrackedClanSnapshot(previous, fresh);
-        const baselineOnly = record.notificationBaselinePending === true;
+        const baselineOnly = record.notificationBaselinePending === true ||
+          Number(record.lastPollAt || 0) < notificationEpoch;
         const trackingStartedAt = Number(record.addedAt || record.lastPollAt || 0);
         const changes = baselineOnly
           ? []
@@ -20493,6 +20531,15 @@ var DiscordGateway = class extends DurableObject {
         return { state: "error", error: String(error?.message || error).slice(0, 180) };
       }
     };
+    try {
+      // Persist the live-notification epoch before polling. On the first successful
+      // run after a quota outage, stale snapshots and outbox items are rebased/suppressed.
+      await this.getTrackingNotificationEpoch();
+    } catch (error) {
+      console.error("BOT-COC-LIO tracking notification baseline could not be initialized:", String(error?.message || error).slice(0, 160));
+      await this.ctx.storage.setAlarm(Date.now() + 60e3);
+      return;
+    }
     const pendingPolls = new Map([
       ["players", run(() => this.pollTrackedPlayers())],
       ["clans", run(() => this.pollTracked())]
