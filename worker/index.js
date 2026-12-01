@@ -17560,9 +17560,18 @@ var DiscordGateway = class extends DurableObject {
           const rankedPollStates = rankedPollPlans.length
             ? await this.ctx.storage.get(rankedPollPlans.map((target) => target.pollKey))
             : new Map();
-          const rankedDue = rankedPollPlans.filter((target) =>
-            Date.now() - Number(rankedPollStates.get(target.pollKey) || 0) >= 6 * 60 * 60 * 1000
-          );
+          const rankedDue = rankedPollPlans.filter((target) => {
+            const pollState = rankedPollStates.get(target.pollKey);
+            // Numeric values are legacy success timestamps from earlier candidate builds.
+            const lastSuccessAt = typeof pollState === "number"
+              ? pollState
+              : Number(pollState?.lastSuccessAt || 0);
+            const nextAttemptAt = pollState && typeof pollState === "object"
+              ? Number(pollState.nextAttemptAt || 0)
+              : 0;
+            const now = Date.now();
+            return now >= nextAttemptAt && now - lastSuccessAt >= 6 * 60 * 60 * 1000;
+          });
           const rankedResults = await Promise.allSettled(rankedDue.map((target) =>
             this.cocTrackingRequest(
               "/leaguegroup/" + tagPath(target.groupTag) + "/" + encodeURIComponent(String(target.seasonId)) +
@@ -17581,9 +17590,28 @@ var DiscordGateway = class extends DurableObject {
                 endpoint: endpointSlot
               });
               cached.apiResponses[endpointSlot] = rankedResult.value;
-              await this.ctx.storage.put(target.pollKey, Date.now());
+              await this.ctx.storage.put(target.pollKey, {
+                lastSuccessAt: Date.now(),
+                nextAttemptAt: 0,
+                attempts: 0,
+                lastErrorCode: ""
+              });
             } else if (rankedResult.reason?.code !== "COC_RATE_LIMITED") {
-              await this.ctx.storage.put(target.pollKey, Date.now());
+              const previousState = rankedPollStates.get(target.pollKey);
+              const previousSuccessAt = typeof previousState === "number"
+                ? previousState
+                : Number(previousState?.lastSuccessAt || 0);
+              const attempts = Math.min(10, Math.max(0, Number(previousState?.attempts || 0)) + 1);
+              const statusCode = Number(rankedResult.reason?.status || 0);
+              const terminal = [400, 401, 403, 404].includes(statusCode);
+              const exponentialDelay = Math.min(6 * 60 * 60 * 1000, 60 * 1000 * (2 ** Math.min(8, attempts - 1)));
+              const retryDelay = terminal ? 24 * 60 * 60 * 1000 : exponentialDelay;
+              await this.ctx.storage.put(target.pollKey, {
+                lastSuccessAt: previousSuccessAt,
+                nextAttemptAt: Date.now() + retryDelay,
+                attempts,
+                lastErrorCode: String(rankedResult.reason?.code || statusCode || "NETWORK").slice(0, 32)
+              });
               console.warn("BOT-COC-LIO ranked league group poll failed [" + tag + "/" + target.slot + "]:", String(rankedResult.reason?.message || rankedResult.reason).slice(0, 160));
             }
           }

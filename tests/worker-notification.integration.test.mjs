@@ -1035,6 +1035,78 @@ test("tracked Player polling fetches current and previous Ranked League Groups f
   }
 });
 
+test("Ranked League Group failures use retry backoff instead of a six-hour success cooldown", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await gateway.trackPlayer(
+      GUILD,
+      SUBSCRIBER_CHANNEL,
+      { tag: PLAYER_TAG, name: "Ranked Retry Player" },
+      "en",
+      { userId: SUBSCRIBER }
+    );
+
+    let failRanked = true;
+    let rankedCalls = 0;
+    gateway.cocTrackingRequest = async (path) => {
+      if (path === "/players/" + encodeURIComponent(PLAYER_TAG)) {
+        return {
+          tag: PLAYER_TAG,
+          name: "Ranked Retry Player",
+          currentLeagueGroupTag: "#2P2",
+          currentLeagueSeasonId: 202612,
+          trophies: 5800
+        };
+      }
+      if (path.endsWith("/battlelog") || path.endsWith("/leaguehistory")) return { items: [] };
+      if (path.startsWith("/leaguegroup/")) {
+        rankedCalls++;
+        if (failRanked) {
+          const error = new Error("mock forbidden ranked endpoint");
+          error.status = 403;
+          error.code = "COC_HTTP_403";
+          throw error;
+        }
+        return { members: [], attackLogs: [], defenseLogs: [] };
+      }
+      throw new Error("Unexpected Clash API request: " + path);
+    };
+
+    const first = await gateway.pollTrackedPlayersBatch();
+    assert.equal(first.checked, 1);
+    assert.equal(rankedCalls, 1);
+    const key = "coc_extra_player_poll:" + PLAYER_TAG + ":rankedgroup:2P2:202612";
+    const failedState = await storage.get(key);
+    assert.equal(failedState.lastSuccessAt, 0);
+    assert.equal(failedState.attempts, 1);
+    assert.equal(failedState.lastErrorCode, "COC_HTTP_403");
+    assert.equal(failedState.nextAttemptAt, clock + 24 * 60 * 60 * 1000);
+
+    // The six-hour success interval alone must not make a failed route appear successful.
+    clock += 6 * 60 * 60 * 1000 + 1000;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(rankedCalls, 1, "terminal 403 should respect the longer retry interval");
+
+    // Retry becomes due at the persisted retryAt even though there is no prior success timestamp.
+    clock = failedState.nextAttemptAt;
+    failRanked = false;
+    await gateway.pollTrackedPlayersBatch();
+    assert.equal(rankedCalls, 2);
+    const recoveredState = await storage.get(key);
+    assert.equal(recoveredState.lastSuccessAt, clock);
+    assert.equal(recoveredState.nextAttemptAt, 0);
+    assert.equal(recoveredState.attempts, 0);
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
