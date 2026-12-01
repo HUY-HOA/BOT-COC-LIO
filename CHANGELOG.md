@@ -1,3 +1,11 @@
+## 2026-12-01 — Merge PR #13: thông báo Player/Clan song ngữ (chỉ cập nhật GitHub)
+
+- Squash-merge PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) vào `main`: `a3c61b02dcabfcdc7ca0cb20848d4ca339979055`.
+- Chuẩn hóa thông báo Player/Clan VI–EN cho cả DM và owner channel; tách nhãn, giá trị cũ/mới/chênh lệch; giữ toàn bộ Unicode dài qua các phần Discord có đánh số.
+- Cập nhật báo cáo ngày/tuần/CWL và các nhãn endpoint/API sang song ngữ.
+- CI head PR: tests run `46633402278` thành công (regression, SQLite integration, Worker syntax, Wrangler dry-run); secret scan `46633402288` thành công.
+- **Không deploy:** production vẫn v300, 100% traffic. Release gates còn mở: live Clash API từng route, Discord thật DM/owner, xác minh tương thích dữ liệu SQLite v300 và đo tài nguyên dưới tải.
+
 ## 2026-12-01 — Sửa bố cục thông báo Player/Clan và phát hành BOT-COC-LIO v300
 
 - Merge PR [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10) bằng commit `ae6d1298b135b9cce55edf0b9fb1e1d0e67b25b9`.
