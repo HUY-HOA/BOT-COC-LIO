@@ -842,6 +842,85 @@ test("global API schema removal history distinguishes separate disappearance cyc
   }
 });
 
+test("weekly entity report groups Player and Clan events and delivers a durable summary", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  const originalNow = Date.now;
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const reportNow = Date.UTC(2026, 11, 6, 17, 10, 0);
+    Date.now = () => reportNow;
+    const weekStartAt = Date.UTC(2026, 10, 30, 0, 0, 0) - 7 * 60 * 60 * 1000;
+    const weekEvents = [
+      {
+        key: "tracked_player_history_event:" + GUILD + ":#P2P:0001",
+        event: {
+          eventId: "111111111111111111111111",
+          kind: "player",
+          guildId: GUILD,
+          tag: "#P2P",
+          entityName: "Player Two",
+          detectedAt: weekStartAt + 3600000,
+          changes: [
+            { key: "player.trophies", labelEn: "Trophies", labelVi: "Cúp", before: 5000, after: 5100 },
+            { key: "player.townHallLevel", labelEn: "Town Hall", labelVi: "Nhà chính", before: 17, after: 18 }
+          ]
+        }
+      },
+      {
+        key: "tracked_player_history_event:" + GUILD + ":#P2P:0002",
+        event: {
+          eventId: "222222222222222222222222",
+          kind: "player",
+          guildId: GUILD,
+          tag: "#P2P",
+          entityName: "Player Two",
+          detectedAt: weekStartAt + 86400000,
+          changes: [{ key: "player.trophies", labelEn: "Trophies", labelVi: "Cúp", before: 5100, after: 5200 }]
+        }
+      },
+      {
+        key: "tracked_clan_history_event:" + GUILD + ":#8VV:0001",
+        event: {
+          eventId: "333333333333333333333333",
+          kind: "clan",
+          guildId: GUILD,
+          tag: "#8VV",
+          entityName: "LIO Clan",
+          detectedAt: weekStartAt + 2 * 86400000,
+          changes: [{ key: "clan.level", labelEn: "Clan level", labelVi: "Cấp Clan", before: 24, after: 25 }]
+        }
+      }
+    ];
+    for (const item of weekEvents) await storage.put(item.key, item.event);
+
+    const result = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(result.state, "delivered");
+    assert.equal(result.events, 3);
+    assert.equal(result.entities, 2);
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
+    const text = mock.calls[0].body.content;
+    assert.match(text, /WEEKLY PLAYER \\/ CLAN REPORT/);
+    assert.match(text, /2026-11-30/);
+    assert.match(text, /2026-12-06/);
+    assert.match(text, /PLAYER.*Player Two/s);
+    assert.match(text, /CLAN.*LIO Clan/s);
+    assert.match(text, /Trophies/);
+    assert.match(text, /Clan level/);
+    assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
+
+    const replay = await gateway.runWeeklyEntityTrackingReport();
+    assert.equal(replay.state, "idle");
+    assert.equal(mock.calls.length, 1, "the same completed week must not be reported twice");
+    assert.equal(await storage.get("tracking_weekly_entity_report_last_week"), "2026-11-30");
+  } finally {
+    Date.now = originalNow;
+    mock.restoreFetch();
+  }
+});
+
 test("completed CWL seasons queue a durable full report and deliver it once", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();

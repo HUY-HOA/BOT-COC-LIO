@@ -19045,6 +19045,274 @@ var DiscordGateway = class extends DurableObject {
       return { state: "retry", season: state.season, part: partIndex + 1, parts: state.parts.length, error: message };
     }
   }
+  async runWeeklyEntityTrackingReport() {
+    const now = Date.now();
+    const localNow = new Date(now + 7 * 60 * 60 * 1000);
+    const localToday = getVietnamDayKey2(now);
+    const dayNumber = new Date(Date.parse(localToday + "T00:00:00.000Z")).getUTCDay();
+    const addDays = (day, amount) =>
+      new Date(Date.parse(day + "T00:00:00.000Z") + amount * 86400000).toISOString().slice(0, 10);
+    const activeKey = "tracking_weekly_entity_report_active_week";
+    const lastKey = "tracking_weekly_entity_report_last_week";
+    let weekStart = String(await this.ctx.storage.get(activeKey) || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
+      if (dayNumber !== 1 || localNow.getUTCHours() === 0 && localNow.getUTCMinutes() < 5) {
+        return { state: dayNumber === 1 ? "waiting" : "idle", reason: "weekly_boundary" };
+      }
+      const previousDay = addDays(localToday, -1);
+      const lastReportedWeek = String(await this.ctx.storage.get(lastKey) || "");
+      weekStart = /^\d{4}-\d{2}-\d{2}$/.test(lastReportedWeek)
+        ? addDays(lastReportedWeek, 7)
+        : addDays(previousDay, -6);
+      if (addDays(weekStart, 6) > previousDay) return { state: "idle", lastReportedWeek };
+      await this.ctx.storage.put(activeKey, weekStart);
+    }
+
+    const weekEnd = addDays(weekStart, 6);
+    const reportKey = "tracking_weekly_entity_report_outbox:" + weekStart;
+    let state = await this.ctx.storage.get(reportKey);
+    const ownerChannel = await this.getOwnerNotificationChannel();
+    if (!state) {
+      if (!/^\d{16,22}$/.test(String(ownerChannel || ""))) {
+        return { state: "disabled", reason: "owner_channel_not_configured", weekStart, weekEnd };
+      }
+      const startAt = Date.parse(weekStart + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+      const endAt = Date.parse(addDays(weekEnd, 1) + "T00:00:00.000Z") - 7 * 60 * 60 * 1000;
+      const groups = new Map();
+      const seenEvents = new Set();
+      let scanned = 0;
+      for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:"]) {
+        let cursor = "";
+        while (true) {
+          const options = { prefix, limit: 500 };
+          if (cursor) options.startAfter = cursor;
+          const rows = await this.ctx.storage.list(options);
+          for (const [key, event] of rows) {
+            cursor = key;
+            scanned++;
+            if (scanned > 50000) throw new RangeError("Weekly entity report exceeded the 50000-event scan budget; no partial report was stored.");
+            if (!event || typeof event !== "object") continue;
+            const detectedAt = Number(event.detectedAt || 0);
+            if (!(detectedAt >= startAt && detectedAt < endAt)) continue;
+            if (!/^[a-f0-9]{24}$/.test(String(event.eventId || ""))) continue;
+            const kind = event.kind === "player" ? "player" : event.kind === "clan" ? "clan" : "";
+            const guildId = String(event.guildId || "");
+            const tag = String(event.tag || "");
+            if (!kind || !/^\d{16,22}$/.test(guildId) ||
+                !(kind === "player" ? normalizePlayerTag(tag) : normalizeTag(tag))) continue;
+            const identity = kind + "|" + guildId + "|" + tag + "|" + event.eventId;
+            if (seenEvents.has(identity)) continue;
+            seenEvents.add(identity);
+            const groupKey = kind + "|" + guildId + "|" + tag;
+            let group = groups.get(groupKey);
+            if (!group) {
+              group = {
+                kind,
+                guildId,
+                tag,
+                name: String(event.entityName || tag),
+                events: [],
+                changeCounts: new Map(),
+                changeCount: 0
+              };
+              groups.set(groupKey, group);
+            }
+            const changes = Array.isArray(event.changes) ? event.changes : [];
+            group.events.push({ detectedAt, changes });
+            group.changeCount += changes.length;
+            for (const change of changes) {
+              if (!change || typeof change !== "object") continue;
+              const changeKey = String(change.key || change.labelEn || change.labelVi || "API field");
+              const item = group.changeCounts.get(changeKey) || {
+                count: 0,
+                labelVi: String(change.labelVi || change.key || "Trường API"),
+                labelEn: String(change.labelEn || change.key || "API field")
+              };
+              item.count++;
+              group.changeCounts.set(changeKey, item);
+            }
+          }
+          if (rows.size < 500) break;
+        }
+      }
+
+      const locale = await this.getOwnerNotificationLocale();
+      const isEnglish = locale === "en";
+      const clean = (value, max = 140) => String(value === undefined || value === null || value === "" ? "—" : value)
+        .replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").replace(/@/g, "@\u200b").slice(0, max);
+      const orderedGroups = [...groups.values()].sort((a, b) =>
+        b.events.length - a.events.length ||
+        (a.kind === b.kind ? 0 : a.kind === "clan" ? -1 : 1) ||
+        a.name.localeCompare(b.name) || a.tag.localeCompare(b.tag)
+      );
+      const totalEvents = orderedGroups.reduce((sum, group) => sum + group.events.length, 0);
+      const totalChanges = orderedGroups.reduce((sum, group) => sum + group.changeCount, 0);
+      const lines = [
+        isEnglish
+          ? "BOT-COC-LIO | WEEKLY PLAYER / CLAN REPORT"
+          : "BOT-COC-LIO | BÁO CÁO PLAYER / CLAN THEO TUẦN",
+        (isEnglish ? "Period: " : "Thời gian: ") + weekStart + " → " + weekEnd + " (Asia/Ho_Chi_Minh)",
+        (isEnglish ? "Tracked entities: " : "Đối tượng theo dõi: ") + orderedGroups.length,
+        (isEnglish ? "Events: " : "Sự kiện: ") + totalEvents,
+        (isEnglish ? "Changes: " : "Thay đổi: ") + totalChanges
+      ];
+      if (!orderedGroups.length) {
+        lines.push("", isEnglish ? "No Player or Clan changes were recorded in this week."
+          : "Không ghi nhận thay đổi Player hoặc Clan trong tuần này.");
+      }
+      for (const group of orderedGroups) {
+        const orderedEvents = group.events.sort((a, b) => a.detectedAt - b.detectedAt);
+        const kindLabel = group.kind === "player" ? "PLAYER" : "CLAN";
+        lines.push("", "[" + kindLabel + "] " + clean(group.name) + " (" + clean(group.tag, 24) + ") | Guild " +
+          group.guildId + " | " + group.events.length + (isEnglish ? " events | " : " sự kiện | ") +
+          group.changeCount + (isEnglish ? " changes" : " thay đổi"));
+        const topChanges = [...group.changeCounts.entries()]
+          .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+          .slice(0, 8);
+        if (topChanges.length) {
+          lines.push(isEnglish ? "Most frequent changes:" : "Thay đổi thường gặp:");
+          for (const [key, item] of topChanges) {
+            lines.push("- " + clean(isEnglish ? item.labelEn : item.labelVi) + " × " + item.count);
+          }
+        }
+        const recentEvents = orderedEvents.slice(-5).reverse();
+        if (recentEvents.length) lines.push(isEnglish ? "Latest observations:" : "Ghi nhận gần nhất:");
+        for (const event of recentEvents) {
+          const time = new Date(event.detectedAt).toLocaleString(isEnglish ? "en-GB" : "vi-VN", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false
+          });
+          lines.push("• " + time);
+          for (const change of (Array.isArray(event.changes) ? event.changes : []).slice(0, 5)) {
+            if (!change || typeof change !== "object") continue;
+            const label = isEnglish ? (change.labelEn || change.key || "API field") : (change.labelVi || change.key || "Trường API");
+            const before = change.before === undefined || change.before === null ? "—" : clean(typeof change.before === "object" ? JSON.stringify(change.before) : change.before, 90);
+            const after = change.after === undefined || change.after === null ? "—" : clean(typeof change.after === "object" ? JSON.stringify(change.after) : change.after, 90);
+            lines.push("  - " + clean(label) + ": " + before + " → " + after);
+          }
+        }
+      }
+
+      const parts = splitTrackingNotificationContent(lines.join("\n"), 1700, 256);
+      const persisted = {
+        version: 1,
+        weekStart,
+        weekEnd,
+        channelId: String(ownerChannel),
+        locale,
+        parts,
+        partIndex: 0,
+        partCount: parts.length,
+        entityCount: orderedGroups.length,
+        eventCount: totalEvents,
+        changeCount: totalChanges,
+        createdAt: now,
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0,
+        currentNonce: ""
+      };
+      if (!parts.length || new TextEncoder().encode(JSON.stringify(persisted)).byteLength > 220000) {
+        throw new RangeError("Weekly entity report exceeds the 220 KiB durable value budget; no report was truncated or stored.");
+      }
+      await this.ctx.storage.put(reportKey, persisted);
+      state = persisted;
+    }
+
+    if (!state || state.weekStart !== weekStart || !/^\d{16,22}$/.test(String(state.channelId || "")) ||
+        !Array.isArray(state.parts) || !state.parts.length ||
+        !Number.isInteger(Number(state.partIndex)) || Number(state.partIndex) < 0 ||
+        Number(state.partIndex) > state.parts.length) {
+      throw new Error("Persisted weekly entity report outbox is invalid; it was not overwritten.");
+    }
+    if (state.status === "delivered" || Number(state.partIndex) >= state.parts.length) {
+      await this.ctx.storage.put(lastKey, weekStart);
+      await this.ctx.storage.delete(activeKey);
+      return { state: "delivered", weekStart, weekEnd, parts: state.parts.length, events: Number(state.eventCount || 0) };
+    }
+    if (Number(state.nextAttemptAt || 0) > now || state.status === "sending" && Number(state.leaseUntil || 0) > now) {
+      return {
+        state: "pending",
+        weekStart,
+        weekEnd,
+        part: Number(state.partIndex) + 1,
+        parts: state.parts.length,
+        nextAttemptAt: Number(state.nextAttemptAt || state.leaseUntil || 0)
+      };
+    }
+
+    const partIndex = Number(state.partIndex);
+    const partContent = state.parts[partIndex];
+    if (typeof partContent !== "string" || partContent.length > 1900) {
+      throw new Error("Persisted weekly entity report part is invalid; no part was skipped.");
+    }
+    const nonce = String(state.currentNonce || "") ||
+      await buildTrackingDeliveryNonce("weekly-entity-report-" + weekStart, state.channelId, partIndex + 1);
+    const attempts = Math.max(0, Number(state.attempts || 0)) + 1;
+    state = {
+      ...state,
+      status: "sending",
+      attempts,
+      currentNonce: nonce,
+      leaseUntil: now + 90000,
+      lastAttemptAt: now
+    };
+    await this.ctx.storage.put(reportKey, state);
+    try {
+      await discord(
+        this.env,
+        "/channels/" + encodeURIComponent(state.channelId) + "/messages",
+        "POST",
+        { content: partContent, nonce, enforce_nonce: true, allowed_mentions: { parse: [] } },
+        "send weekly Player and Clan report",
+        this
+      );
+      const nextIndex = partIndex + 1;
+      const completed = nextIndex >= state.parts.length;
+      state = {
+        ...state,
+        partIndex: nextIndex,
+        status: completed ? "delivered" : "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0,
+        currentNonce: "",
+        lastPartDeliveredAt: Date.now(),
+        ...(completed ? { deliveredAt: Date.now() } : {})
+      };
+      await this.ctx.storage.put(reportKey, state);
+      if (completed) {
+        await this.ctx.storage.put(lastKey, weekStart);
+        await this.ctx.storage.delete(activeKey);
+      }
+      return {
+        state: completed ? "delivered" : "pending",
+        weekStart,
+        weekEnd,
+        part: nextIndex,
+        parts: state.parts.length,
+        entities: Number(state.entityCount || 0),
+        events: Number(state.eventCount || 0)
+      };
+    } catch (error) {
+      const message = String(error?.message || error).slice(0, 180);
+      const retryDelay = Math.min(60 * 60 * 1000, 60000 * 2 ** Math.min(6, attempts - 1));
+      state = {
+        ...state,
+        status: "pending",
+        nextAttemptAt: Date.now() + retryDelay,
+        leaseUntil: 0,
+        lastError: message
+      };
+      await this.ctx.storage.put(reportKey, state);
+      return { state: "retry", weekStart, weekEnd, part: partIndex + 1, parts: state.parts.length, error: message };
+    }
+  }
   async alarm() {
     const alarmStartedAt = Date.now();
     try {
@@ -19083,10 +19351,12 @@ var DiscordGateway = class extends DurableObject {
     const globalCatalogues = await run(() => this.pollGlobalApiCatalogueBatch());
     // Daily digest is lowest priority and advances one durable message part per Alarm.
     const dailyReport = await run(() => this.runDailyTrackingReport());
+    // Weekly entity summary runs once per completed Vietnam-time week and resumes from its own durable outbox.
+    const weeklyEntityReport = await run(() => this.runWeeklyEntityTrackingReport());
     // CWL season reports use their own durable multipart outbox and run after the daily digest.
     const cwlSeasonReports = await run(() => this.flushCwlSeasonReportOutbox());
     await this.ctx.storage.put("tracking_alarm_status", {
-      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, cwlSeasonReports
+      at: Date.now(), players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports
     });
     const nextAlarmAt = Math.max(alarmStartedAt + 15e3, Date.now() + 5e3);
     await this.ctx.storage.setAlarm(nextAlarmAt);
