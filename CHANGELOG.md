@@ -5,7 +5,7 @@
 - Chỉ gửi diff mới sau mốc theo dõi; sự kiện schema/API có thời điểm trước khi đăng ký entity/subscriber bị loại khỏi thông báo.
 - Pending DM thuộc phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy; lịch sử chỉ giữ vai trò tra cứu, không tự tạo thông báo phát lại.
 - DM dùng nội dung đã lọc theo subscriber thay vì dựng lại từ toàn bộ change list, bảo đảm preferences và mốc đăng ký có hiệu lực.
-- Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron */1 * * * * và batch Player/Clan được giữ nguyên.
+- Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron bảo trì/health-check giảm từ mỗi phút xuống mỗi 5 phút (giảm 80% lượt chạy); Alarm tracking bình thường 60 giây khi Gateway online, 15 giây khi offline. Batch Player/Clan được giữ nguyên.
 - Cần CI và kiểm tra production sau merge; chưa triển khai Cloudflare trong bước cập nhật mã nguồn này.
 
 ## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu

@@ -1196,7 +1196,7 @@ Quy tắc:
 
 ## 1. Scheduler và ưu tiên
 
-- Alarm 60 giây khi Gateway online là scheduler tick; khi Gateway offline dùng nhịp phục hồi 15 giây. Đây không phải cam kết tất cả đối tượng được cập nhật trong mỗi tick.
+- Alarm 60 giây khi Gateway online là scheduler tick; khi Gateway offline dùng nhịp phục hồi 15 giây. Cron bảo trì/health-check chạy mỗi 5 phút, không thay thế Alarm theo dõi. Đây không phải cam kết tất cả đối tượng được cập nhật trong mỗi tick.
 - Giữ batch nền hiện có tối đa 12 Player và 6 Clan cho tới khi đo đạc chứng minh tăng batch an toàn.
 - Collector bổ sung phải đi qua priority queue và round-robin; không được bỏ đói DM notification hoặc collector Player/Clan đang chạy.
 - Thứ tự ưu tiên khuyến nghị: current War/CWL và roster delta; Player/Clan profile; Battle Log/War Log/Raid; global catalogues; configured rankings.
@@ -1325,7 +1325,7 @@ Quy trình:
 | CI PR #15 | Regression, 4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và secret scan đạt (runs `46641274331`, `46641274334`) |
 | Production bindings / secrets | 16 binding giữ nguyên: 7 secret-text, 8 plain-text, 1 Durable Object namespace; không đọc/đổi secret values |
 | Durable Object | Giữ class `DiscordGateway`, SQLite và namespace/data hiện tại; không reset hoặc tạo namespace thay thế |
-| Cron / compatibility / observability | Cron `*/1 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
+| Cron / compatibility / observability | Cron `*/5 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
 | Live Clash API E2E | Chưa nghiệm thu mọi route, token permission, query, paging, schema và lỗi upstream bằng dữ liệu live |
 | Discord DM / owner channel E2E | Chưa xác nhận đầy đủ DM/owner channel, locale, multipart order, rate limit, retry/nonce và restart trên Discord thật |
 | Resource/performance budget | Chưa đo đủ tải đại diện dài hạn cho API volume, CPU, SQLite read/write, storage growth, queue lag và latency |

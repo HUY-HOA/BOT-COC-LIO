@@ -20,9 +20,9 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - PR #21 phân loại biến động theo đúng loại dữ liệu: cúp tăng/giảm kèm tỷ lệ tương đối; nâng cấp theo số cấp; thứ hạng tính chiều cải thiện/tụt hạng; phần trăm tính theo điểm phần trăm; sao, quân cho/nhận, thành viên, thắng/thua, điểm và trạng thái dùng đơn vị/nhãn riêng.
 - Mỗi trường vẫn nằm trên một dòng `giá trị cũ → giá trị mới`; giữ song ngữ VI/EN, nhóm sự kiện, Embed, icon trái, Markdown, timestamp, outbox, multipart, nonce và retry.
 - CI PR #21 đạt **96/96 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan (tests [46690048826](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690048826), secret scan [46690047726](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690047726)).
-- Giữ nguyên **16/16 bindings** gồm 7 secret bindings và 8 plain-text bindings; Durable Object class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
+- Giữ nguyên **16/16 bindings** gồm 7 secret bindings và 8 plain-text bindings; Durable Object class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/5 * * * *`.
 - Không reset/thay thế namespace, không xóa snapshot/history/outbox và không ghi đè secret values.
-- **Cảnh báo quota Free:** ngày 01/12 đã ghi nhận `102,471` rows written, vượt mức `100,000`. v310 đã triển khai và Cron vẫn đặt mỗi phút, nhưng các tác vụ cần Durable Object storage chỉ hoạt động bình thường sau khi Cloudflare cấp lại allowance. Chưa thể xác nhận gửi thông báo thật trên Discord khi quota vẫn cạn.
+- **Cảnh báo quota Free:** ngày 01/12 đã ghi nhận `102,471` rows written, vượt mức `100,000`. v310 đã triển khai và Cron bảo trì/health-check sẽ chạy mỗi 5 phút, nhưng các tác vụ cần Durable Object storage chỉ hoạt động bình thường sau khi Cloudflare cấp lại allowance. Chưa thể xác nhận gửi thông báo thật trên Discord khi quota vẫn cạn.
 - Sau khi quota cấp lại, cần xác minh Cron, DO storage, Gateway, Clash API, DM/kênh owner, multipart/retry/nonce và dữ liệu history/outbox.
 
 ## Đặc tả tổng thể

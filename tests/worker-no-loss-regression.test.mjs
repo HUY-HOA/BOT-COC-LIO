@@ -259,7 +259,7 @@ test('new tracking uses a silent baseline and suppresses changes observed before
     assert.ok(poller.includes('notificationBaselinePending === true'));
     assert.ok(poller.includes('? []'));
     assert.ok(poller.includes('baselineCompleted: baselineOnly'));
-    assert.ok(poller.includes('subscriberBaselineCompleted: subscribers.some'));
+    assert.ok(poller.includes('subscriberBaselineKeys: subscribers'));
     assert.ok(poller.includes('notificationBaselinePending = false'));
     assert.ok(poller.includes('filterTrackingChangesAfter'));
     assert.ok(poller.includes('subscriberBaselineChanges'));

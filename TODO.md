@@ -6,6 +6,7 @@
 - [x] Hủy DM cũ khi người dùng đăng ký lại; hủy outbox của phiên theo dõi đã bị xóa rồi tạo lại.
 - [x] Giữ nguyên nội dung DM đã lọc theo từng người dùng; tránh dựng lại từ toàn bộ change list.
 - [x] Giảm Alarm bình thường còn 60 giây khi Gateway online; giữ 15 giây khi Gateway offline.
+- [x] Giảm Cron bảo trì/health-check từ mỗi phút xuống mỗi 5 phút; giữ Alarm làm bộ điều phối tracking.
 - [ ] Chạy regression/integration/SQLite tests, Wrangler dry-run và secret scan.
 - [ ] Merge, triển khai Worker và kiểm tra quota/Discord E2E sau khi Cloudflare phục hồi hạn mức.
 

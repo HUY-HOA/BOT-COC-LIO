@@ -2741,4 +2741,35 @@ test("a pending DM from before a user's re-subscription is cancelled, not replay
   }
 });
 
+test("a new subscriber gets an independent silent baseline on an already-tracked Player", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Shared Player", townHallLevel: 19, trophies: 5400 },
+    "vi",
+    { userId: SUBSCRIBER, displayName: "Existing Subscriber" }
+  );
+  const key = "tracked_player:" + GUILD + ":" + PLAYER_TAG;
+  const existing = await storage.get(key);
+  existing.notificationBaselinePending = false;
+  existing.subscribers = existing.subscribers.map((subscriber) => ({
+    ...subscriber,
+    notificationBaselinePending: false
+  }));
+  await storage.put(key, existing);
+
+  const secondSubscriber = "345678901234567891";
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Shared Player", townHallLevel: 19, trophies: 5400 },
+    "en",
+    { userId: secondSubscriber, displayName: "New Subscriber" }
+  );
+  const updated = await storage.get(key);
+  assert.equal(updated.notificationBaselinePending, false, "the entity baseline must remain active for existing subscribers");
+  assert.equal(updated.subscribers.find((item) => item.userId === SUBSCRIBER).notificationBaselinePending, false);
+  assert.equal(updated.subscribers.find((item) => item.userId === secondSubscriber).notificationBaselinePending, true);
+});
+
 }

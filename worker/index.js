@@ -18391,7 +18391,9 @@ var DiscordGateway = class extends DurableObject {
           name: String(player.name || latest.name || tag).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 80),
           hasChanges: changes.length > 0,
           baselineCompleted: baselineOnly,
-          subscriberBaselineCompleted: subscribers.some((subscriber) => subscriber.notificationBaselinePending === true),
+          subscriberBaselineKeys: subscribers
+            .filter((subscriber) => subscriber.notificationBaselinePending === true)
+            .map((subscriber) => subscriber.userId || "legacy:" + subscriber.channelId),
           updatedAt: Date.now()
         });
         checked++;
@@ -18406,17 +18408,18 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingPlayerUpdates) {
           const current = currentRecords.get(update.recordKey);
           if (!current || !normalizeTrackingSubscribers(current).length) continue;
-          if (!update.hasChanges && !update.baselineCompleted && !update.subscriberBaselineCompleted && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && !(Array.isArray(update.subscriberBaselineKeys) && update.subscriberBaselineKeys.length) && Date.now() - Number(current.lastPollAt || 0) < 300000) continue;
           current.snapshot = update.snapshot;
           current.name = update.name;
           current.lastPollAt = update.updatedAt;
           if (update.baselineCompleted) current.notificationBaselinePending = false;
-          if (update.subscriberBaselineCompleted && Array.isArray(current.subscribers)) {
-            current.subscribers = current.subscribers.map((subscriber) =>
-              subscriber?.notificationBaselinePending === true
+          if (Array.isArray(update.subscriberBaselineKeys) && update.subscriberBaselineKeys.length && Array.isArray(current.subscribers)) {
+            current.subscribers = current.subscribers.map((subscriber) => {
+              const subscriberKey = subscriber?.userId || "legacy:" + subscriber?.channelId;
+              return update.subscriberBaselineKeys.includes(subscriberKey) && subscriber?.notificationBaselinePending === true
                 ? { ...subscriber, notificationBaselinePending: false }
-                : subscriber
-            );
+                : subscriber;
+            });
           }
           writes[update.recordKey] = current;
         }
@@ -19157,7 +19160,9 @@ var DiscordGateway = class extends DurableObject {
           name: String(clan.name || currentRecord.name || tag).slice(0, 80),
           hasChanges: changes.length > 0,
           baselineCompleted: baselineOnly,
-          subscriberBaselineCompleted: subscribers.some((subscriber) => subscriber.notificationBaselinePending === true),
+          subscriberBaselineKeys: subscribers
+            .filter((subscriber) => subscriber.notificationBaselinePending === true)
+            .map((subscriber) => subscriber.userId || "legacy:" + subscriber.channelId),
           updatedAt: Date.now()
         });
         checked++;
@@ -19172,17 +19177,18 @@ var DiscordGateway = class extends DurableObject {
         for (const update of pendingClanUpdates) {
           const currentSubscription = current[update.guildId]?.[update.tag];
           if (!currentSubscription || !normalizeTrackingSubscribers(currentSubscription).length) continue;
-          if (!update.hasChanges && !update.baselineCompleted && !update.subscriberBaselineCompleted && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
+          if (!update.hasChanges && !update.baselineCompleted && !(Array.isArray(update.subscriberBaselineKeys) && update.subscriberBaselineKeys.length) && Date.now() - Number(currentSubscription.lastPollAt || 0) < 300000) continue;
           currentSubscription.snapshot = update.snapshot;
           currentSubscription.name = update.name;
           currentSubscription.lastPollAt = update.updatedAt;
           if (update.baselineCompleted) currentSubscription.notificationBaselinePending = false;
-          if (update.subscriberBaselineCompleted && Array.isArray(currentSubscription.subscribers)) {
-            currentSubscription.subscribers = currentSubscription.subscribers.map((subscriber) =>
-              subscriber?.notificationBaselinePending === true
+          if (Array.isArray(update.subscriberBaselineKeys) && update.subscriberBaselineKeys.length && Array.isArray(currentSubscription.subscribers)) {
+            currentSubscription.subscribers = currentSubscription.subscribers.map((subscriber) => {
+              const subscriberKey = subscriber?.userId || "legacy:" + subscriber?.channelId;
+              return update.subscriberBaselineKeys.includes(subscriberKey) && subscriber?.notificationBaselinePending === true
                 ? { ...subscriber, notificationBaselinePending: false }
-                : subscriber
-            );
+                : subscriber;
+            });
           }
           changed = true;
         }
