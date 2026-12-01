@@ -5352,8 +5352,8 @@ function buildTrackedPlayerSnapshot(player) {
   const snapshot = {};
   for (const field2 of SCALAR_FIELDS) {
     let value;
-    if (field2.key === "clanName") value = clan ? (localizedName3(clan.name) || "Kh\\u00F4ng r\\u00F5 t\\u00EAn H\\u1ED9i") : "Kh\\u00F4ng thu\\u1ED9c H\\u1ED9i";
-    else if (field2.key === "clanTag") value = clan ? (textOrNull(clan.tag, 20) || "No Clan tag") : "—";
+    if (field2.key === "clanName") value = clan ? (localizedName3(clan.name) || "Không rõ tên Hội") : "Không thuộc Hội";
+    else if (field2.key === "clanTag") value = clan ? (textOrNull(clan.tag, 20) || "Mã Hội không rõ") : "—";
     else if (field2.key === "clanRole") value = clan ? (textOrNull(source.role || clan.role, 30) || "—") : "—";
     else if (field2.key === "league") value = localizedName3(source.league?.name);
     else if (field2.key === "leagueId") value = source.league?.id;
