@@ -19207,23 +19207,70 @@ var DiscordGateway = class extends DurableObject {
     if (!parts.length || new TextEncoder().encode(JSON.stringify(persisted)).byteLength > 220000) {
       throw new RangeError("CWL season report exceeds its safe Durable Object value budget; no report was truncated or stored.");
     }
-    await this.ctx.storage.put(reportKey, persisted);
-    return { state: "queued", season, reportKey, parts: parts.length, wars: completedWars.length };
+    const queueKey = "cwl_season_report_pending_queue";
+    let enqueued = false;
+    await this.withUserStorageLock(async () => {
+      const current = await this.ctx.storage.get(reportKey);
+      if (current) return;
+      const rawQueue = await this.ctx.storage.get(queueKey);
+      const queue = Array.isArray(rawQueue)
+        ? [...new Set(rawQueue.filter((key) => typeof key === "string" && key.startsWith("cwl_season_report_outbox:")))]
+        : [];
+      if (queue.length >= 1000) {
+        throw new RangeError("CWL season report pending queue reached its 1000-report safety limit.");
+      }
+      queue.push(reportKey);
+      const writes = { [reportKey]: persisted, [queueKey]: queue };
+      if (new TextEncoder().encode(JSON.stringify(writes)).byteLength > 180000) {
+        throw new RangeError("CWL season report pending queue exceeds its durable storage budget.");
+      }
+      await this.ctx.storage.put(writes);
+      enqueued = true;
+    });
+    return enqueued
+      ? { state: "queued", season, reportKey, parts: parts.length, wars: completedWars.length }
+      : { state: "already_queued", season, reportKey };
   }
   async flushCwlSeasonReportOutbox() {
     const prefix = "cwl_season_report_outbox:";
     const activeKeyName = "cwl_season_report_active_outbox_key";
     const cursorKey = "cwl_season_report_delivery_cursor";
+    const queueKey = "cwl_season_report_pending_queue";
     const now = Date.now();
     let activeKey = String(await this.ctx.storage.get(activeKeyName) || "");
     let state = activeKey.startsWith(prefix) ? await this.ctx.storage.get(activeKey) : null;
     if (!state || state.status === "delivered") {
       if (activeKey.startsWith(prefix)) {
-        await this.ctx.storage.put(cursorKey, activeKey);
+        const rawQueue = await this.ctx.storage.get(queueKey);
+        if (Array.isArray(rawQueue) && rawQueue.includes(activeKey)) {
+          await this.ctx.storage.put(queueKey, rawQueue.filter((key) => key !== activeKey));
+        } else {
+          await this.ctx.storage.put(cursorKey, activeKey);
+        }
       }
       await this.ctx.storage.delete(activeKeyName);
       activeKey = "";
       state = null;
+    }
+    if (!state) {
+      let queue = await this.ctx.storage.get(queueKey);
+      queue = Array.isArray(queue)
+        ? [...new Set(queue.filter((key) => typeof key === "string" && key.startsWith(prefix)))]
+        : [];
+      let queueChanged = false;
+      while (queue.length && !state) {
+        const queuedKey = queue[0];
+        const candidate = await this.ctx.storage.get(queuedKey);
+        if (!candidate || candidate.status === "delivered") {
+          queue.shift();
+          queueChanged = true;
+          continue;
+        }
+        activeKey = queuedKey;
+        state = candidate;
+        await this.ctx.storage.put(activeKeyName, activeKey);
+      }
+      if (queueChanged) await this.ctx.storage.put(queueKey, queue);
     }
     if (!state) {
       let cursor = String(await this.ctx.storage.get(cursorKey) || "");
@@ -19308,7 +19355,12 @@ var DiscordGateway = class extends DurableObject {
       };
       await this.ctx.storage.put(activeKey, state);
       if (completed) {
-        await this.ctx.storage.put(cursorKey, activeKey);
+        const rawQueue = await this.ctx.storage.get(queueKey);
+        if (Array.isArray(rawQueue) && rawQueue.includes(activeKey)) {
+          await this.ctx.storage.put(queueKey, rawQueue.filter((key) => key !== activeKey));
+        } else {
+          await this.ctx.storage.put(cursorKey, activeKey);
+        }
         await this.ctx.storage.delete(activeKeyName);
       }
       return {

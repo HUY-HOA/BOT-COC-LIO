@@ -1296,6 +1296,10 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     const entries = await storage.list({ prefix: "cwl_season_report_outbox:" });
     assert.equal(entries.size, 1);
     const persisted = [...entries.values()][0];
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), [queued.reportKey]);
+    // Simulate a stale legacy cursor with a later delivered record still after it.
+    await storage.put("cwl_season_report_delivery_cursor", "cwl_season_report_outbox:Z");
+    await storage.put("cwl_season_report_outbox:ZZ", { status: "delivered" });
     const reportText = persisted.parts.join("\n");
     assert.match(reportText, /CWL SEASON REPORT/);
     assert.match(reportText, /2026-11/);
@@ -1314,6 +1318,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
     assert.equal(mock.calls[0].channelId, OWNER_CHANNEL);
     assert.match(mock.calls[0].body.content, /CWL SEASON REPORT/);
     assert.deepEqual(mock.calls[0].body.allowed_mentions, { parse: [] });
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
 
     const replay = await gateway.maybeQueueCwlSeasonReport({
       guildId: GUILD,
@@ -1489,6 +1494,7 @@ test("CWL season report retries the same part and nonce after restart", async ()
     assert.equal(mock.calls[1].body.content, failedPart);
     assert.equal(mock.calls[1].body.enforce_nonce, true);
     assert.equal(await storage.get(queued.reportKey).then((state) => state.status), "delivered");
+    assert.deepEqual(await storage.get("cwl_season_report_pending_queue"), []);
   } finally {
     mock.restoreFetch();
   }
