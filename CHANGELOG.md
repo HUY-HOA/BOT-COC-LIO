@@ -1,3 +1,13 @@
+## 2026-12-01 — Tiếp tục hoàn thiện, ghi trạng thái và cổng phát hành (feature branch only)
+
+- Kiểm tra lại PR #8: `work/spec-completion-main-reconciled`, 72 commit ahead / 0 behind so với `main`, PR Draft chưa merge.
+- Xác minh head PR workflow `46598935725`: 74/74 regression tests đạt, 1/1 Durable Object SQLite integration test đạt, Worker syntax check đạt và Wrangler local dry-run đạt.
+- Xác minh head PR secret scan `46598935701` thành công.
+- Đọc Cloudflare Worker settings/bindings/deployments: `bot-coc-lio` v298 tiếp tục nhận 100% traffic; DO `DiscordGateway` và SQLite namespace hiện hữu giữ nguyên; 16 bindings còn nguyên. Chỉ đọc tên/loại binding, không đọc secret value.
+- Thêm mục trạng thái tiếp tục công việc lên đầu `TODO.md`, gồm liên kết PR/run CI, phần đã xác minh, phần còn thiếu và lệnh tìm nhanh.
+- Production chưa đổi: chưa merge, chưa deploy, chưa ghi SQLite production, không thay secrets/bindings/Cron/Alarm.
+- **Còn chặn phát hành:** API thật từng route bằng credential production mà không lộ token; Discord E2E thật; fixture/migration/failure injection tương thích record v298; đo hiệu năng/tài nguyên; đối chiếu báo cáo/backfill. Chỉ deploy sau khi từng cổng được xác minh.
+
 ## 2026-12-01 — Ranked League retry and strict CWL round completeness (feature branch only)
 
 - Ranked League polling now stores last successful fetch separately from failed-attempt state. Successful calls update `lastSuccessAt`; 5xx/network failures use exponential backoff up to 6h; 400/401/403/404 retry after 24h; 429 continues to honor the shared tracking cooldown. Existing numeric poll timestamps remain compatible.
