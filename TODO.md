@@ -1,28 +1,16 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-## Cập nhật mã nguồn mới nhất — PR #14 đã merge, chưa deploy
+## Cập nhật production mới nhất — v303 (01/12/2026)
 
-- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã squash-merge vào `main` tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
-- `worker/index.js` trên `main` hiện có blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`; đây là mã nguồn mới hơn bundle production v302.
-- Nội dung: hỗ trợ `Retry-After` dạng số giây và HTTP-date; áp dụng jitter ±10% cho cooldown 429 nhưng không thấp hơn thời gian máy chủ yêu cầu; thêm regression test ánh xạ 35 route API vào endpoint metric ổn định.
-- Không thay đổi Durable Object schema/migration/namespace, SQLite records, bindings, secrets hoặc Cron.
-- Trạng thái CI sau merge: GitHub connector không trả về check status/workflow run cho commit này; **chưa có bằng chứng CI đạt**.
-- **Production không thay đổi:** Cloudflare Worker vẫn v302, 100% traffic, bundle blob SHA `3e7c2e7f031574e5a817b451c4ac64a0f6265777`. Không triển khai v303 trong lần cập nhật này.
-- Việc tiếp theo: xác nhận CI trên `main`; sau đó mới chạy các cổng nghiệm thu API live, Discord E2E, SQLite failure/restart và đo tài nguyên trước khi phát hành.
+- Worker `bot-coc-lio` đang chạy **v303**, version ID `7b076682-046e-4940-8dc8-96b1fed0661a`, deployment ID `c936451c-5af5-4d66-8f33-4bce15aee0ab`; Cloudflare xác nhận **100% traffic**.
+- Deployment lúc `2026-12-01T11:42:41.472741Z` (18:42:41 giờ Việt Nam). Source bundle `worker/index.js` trên `main`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
+- PR [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã squash-merge tại commit `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`. Nội dung: hỗ trợ `Retry-After` dạng số giây và HTTP-date; jitter ±10% cho cooldown 429 nhưng không thấp hơn thời gian server yêu cầu; test chuẩn hóa tên metric cho 35 route catalogue.
+- CI PR #14: **80/80 regression tests**, **4/4 Durable Object SQLite tests**, Worker syntax check và Wrangler dry-run đều đạt ở run [46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179); secret scan đạt ở run [46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193).
+- Cloudflare xác nhận **16/16 bindings** (7 secret-text, 8 plain-text, 1 Durable Object namespace); class `DiscordGateway`, cùng namespace SQLite với v302, migration tag `v1`, compatibility date `2026-11-24`, usage model `standard` và Cron `*/1 * * * *` được giữ nguyên. Không đọc/ghi secret values, không reset dữ liệu.
+- Test 35 route xác nhận logic chuẩn hóa endpoint metric; không chứng minh mọi route API đã được live-call hoặc cấp quyền thành công.
+- **Còn mở:** xác minh API live từng route/permission/query/paging; Discord E2E DM/owner/multipart/retry/nonce/restart; đối chiếu SQLite với fixture production; đo CPU, DO reads/writes, storage, queue lag và latency dưới tải thực tế.
 
 ---
-
-## Cập nhật production — v303 đã triển khai
-
-- PR [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13) và [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) đã merge vào `main`. PR #14 squash commit: `20ad7e585f8cff11c7deaf116b7d2164fe85bc7a`.
-- Worker `bot-coc-lio` đang chạy **v303**, version ID `7b076682-046e-4940-8dc8-96b1fed0661a`, deployment ID `c936451c-5af5-4d66-8f33-4bce15aee0ab`, **100% traffic**.
-- Source bundle: `worker/index.js`, blob SHA `d04872a066716e5fcb25108066fcf7d1463ec3c3`.
-- Nội dung v303: giữ toàn bộ thông báo Player/Clan VI–EN từ v302; bổ sung phân tích `Retry-After` dạng số/HTTP-date, jitter ±10% cho cooldown 429 và giữ thời gian server yêu cầu làm giới hạn tối thiểu.
-- Kiểm thử PR #14 bao phủ 35 mẫu route trong catalogue để bảo đảm tên metric ổn định. Đây không phải bằng chứng 35 route đều được API live cấp quyền.
-- CI PR #14 đạt: tests run [46638672179](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672179) (regression, SQLite, syntax, Wrangler dry-run); secret scan [46638672193](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46638672193).
-- Cloudflare xác nhận **16/16 bindings**, giữ nguyên secret bindings, plain-text vars, Durable Object class `DiscordGateway`, namespace SQLite hiện tại, migration/data hiện có, compatibility date/flags, observability và Cron `*/1 * * * *`.
-- v303 được tạo bằng cách kế thừa bindings trực tiếp từ v302; không reset/tạo namespace, không đọc hoặc ghi đè secret values.
-- **Còn mở:** xác minh từng Clash API route/permission/query/paging bằng API live; Discord thật DM/owner và multipart/retry/nonce; đối chiếu hành vi với SQLite production; đo CPU/DO units/storage/outbox và độ trễ dưới tải thực tế.
 
 
 **Ghi chú:** Phần bên dưới là lịch sử implementation/test trước khi PR #8 và PR #10 merge; các nhãn cũ “PR draft/chưa deploy/v298” là ảnh chụp lịch sử, không phải trạng thái production hiện tại.
