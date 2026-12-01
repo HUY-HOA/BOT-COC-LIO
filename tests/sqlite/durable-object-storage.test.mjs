@@ -238,11 +238,13 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
     const stub = env.BOT_GATEWAY.get(id);
     const outboxKey = "change_alert_outbox:1790000000000:aaaaaaaaaaaaaaaaaaaaaaaa";
     const historyKey = "tracked_player_history:" + GUILD_ID + ":" + PLAYER_TAG;
-    const legacyContent = "v298 stored notification text — exact legacy content must remain intact.";
+    const legacyContent = "v298 stored DM text — exact legacy content must remain intact.";
+    const ownerLegacyContent = "v298 stored owner-channel text — retain independently from DM.";
     const now = Date.now();
 
     await runInDurableObject(stub, async (instance, state) => {
       await instance.setOwnerAccessGuildId(GUILD_ID);
+      await instance.setOwnerNotificationChannel(CHANNEL_ID);
       const subscriber = {
         userId: USER_ID,
         username: "SQLite legacy subscriber",
@@ -288,6 +290,17 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
             attempts: 0,
             nextAttemptAt: now + 60 * 60 * 1000,
             leaseUntil: 0
+          }, {
+            id: "owner-channel",
+            kind: "owner_channel",
+            destinationId: CHANNEL_ID,
+            content: ownerLegacyContent,
+            locale: "en",
+            iconUrl: "",
+            state: "pending",
+            attempts: 0,
+            nextAttemptAt: now + 60 * 60 * 1000,
+            leaseUntil: 0
           }],
           historyKey,
           createdAt: now - 500,
@@ -304,13 +317,19 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
       const migrated = await state.storage.get(outboxKey);
       expect(migrated?.version).toBe(3);
       expect(migrated?.eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
-      expect(migrated?.targets).toHaveLength(1);
-      expect(migrated.targets[0].parts).toEqual([legacyContent]);
-      expect(migrated.targets[0].partIndex).toBe(0);
-      expect(migrated.targets[0].partCount).toBe(1);
-      expect(migrated.targets[0].legacySinglePart).toBe(true);
-      expect(migrated.targets[0].state).toBe("pending");
-      expect(migrated.targets[0].content).toBe(legacyContent);
+      expect(migrated?.targets).toHaveLength(2);
+      const migratedDm = migrated.targets.find((target) => target.kind === "dm");
+      const migratedOwner = migrated.targets.find((target) => target.kind === "owner_channel");
+      expect(migratedDm?.parts).toEqual([legacyContent]);
+      expect(migratedOwner?.parts).toEqual([ownerLegacyContent]);
+      for (const target of [migratedDm, migratedOwner]) {
+        expect(target?.partIndex).toBe(0);
+        expect(target?.partCount).toBe(1);
+        expect(target?.legacySinglePart).toBe(true);
+        expect(target?.state).toBe("pending");
+      }
+      expect(migratedDm?.content).toBe(legacyContent);
+      expect(migratedOwner?.content).toBe(ownerLegacyContent);
       expect(await state.storage.get(historyKey)).toHaveLength(1);
     });
 
@@ -320,8 +339,9 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
       history: await state.storage.get(historyKey)
     }));
     expect(restored.outbox?.version).toBe(3);
-    expect(restored.outbox?.targets[0]?.parts).toEqual([legacyContent]);
-    expect(restored.outbox?.targets[0]?.partIndex).toBe(0);
+    expect(restored.outbox?.targets.find((target) => target.kind === "dm")?.parts).toEqual([legacyContent]);
+    expect(restored.outbox?.targets.find((target) => target.kind === "owner_channel")?.parts).toEqual([ownerLegacyContent]);
+    expect(restored.outbox?.targets.every((target) => target.partIndex === 0)).toBe(true);
     expect(restored.history).toHaveLength(1);
     expect(restored.history[0].eventId).toBe("aaaaaaaaaaaaaaaaaaaaaaaa");
   });
