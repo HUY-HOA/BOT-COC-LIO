@@ -18252,20 +18252,20 @@ var DiscordGateway = class extends DurableObject {
             const now = Date.now();
             return now >= nextAttemptAt && now - lastSuccessAt >= 6 * 60 * 60 * 1000;
           });
-          const rankedBaselineKeys = rankedDue
+          const rankedBaselineCandidates = new Set(rankedDue
             .filter((target) => {
               const state = rankedPollStates.get(target.pollKey);
               const lastSuccessAt = typeof state === "number" ? state : Number(state?.lastSuccessAt || 0);
               return !Number.isFinite(lastSuccessAt) || lastSuccessAt < notificationEpoch;
             })
-            .map((target) => target.groupTag + "|" + String(target.seasonId));
+            .map((target) => target.groupTag + "|" + String(target.seasonId)));
           const rankedResults = await Promise.allSettled(rankedDue.map((target) =>
             this.cocTrackingRequest(
               "/leaguegroup/" + tagPath(target.groupTag) + "/" + encodeURIComponent(String(target.seasonId)) +
               "?playerTag=" + tagPath(tag)
             )
           ));
-          cached.rankedBaselineKeys = rankedBaselineKeys;
+          cached.rankedBaselineKeys = [];
           cached.rankedLeagueGroups = [];
           for (let rankedIndex = 0; rankedIndex < rankedDue.length; rankedIndex++) {
             const target = rankedDue[rankedIndex];
@@ -18277,6 +18277,10 @@ var DiscordGateway = class extends DurableObject {
                 payload: rankedResult.value,
                 endpoint: endpointSlot
               });
+              const rankedGroupKey = target.groupTag + "|" + String(target.seasonId);
+              if (rankedBaselineCandidates.has(rankedGroupKey)) {
+                cached.rankedBaselineKeys.push(rankedGroupKey);
+              }
               cached.apiResponses[endpointSlot] = rankedResult.value;
               await this.ctx.storage.put(target.pollKey, {
                 lastSuccessAt: Date.now(),
@@ -18869,12 +18873,14 @@ var DiscordGateway = class extends DurableObject {
         const raidPaging = pagingStates.get(raidPagingKey);
         const pollWarLog = now - Number(lastWarLogPoll || 0) >= 10 * 60 * 1000 && now >= Number(warLogPaging?.retryAt || 0);
         const pollRaid = now - Number(lastRaidPoll || 0) >= 3 * 60 * 1000 && now >= Number(raidPaging?.retryAt || 0);
-        const pollCwl = now - Number(lastCwlPoll || 0) >= 10 * 60 * 1000;
+        const lastCwlPollAt = typeof lastCwlPoll === "number" ? lastCwlPoll : Number(lastCwlPoll?.lastSuccessAt || 0);
+        const cwlBaselinePending = lastCwlPoll?.notificationBaselinePending === true || lastCwlPollAt < notificationEpoch;
+        const pollCwl = now - lastCwlPollAt >= 10 * 60 * 1000;
         const warLogBaselinePending = warLogPaging?.notificationBaselinePending === true ||
           Number(warLogPaging?.lastSuccessAt || 0) < notificationEpoch;
         const raidBaselinePending = raidPaging?.notificationBaselinePending === true ||
           Number(raidPaging?.lastSuccessAt || 0) < notificationEpoch;
-        const cwlGroupBaselineOnly = pollCwl && Number(lastCwlPoll || 0) < notificationEpoch;
+        const cwlGroupBaselineOnly = pollCwl && cwlBaselinePending;
         const warLogAfter = String(warLogPaging?.after || "");
         const raidAfter = String(raidPaging?.after || "");
         const warLogQuery = "/clans/" + tagPath(tag) + "/warlog?limit=10" + (warLogAfter ? "&after=" + encodeURIComponent(warLogAfter) : "");
@@ -19005,7 +19011,7 @@ var DiscordGateway = class extends DurableObject {
             cached.cwlGroup = cwlResult.value;
             cached.apiResponses.cwlgroup = cwlResult.value;
             await this.ctx.storage.put({
-              [cwlKey]: now,
+              [cwlKey]: { lastSuccessAt: now, notificationBaselinePending: false },
               [cwlGroupDataKey]: cwlResult.value
             });
           } else {
@@ -19015,7 +19021,10 @@ var DiscordGateway = class extends DurableObject {
               cached.apiResponses.cwlgroup = storedGroup;
             }
             if (cwlResult?.reason?.code !== "COC_RATE_LIMITED") {
-              await this.ctx.storage.put(cwlKey, now);
+              await this.ctx.storage.put(cwlKey, {
+                lastSuccessAt: now,
+                notificationBaselinePending: cwlBaselinePending
+              });
             }
           }
         } else {

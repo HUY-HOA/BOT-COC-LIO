@@ -278,3 +278,41 @@ test('normal tracking Alarm interval is reduced while Gateway recovery remains f
   assert.ok(source.includes('const intervalMs = status.online ? 60e3 : 15e3;'));
   assert.ok(source.includes('const intervalMs = latestStatus.online ? 60e3 : 15e3;'));
 });
+
+
+test('slower historical API endpoints establish their own silent baseline after the live epoch', () => {
+  const playerPoller = functionBody(
+    source,
+    'async pollTrackedPlayersBatch(batchSize = 12) {',
+    '  async trackClan(',
+  );
+  for (const token of [
+    'battleLogBaselineOnly',
+    'leagueHistoryBaselineOnly',
+    'rankedBaselineKeys',
+    'diffPrevious.battleLog = snapshot.battleLog',
+    'diffPrevious.leagueHistory = snapshot.leagueHistory',
+    'diffPrevious.rankedLeagueGroups'
+  ]) assert.ok(playerPoller.includes(token), 'Missing Player endpoint baseline rule: ' + token);
+
+  const clanPoller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    '  async getCocApiCheck()',
+  );
+  for (const token of [
+    'warLogBaselinePending',
+    'raidBaselinePending',
+    'cwlBaselinePending',
+    'notificationBaselinePending: pageIndex === 0 ? false',
+    'pageIndex === 0) cached.warLog = response',
+    'pageIndex === 0) cached.capitalRaidSeason = response',
+    'diffPrevious.warLog = snapshot.warLog',
+    'diffPrevious.capitalRaidSeason = snapshot.capitalRaidSeason',
+    'diffPrevious.cwlGroup = snapshot.cwlGroup',
+    'cwlWarBaselineTags'
+  ]) assert.ok(clanPoller.includes(token), 'Missing Clan endpoint baseline rule: ' + token);
+
+  assert.ok(clanPoller.includes('if (fresh.cwlGroup && record.notificationBaselinePending !== true &&'));
+  assert.ok(clanPoller.includes('Number(record.lastPollAt || 0) >= notificationEpoch'));
+});
