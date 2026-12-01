@@ -13,12 +13,13 @@
 - [x] Báo cáo CWL theo mùa: chờ group `ended`, đòi hỏi tất cả round/War Tag/war details đầy đủ; bảng điểm theo tổng sao và tổng phá hủy, đồng hạng khi hai tiêu chí bằng nhau; outbox riêng, multipart, retry và chống gửi trùng.
 - [x] Báo cáo Player/Clan theo tuần: nhóm theo từng Guild/đối tượng, đếm event/change, top field changes, 5 quan sát gần nhất; múi giờ Việt Nam; outbox multipart và retry cùng nonce sau restart.
 - [x] Dọn outbox báo cáo: giữ bản `delivered` 90 ngày; xóa theo batch/cursor cho daily, weekly Player/Clan và CWL; không xóa pending/retry hoặc active CWL; xử lý đúng biên phân trang khi tổng record đúng bằng kích thước batch.
-- [x] CI mới nhất tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`: **69/69 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46550048303 (tests), 46550048338 (secret scan).
-- [ ] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: xác minh nguồn cấp đủ ba identifier và quyền token; chỉ bật collector khi không phải suy đoán dữ liệu. Phân biệt route này với Clan CWL Group.
+- [x] CI mới nhất tại commit `51c1ddf7d35f4993baf2085f64c0434aa82fb428`: **73/73 regression tests đạt**; Worker syntax check, Wrangler local SQLite dry-run và secret scan đều thành công. Run 46596519890 (tests), 46596519922 (secret scan). Kiểm thử bao gồm CWL season FIFO, retry sau restart, kiểm tra dữ liệu trận và catch-up báo cáo tuần.
+- [x] Ranked League Group `/leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag}`: polling tự động nhóm hiện tại/mùa trước từ `currentLeagueGroupTag`, `currentLeagueSeasonId`, `previousLeagueGroupTag`, `previousLeagueSeasonId` trong Player profile; không suy đoán identifier. Live token permission vẫn thuộc Gate API E2E. Phân biệt route này với Clan CWL Group.
 - [ ] Kiểm thử bằng Clash of Clans API thật cho từng route đang dùng; xác minh 400/401/403/404/429/5xx/timeout/partial payload.
 - [ ] Kiểm thử Discord thật: DM VI/EN, owner channel, thứ tự multipart, permission, rate limit, retry và nonce sau restart.
 - [ ] Kiểm thử Durable Object SQLite cô lập với fixtures tương đương v298; failure injection, restart, batch writes, migration outbox và rollback.
-- [ ] Báo cáo mùa CWL và báo cáo tuần Player/Clan đã có code ứng viên; còn kiểm chứng với mùa CWL/Clan/Player thật, Discord thật và dữ liệu lịch sử API còn truy xuất được. Backfill War Log/Capital Raid/CWL cần xác minh retention thực tế của API.
+- [x] Báo cáo CWL theo mùa và báo cáo tuần Player/Clan đã tích hợp, có regression test; báo cáo CWL chỉ chốt khi group ended, đủ War Tag/war details, participant và score; hàng đợi FIFO bền vững, retry cùng nonce sau restart. Báo cáo tuần tự bù tuần đã kết thúc nếu Worker khởi động lại trễ.
+- [ ] Xác minh báo cáo mùa/tuần bằng dữ liệu Clan/Player/CWL thật trên Discord và backfill War Log/Capital Raid/CWL theo retention API thực tế.
 - [ ] Đo CPU, DO read/write units, dung lượng DB/snapshot/outbox, request volume và độ trễ với tải gần thực tế.
 - [ ] Chỉ merge/deploy production sau khi mọi gate nghiệm thu đạt và có xác nhận phát hành riêng.
 

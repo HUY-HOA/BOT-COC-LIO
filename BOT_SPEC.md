@@ -1300,10 +1300,10 @@ Trạng thái dưới đây là ảnh chụp kỹ thuật tại ngày 2026-12-01
 | CWL rounds/War Tags | Có hàng đợi nhiều vòng, giới hạn an toàn và retry; backfill bị giới hạn bởi War Tag còn truy vấn được |
 | War Log/Capital Raid pagination | Có cursor/backfill trong bundle ứng viên; phạm vi lịch sử phụ thuộc paging và dữ liệu API còn cung cấp |
 | Global catalogues và configured rankings | Có collector phân trang, cursor và snapshot hoàn chỉnh; ranking chỉ theo location/type/pages đã cấu hình; thay đổi được chuyển thành event history riêng và owner daily digest |
-| Ranked League Group `/leaguegroup/...` | Đã kiểm kê route và query `playerTag`, nhưng chưa bật polling nền vì cần đủ `leagueGroupTag`, `leagueSeasonId`, `playerTag` từ nguồn hợp lệ và xác minh quyền API thật; không phải CWL Group |
+| Ranked League Group `/leaguegroup/...` | Đã tích hợp polling nhóm hiện tại/mùa trước từ identifiers do Player profile trả về, luôn kèm query `playerTag`; không suy đoán ID. Live token permission vẫn cần E2E; không phải CWL Group |
 | Multipart no-loss outbox | Có outbox v3, cursor từng phần, retry cùng nonce, restart continuation và migration lười cho target v298 đủ điều kiện; chưa xác minh với SQLite production thật |
-| Event history và daily owner report | Player/Clan/global API đều có event history riêng, chống trùng; global API được đưa vào daily owner digest; retention 90 ngày và API metrics đã có trong bundle ứng viên; chưa kiểm thử gửi Discord thật |
-| CI nhánh PR #8 | **69/69 regression tests đạt** tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`; Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Phủ kiểm thử gồm báo cáo tuần retry sau restart và cleanup outbox 90 ngày theo batch/cursor |
+| Event history và báo cáo owner | Player/Clan/global API có event history riêng, chống trùng; daily digest gồm global API và metrics; báo cáo CWL theo mùa + weekly Player/Clan có multipart outbox, FIFO CWL và retention 90 ngày; chưa kiểm thử gửi Discord thật |
+| CI nhánh PR #8 | **73/73 regression tests đạt** tại commit `51c1ddf7d35f4993baf2085f64c0434aa82fb428`; Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Phủ kiểm thử gồm Ranked League Groups, schema removal cycles, CWL validation/FIFO/retry và weekly catch-up |
 | Clash of Clans API live E2E | Chưa nghiệm thu với token thật cho mọi route, quyền, paging và lỗi upstream |
 | Discord DM/owner channel E2E | Chưa nghiệm thu trên Discord thật, gồm quyền Guild, locale, multipart order, rate limit, retry và restart |
 | Durable Object SQLite v298 compatibility | Chưa nghiệm thu với dữ liệu/record production đã khử bí mật và failure injection |

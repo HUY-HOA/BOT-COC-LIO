@@ -32,7 +32,7 @@ Kho lưu trữ mã nguồn dùng để sao lưu mã nguồn và ghi chú thay đ
 - [V298_AUDIT.md](V298_AUDIT.md) ghi nhận đối chiếu bundle production v298, các route/field đã thấy, giới hạn thực tế và các blocker cần sửa.
 - [FIELD_COVERAGE_GAP.md](FIELD_COVERAGE_GAP.md) đối chiếu từng field Player/Clan/War/CWL/Raid với snapshot và collector thực tế.
 - Ứng viên tích hợp API-wide/no-loss notification nằm trên [PR #8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), nhánh `work/spec-completion-main-reconciled`; code nhánh hiện có báo cáo ngày, báo cáo CWL theo mùa (chỉ sau khi toàn bộ mùa kết thúc) và báo cáo tuần theo từng Player/Clan, đều dùng durable outbox multipart.
-- CI mới nhất tại commit `1958188d9b5dca17be8da81ef4cd4a03aba8009c`: **69/69 tests đạt**, Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Phủ kiểm thử mới gồm báo cáo CWL/tuần, retry sau restart và dọn outbox 90 ngày theo batch/cursor; đây vẫn là mock/local verification, không phải E2E production.
+- CI mới nhất tại commit `51c1ddf7d35f4993baf2085f64c0434aa82fb428`: **73/73 tests đạt**, Worker syntax check, Wrangler local SQLite dry-run và secret scan thành công. Phủ kiểm thử gồm Ranked League Groups, báo cáo CWL FIFO/retry, weekly catch-up, xác thực dữ liệu trận và schema event cycles; đây vẫn là mock/local verification, không phải E2E production.
 - PR #8 vẫn là nhánh thử nghiệm, chưa merge/deploy. Kiểm thử API thật, Discord thật, Durable Object SQLite tương thích v298 và đo tài nguyên vẫn còn mở. Worker production v298 vẫn là baseline.
 - Không thể quét toàn bộ Player/Clan toàn cầu bằng API; phạm vi được giới hạn vào tag đăng ký, War Tag tìm thấy, catalogue toàn cục và location/ranking được cấu hình.
 

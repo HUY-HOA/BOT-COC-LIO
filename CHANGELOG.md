@@ -1,3 +1,13 @@
+## 2026-12-01 — CWL report FIFO, validation and final CI hardening (feature branch only)
+
+- CWL season report now rejects missing final scores, unknown/duplicate group participants, missing tracked-clan attack data and duplicate/invalid round records before queueing.
+- Added a durable FIFO pending-report queue so new seasons cannot be hidden behind a stale legacy lexical cursor; legacy queued outboxes remain discoverable through the cursor scan.
+- CWL report delivery retains the same multipart part and nonce across Discord failure and Worker restart.
+- Weekly Player/Clan report now catches up the most recent fully completed Monday-Sunday week even when the Worker resumes after Monday; queued weeks advance one at a time.
+- Ranked League Group current/previous polling now uses identifiers returned by Player profile and includes the required playerTag query; live API permission remains unverified.
+- CI at commit `51c1ddf7d35f4993baf2085f64c0434aa82fb428`: **73/73 regression tests passed**, Worker syntax check, Wrangler local SQLite dry-run and repository secret scan passed (tests run 46596519890; secret scan 46596519922).
+- Feature branch only; PR #8 remains Draft and production Worker v298 is unchanged. Live API, Discord E2E, production SQLite compatibility and production resource measurement remain open.
+
 ## 2026-12-01 — Report outbox retention and bounded cleanup (feature branch only)
 
 - Bổ sung cleanup cho daily, weekly Player/Clan và CWL season report outbox: chỉ xóa record `delivered` quá 90 ngày; giữ pending/retry và CWL report đang được active pointer tham chiếu.

@@ -154,3 +154,30 @@ New coverage includes:
 - Schema event history distinguishes separate field removal cycles while deduplicating a replay of the same cycle.
 
 The checks use mocked Clash/Discord transports, in-memory Durable Object storage and a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with existing production Durable Object SQLite data or production performance. PR #8 remains draft; production stays v298 and is unchanged.
+
+
+## Latest integrated candidate verification — 2026-12-01
+
+**Branch:** `work/spec-completion-main-reconciled`  
+**Commit:** `51c1ddf7d35f4993baf2085f64c0434aa82fb428`  
+**Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
+
+| Check | Result |
+|---|---|
+| Worker/API regression suite | **73/73 passed** |
+| Worker JavaScript syntax check | Passed |
+| Wrangler local SQLite dry-run | Passed |
+| Repository history secret scan | Passed |
+
+GitHub Actions evidence:
+- [Prototype tests — run 46596519890](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46596519890)
+- [Secret scan — run 46596519922](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46596519922)
+
+Additional regression coverage:
+- Ranked League Group current/previous requests are sourced from Player profile identifiers and include playerTag.
+- CWL reports fail closed on invalid group/match data, use a durable FIFO queue ahead of the legacy cursor, and retry the same part/nonce after restart.
+- Weekly Player/Clan reports recover the most recent completed week after a missed Monday scheduler window.
+- Separate schema disappearance cycles remain distinct while replay of the same cycle is deduplicated.
+
+These checks use mocked Clash/Discord transports and isolated in-memory storage plus a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with the existing production Durable Object SQLite data, or production performance. PR #8 remains Draft; production stays v298 and is unchanged.
+
