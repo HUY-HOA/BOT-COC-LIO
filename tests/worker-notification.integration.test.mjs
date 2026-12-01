@@ -2384,4 +2384,109 @@ test("global catalogue idle checks do not rewrite an unchanged job state", async
   }
 });
 
+
+test("alarm diagnostics checkpoint window survives Durable Object restart", async () => {
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  const storage = new MemoryStorage({
+    tracking_alarm_status: {
+      at: clock - 30 * 1000,
+      players: { state: "ok", result: {} },
+      clans: { state: "ok", result: {} }
+    }
+  });
+  let statusWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "tracking_alarm_status") statusWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  storage.setAlarm = async () => {};
+  const prepare = async () => {
+    const gateway = await instantiateGateway(storage);
+    gateway.ensure = async () => ({ ready: true });
+    gateway.pollTrackedPlayers = async () => ({ checked: 0, notified: 0, total: 0 });
+    gateway.pollTracked = async () => ({ checked: 0, notified: 0, total: 0 });
+    gateway.flushChangeNotificationOutbox = async () => ({ checked: 0, delivered: 0 });
+    gateway.pollGlobalApiCatalogueBatch = async () => ({ state: "idle" });
+    gateway.runDailyTrackingReport = async () => ({ state: "idle" });
+    gateway.runWeeklyEntityTrackingReport = async () => ({ state: "idle" });
+    gateway.flushCwlSeasonReportOutbox = async () => ({ state: "idle" });
+    gateway.cleanupTrackingReportOutboxesBatch = async () => ({ scanned: 0, deleted: 0 });
+    return gateway;
+  };
+  try {
+    const first = await prepare();
+    assert.equal(first.lastAlarmStatusPersistAt, clock - 30 * 1000);
+    await first.alarm();
+    assert.equal(statusWrites, 0, "Restart must not reset the persisted 60-second checkpoint window.");
+
+    clock += 31 * 1000;
+    const restarted = await prepare();
+    assert.equal(restarted.lastAlarmStatusPersistAt, clock - 61 * 1000);
+    await restarted.alarm();
+    assert.equal(statusWrites, 1, "A restarted DO should write once the persisted checkpoint window expires.");
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("Gateway ACK checkpoint cadence survives Durable Object restart", async () => {
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  const storage = new MemoryStorage({
+    status: { state: "online", lastAckAt: clock - 60 * 1000 },
+    session: { id: "LOCAL_SESSION", resume_url: "wss://gateway.example.test", seq: 1, checkpointAt: clock - 60 * 1000 }
+  });
+  let statusWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "status") statusWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  try {
+    const gateway = await instantiateGateway(storage);
+    assert.equal(gateway.lastGatewayAckPersistAt, clock - 60 * 1000);
+    await gateway.onMessage(JSON.stringify({ op: 11 }));
+    assert.equal(statusWrites, 0, "A restart must not force an immediate ACK status write.");
+
+    clock += 4 * 60 * 1000;
+    await gateway.onMessage(JSON.stringify({ op: 11 }));
+    assert.equal(statusWrites, 1, "The ACK status should persist when the five-minute window expires.");
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("Gateway session sequence checkpoint cadence survives Durable Object restart", async () => {
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  const storage = new MemoryStorage({
+    session: { id: "LOCAL_SESSION", resume_url: "wss://gateway.example.test", seq: 1, checkpointAt: clock - 30 * 1000 }
+  });
+  let sessionWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "session" || (key && typeof key === "object" && Object.hasOwn(key, "session"))) sessionWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  try {
+    const gateway = await instantiateGateway(storage);
+    assert.equal(gateway.lastGatewaySessionPersistAt, clock - 30 * 1000);
+    await gateway.onMessage(JSON.stringify({ op: 0, s: 2, t: "GUILD_UPDATE", d: {} }));
+    assert.equal(sessionWrites, 0, "Restart must preserve the one-minute sequence checkpoint window.");
+
+    clock += 31 * 1000;
+    await gateway.onMessage(JSON.stringify({ op: 0, s: 3, t: "GUILD_UPDATE", d: {} }));
+    assert.equal(sessionWrites, 1);
+    assert.equal((await storage.get("session")).seq, 3);
+    assert.equal((await storage.get("session")).checkpointAt, clock);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 }

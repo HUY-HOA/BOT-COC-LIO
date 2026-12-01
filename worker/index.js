@@ -15458,10 +15458,16 @@ var DiscordGateway = class extends DurableObject {
     this.lastGatewaySessionPersistAt = 0;
     this.status = { state: "starting", online: false, guildCount: 0 };
     ctx.blockConcurrencyWhile(async () => {
-      this.status = await ctx.storage.get("status") || this.status;
-      this.session = await ctx.storage.get("session") || null;
+      const stored = await ctx.storage.get(["status", "session", "guilds", "tracking_alarm_status"]);
+      this.status = stored.get("status") || this.status;
+      this.session = stored.get("session") || null;
       this.seq = this.session?.seq ?? null;
-      this.guilds = new Set(await ctx.storage.get("guilds") || []);
+      this.guilds = new Set(stored.get("guilds") || []);
+      // Restore checkpoint clocks from persisted state so eviction/restart does
+      // not reset the write-throttling windows.
+      this.lastAlarmStatusPersistAt = Math.max(0, Number(stored.get("tracking_alarm_status")?.at || 0));
+      this.lastGatewayAckPersistAt = Math.max(0, Number(this.status.lastAckAt || 0));
+      this.lastGatewaySessionPersistAt = Math.max(0, Number(this.session?.checkpointAt || 0));
     });
   }
   async save(patch) {
@@ -15947,9 +15953,9 @@ var DiscordGateway = class extends DurableObject {
     }
     if (p.op !== 0) return;
     if (p.t === "READY") {
-      this.session = { id: p.d.session_id, resume_url: p.d.resume_gateway_url || GATEWAY, seq: this.seq };
-      this.guilds = new Set((p.d.guilds || []).map((g) => g.id));
       const now = Date.now();
+      this.session = { id: p.d.session_id, resume_url: p.d.resume_gateway_url || GATEWAY, seq: this.seq, checkpointAt: now };
+      this.guilds = new Set((p.d.guilds || []).map((g) => g.id));
       await this.ctx.storage.put({ session: this.session, guilds: [...this.guilds] });
       this.lastGatewaySessionPersistAt = now;
       await this.save({ state: "online", online: true, username: p.d.user?.username, guildCount: this.guilds.size, lastReadyAt: now });
@@ -15977,6 +15983,7 @@ var DiscordGateway = class extends DurableObject {
       const now = Date.now();
       if (now - this.lastGatewaySessionPersistAt >= 60 * 1000) {
         try {
+          this.session = { ...this.session, checkpointAt: now };
           await this.ctx.storage.put("session", this.session);
         } catch (error) {
           console.warn("BOT-COC-LIO Gateway session checkpoint deferred:", String(error?.message || error).slice(0, 120));
@@ -21061,4 +21068,4 @@ var index_default = {
 export {
   DiscordGateway,
   index_default as default
-};
+};
