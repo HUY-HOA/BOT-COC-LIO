@@ -2230,4 +2230,158 @@ test("removed API schema fields stop producing repeated registry writes after co
   }
 });
 
+
+test("tracking cursors coalesce durable checkpoints while preserving in-memory progress", async () => {
+  const storage = new MemoryStorage();
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    assert.equal(await gateway.readTrackingCursor("tracked_players_cursor"), 0);
+    assert.equal(await gateway.writeTrackingCursor("tracked_players_cursor", 1), false);
+    clock += 15 * 1000;
+    assert.equal(await gateway.writeTrackingCursor("tracked_players_cursor", 2), false);
+    assert.equal(await gateway.readTrackingCursor("tracked_players_cursor"), 2);
+    assert.equal(await storage.get("tracked_players_cursor"), undefined);
+    clock += 45 * 1000;
+    assert.equal(await gateway.writeTrackingCursor("tracked_players_cursor", 3), true);
+    assert.equal(await storage.get("tracked_players_cursor"), 3);
+    clock += 15 * 1000;
+    assert.equal(await gateway.writeTrackingCursor("tracked_players_cursor", 4), false);
+    assert.equal(await gateway.readTrackingCursor("tracked_players_cursor"), 4);
+    assert.equal(await storage.get("tracked_players_cursor"), 3);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("alarm diagnostics checkpoint is limited to once per minute", async () => {
+  const storage = new MemoryStorage();
+  let statusWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "tracking_alarm_status") statusWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  storage.setAlarm = async () => {};
+  const gateway = await instantiateGateway(storage);
+  gateway.ensure = async () => ({ ready: true });
+  gateway.pollTrackedPlayers = async () => ({ checked: 0, notified: 0, total: 0 });
+  gateway.pollTracked = async () => ({ checked: 0, notified: 0, total: 0 });
+  gateway.flushChangeNotificationOutbox = async () => ({ checked: 0, delivered: 0 });
+  gateway.pollGlobalApiCatalogueBatch = async () => ({ state: "idle" });
+  gateway.runDailyTrackingReport = async () => ({ state: "idle" });
+  gateway.runWeeklyEntityTrackingReport = async () => ({ state: "idle" });
+  gateway.flushCwlSeasonReportOutbox = async () => ({ state: "idle" });
+  gateway.cleanupTrackingReportOutboxesBatch = async () => ({ scanned: 0, deleted: 0 });
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    await gateway.alarm();
+    assert.equal(statusWrites, 1);
+    clock += 15 * 1000;
+    await gateway.alarm();
+    assert.equal(statusWrites, 1);
+    clock += 45 * 1000;
+    await gateway.alarm();
+    assert.equal(statusWrites, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("Discord Gateway heartbeat ACKs persist status at a bounded cadence", async () => {
+  const storage = new MemoryStorage();
+  let statusWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "status") statusWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    await gateway.onMessage(JSON.stringify({ op: 11 }));
+    assert.equal(statusWrites, 1);
+    for (let index = 0; index < 4; index += 1) {
+      clock += 45 * 1000;
+      await gateway.onMessage(JSON.stringify({ op: 11 }));
+    }
+    assert.equal(statusWrites, 1);
+    assert.equal(gateway.status.lastAckAt, clock);
+    clock += 2 * 60 * 1000;
+    await gateway.onMessage(JSON.stringify({ op: 11 }));
+    assert.equal(statusWrites, 2);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("Discord Gateway sequence checkpoints are throttled while memory stays current", async () => {
+  const storage = new MemoryStorage({
+    session: { id: "LOCAL_SESSION", resume_url: "wss://gateway.example.test", seq: 0 }
+  });
+  let sessionWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "session" || (key && typeof key === "object" && Object.hasOwn(key, "session"))) sessionWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  const gateway = await instantiateGateway(storage);
+  const originalNow = Date.now;
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  try {
+    await gateway.onMessage(JSON.stringify({ op: 0, s: 1, t: "GUILD_UPDATE", d: {} }));
+    assert.equal(sessionWrites, 1);
+    clock += 15 * 1000;
+    await gateway.onMessage(JSON.stringify({ op: 0, s: 2, t: "GUILD_UPDATE", d: {} }));
+    assert.equal(sessionWrites, 1);
+    clock += 45 * 1000;
+    await gateway.onMessage(JSON.stringify({ op: 0, s: 3, t: "GUILD_UPDATE", d: {} }));
+    assert.equal(sessionWrites, 2);
+    assert.equal((await storage.get("session")).seq, 3);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("global catalogue idle checks do not rewrite an unchanged job state", async () => {
+  const originalNow = Date.now;
+  const clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  Date.now = () => clock;
+  const initial = {
+    version: 1,
+    cursor: 0,
+    sequence: 0,
+    definitions: [{
+      key: "leagues",
+      path: "/leagues?limit=50",
+      intervalMs: 7 * 24 * 60 * 60 * 1000,
+      expand: "leagues"
+    }],
+    jobs: { leagues: { nextPollAt: clock + 24 * 60 * 60 * 1000 } }
+  };
+  const storage = new MemoryStorage({ global_api_catalogue_state: initial });
+  let stateWrites = 0;
+  const originalPut = storage.put.bind(storage);
+  storage.put = async function (key, value) {
+    if (key === "global_api_catalogue_state") stateWrites += 1;
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
+  };
+  try {
+    const gateway = await instantiateGateway(storage, { COC_API_TOKEN: "LOCAL_TEST_COC_TOKEN_ONLY" });
+    const result = await gateway.pollGlobalApiCatalogueBatch();
+    assert.equal(result.state, "idle");
+    assert.equal(stateWrites, 0);
+    assert.deepEqual(await storage.get("global_api_catalogue_state"), initial);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 }
