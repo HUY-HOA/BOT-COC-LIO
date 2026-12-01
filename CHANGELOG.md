@@ -1,3 +1,12 @@
+## 2026-12-01 — Ranked League retry and strict CWL round completeness (feature branch only)
+
+- Ranked League polling now stores last successful fetch separately from failed-attempt state. Successful calls update `lastSuccessAt`; 5xx/network failures use exponential backoff up to 6h; 400/401/403/404 retry after 24h; 429 continues to honor the shared tracking cooldown. Existing numeric poll timestamps remain compatible.
+- CWL season report now requires a non-empty, valid, unique roster for every Clan in the group.
+- Every CWL round must include enough War Tags for all group Clans, and each Clan must appear exactly once in that round. Partial round/match coverage fails closed.
+- Regression coverage added for Ranked League 403 recovery/backoff, missing Clan roster and missing round matchups.
+- CI at commit `90bd573000cd952dbbc021629175ab76026c401f`: **74/74 regression tests passed**; Worker syntax check, Wrangler local SQLite dry-run and repository secret scan passed (test runs 46597674041 / 46597663651; secret scan 46597674033).
+- Feature branch only; PR #8 remains Draft and production Worker v298 is unchanged. Live API/Discord E2E, production SQLite compatibility and production resource measurement remain open.
+
 ## 2026-12-01 — CWL report FIFO, validation and final CI hardening (feature branch only)
 
 - CWL season report now rejects missing final scores, unknown/duplicate group participants, missing tracked-clan attack data and duplicate/invalid round records before queueing.

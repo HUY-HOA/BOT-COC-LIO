@@ -181,3 +181,30 @@ Additional regression coverage:
 
 These checks use mocked Clash/Discord transports and isolated in-memory storage plus a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with the existing production Durable Object SQLite data, or production performance. PR #8 remains Draft; production stays v298 and is unchanged.
 
+
+
+## Latest integrated candidate verification — 2026-12-01
+
+**Branch:** `work/spec-completion-main-reconciled`  
+**Verified code/test commit:** `90bd573000cd952dbbc021629175ab76026c401f`  
+**Pull request:** [#8 — Integrate API-wide tracking and lossless notifications (validation)](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8)
+
+| Check | Result |
+|---|---|
+| Worker/API regression suite | **74/74 passed** |
+| Worker JavaScript syntax check | Passed |
+| Wrangler local SQLite dry-run | Passed |
+| Repository history secret scan | Passed |
+
+GitHub Actions evidence:
+- [Prototype tests — run 46597674041](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46597674041)
+- [Secret scan — run 46597674033](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46597674033)
+
+Latest regression coverage includes:
+- Ranked League current/previous fetching from Player profile identifiers, with per-route failure backoff and no false success timestamp on failed fetch.
+- CWL season report rejects missing/invalid rosters and any round where not every group Clan appears exactly once.
+- CWL durable FIFO queue, stale legacy cursor compatibility and same-part/same-nonce retry after restart.
+- Weekly report catch-up after missed scheduler windows, schema disappearance cycle identity and 90-day outbox retention.
+
+Checks use mocked Clash/Discord transports and isolated in-memory storage plus a local Wrangler SQLite dry-run. They do **not** prove live Supercell API permissions, real Discord delivery, compatibility with existing production Durable Object SQLite data or production performance. PR #8 remains Draft; production remains Worker v298 and is unchanged.
+
