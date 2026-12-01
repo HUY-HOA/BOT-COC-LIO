@@ -1,3 +1,15 @@
+## 2026-12-02 — Production v313: không phát lại lịch sử, giảm tải Durable Objects
+
+- PR [#26](https://github.com/HUY-HOA/BOT-COC-LIO/pull/26) đã squash-merge vào `main`: `723298bd1845b8d1ea6f16850f940faeda3dad47`.
+- Worker `bot-coc-lio` triển khai v313, version ID `ee9fe922-bb73-4f65-9463-c72e0e9b8fad`, deployment ID `f52e7971-34ee-4cb6-a948-edcb158c8c38`, **100% traffic**.
+- Mốc `tracking_notifications_live_since` được lưu bền vững một lần. Sau nâng cấp/hết quota, poll thành công đầu tiên của entity cũ chỉ cập nhật baseline; không sinh thông báo cho thay đổi tích lũy trước đó.
+- Pending outbox có thời điểm trước mốc live được hủy khỏi hàng gửi và history chuyển trạng thái `cancelled`, nhưng bản ghi lịch sử vẫn được giữ để tra cứu. Nếu chưa ghi được mốc do hết quota, Worker dừng poll/flush và thử lại ở Alarm tiếp theo.
+- Player/Clan mới, subscriber mới và legacy snapshot rỗng đều có baseline im lặng. Outbox thuộc entity không còn theo dõi hoặc phiên đăng ký cũ bị hủy; DM đã lọc theo subscriber được bảo toàn.
+- Tối ưu lịch chạy: Cron giảm từ mỗi phút xuống mỗi 5 phút (80% ít lượt Cron hơn); Alarm thường giảm từ 15 giây xuống 60 giây khi Gateway online (75% ít lượt Alarm thường hơn), vẫn giữ 15 giây khi offline. Batch Player/Clan giữ nguyên.
+- CI PR #26 trên commit merge đạt: regression/integration, 4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan (tests [46719917205](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46719917205), secret scan [46719917276](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46719917276)).
+- Cloudflare xác nhận 16/16 bindings: 7 secret-text, 8 plain-text và 1 Durable Object namespace. Giữ nguyên class `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard` và observability. Không reset namespace hoặc ghi đè secret values.
+- Cron production được xác minh là `*/5 * * * *`. Chưa xác minh live Discord E2E hoặc số lượng pending thực tế khi quota Free còn cạn; kiểm tra lại sau khi Cloudflare cấp allowance.
+ 
 ## 2026-12-02 — Production v311: silent baseline và giảm tần suất Alarm
 
 - PR [#22](https://github.com/HUY-HOA/BOT-COC-LIO/pull/22) đã merge vào `main`: `44539ea0b1f8723981af04c790cd6293011fbf4f`.
@@ -15,10 +27,10 @@
 - Chỉ gửi diff mới sau mốc theo dõi; sự kiện schema/API có thời điểm trước khi đăng ký entity/subscriber bị loại khỏi thông báo.
 - Pending DM thuộc phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy; lịch sử chỉ giữ vai trò tra cứu, không tự tạo thông báo phát lại.
 - DM dùng nội dung đã lọc theo subscriber thay vì dựng lại từ toàn bộ change list, bảo đảm preferences và mốc đăng ký có hiệu lực.
-- Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron */1 * * * * và batch Player/Clan được giữ nguyên.
-- Cần CI và kiểm tra production sau merge; chưa triển khai Cloudflare trong bước cập nhật mã nguồn này.
+- Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron production là `*/5 * * * *`; batch Player/Clan giữ nguyên.
+- PR #26 bổ sung mốc live bền vững, hủy outbox trước mốc nhưng giữ history tra cứu; phần này đã triển khai production v313.
 
-## Candidate — Mốc thông báo live sau khi quota phục hồi (chưa triển khai)\n\n- Bổ sung `tracking_notifications_live_since` được lưu bền vững một lần; nếu quota vẫn cạn thì Alarm dừng poll/flush và thử lại sau, không tự phát backlog.\n- Poll đầu tiên của đối tượng cũ sau mốc chỉ cập nhật snapshot nền; outbox tạo trước mốc được hủy và history vẫn được giữ để tra cứu.\n- PR #23 đã có kiểm thử cho epoch persistence, stale outbox cancellation, empty legacy snapshot và subscriber baseline. Chỉ cập nhật trạng thái phát hành sau khi CI commit mới nhất và triển khai Cloudflare được xác minh.\n\n## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
+## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
 
 - PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.
 - Worker bot-coc-lio lên Cloudflare version **310**: version ID dc056c33-b9fb-4596-848c-008266b94996; deployment ID 7a5e6eb2-e499-4e7e-8986-1699531ec685; xác nhận **100% traffic**.
