@@ -18964,8 +18964,7 @@ var DiscordGateway = class extends DurableObject {
 
       const lines = [
         formatBilingualReportText("📊 **BOT-COC-LIO | BÁO CÁO THEO DÕI NGÀY**", "📊 **BOT-COC-LIO | DAILY TRACKING REPORT**"),
-        isEnglish ? "📅 **Date:** " + reportDay + " (Asia/Ho_Chi_Minh)"
-          : "📅 **Ngày:** " + reportDay + " (giờ Việt Nam)",
+        formatBilingualReportText("📅 **Ngày:** " + reportDay + " (giờ Việt Nam)", "📅 **Date:** " + reportDay + " (Asia/Ho_Chi_Minh)"),
         "",
         formatBilingualReportText("**TỔNG QUAN**", "**OVERVIEW**"),
         (formatBilingualReportText("• Sự kiện: ", "• Events: ")) + collected.length,
@@ -19840,7 +19839,7 @@ var DiscordGateway = class extends DurableObject {
         const kindLabel = group.kind === "player" ? "PLAYER" : "CLAN";
         lines.push("", "────────────────────────", "**" + kindLabel + " / " + clean(group.name) + "**");
         lines.push("• " + (formatBilingualReportText("Thẻ: ", "Tag: ")) + clean(group.tag, 24));
-        lines.push("• Guild: " + group.guildId);
+        lines.push("• " + formatBilingualReportText("Máy chủ: ", "Guild: ") + group.guildId);
         lines.push("• " + (formatBilingualReportText("Sự kiện: ", "Events: ")) + group.events.length);
         lines.push("• " + (formatBilingualReportText("Thay đổi: ", "Changes: ")) + group.changeCount);
         const topChanges = [...group.changeCounts.entries()]
@@ -19849,7 +19848,9 @@ var DiscordGateway = class extends DurableObject {
         if (topChanges.length) {
           lines.push(formatBilingualReportText("**Thay đổi thường gặp:**", "**Most frequent changes:**"));
           for (const [key, item] of topChanges) {
-            lines.push("- " + clean(isEnglish ? item.labelEn : item.labelVi) + " × " + item.count);
+            const labelVi = clean(item.labelVi || item.labelEn || key);
+            const labelEn = clean(item.labelEn || item.labelVi || key);
+            lines.push("- **" + labelVi + " / " + labelEn + "** × " + item.count);
           }
         }
         const recentEvents = orderedEvents.slice(-5).reverse();
