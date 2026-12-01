@@ -209,7 +209,7 @@ test('War Log and Capital Raid page snapshots are marked rolling/incomplete for 
 test('recursive schema diff uses endpoint-aware stable identities for API arrays', () => {
   const body = functionBody(
     source,
-    'async captureApiResponseSnapshot(',
+    'async captureApiResponseSnapshot(kind, guildId, tag, endpoint, payload, complete = true, options = {}) {',
     'async acknowledgeApiSchemaChanges(',
   );
   for (const token of [
