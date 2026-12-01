@@ -15456,6 +15456,13 @@ var DiscordGateway = class extends DurableObject {
     this.lastAlarmStatusPersistAt = 0;
     this.lastGatewayAckPersistAt = 0;
     this.lastGatewaySessionPersistAt = 0;
+    // API telemetry is diagnostic data: buffer it in memory and flush one
+    // daily aggregate write per Alarm instead of one SQLite write per request.
+    // The buffer is bounded and may lose only unflushed diagnostics on DO eviction.
+    this.pendingApiMetrics = [];
+    this.apiMetricsFlushPromise = null;
+    this.apiMetricsDropped = 0;
+    this.apiMetricsLastFailureLogAt = 0;
     this.status = { state: "starting", online: false, guildCount: 0 };
     ctx.blockConcurrencyWhile(async () => {
       const stored = await ctx.storage.get(["status", "session", "guilds", "tracking_alarm_status"]);
@@ -15615,14 +15622,70 @@ var DiscordGateway = class extends DurableObject {
     return readDailyActivityMetrics(this.ctx.storage, day);
   }
   async recordApiMetric(input) {
+    const normalized = normalizeInput(input);
+    if (!normalized) return null;
+    if (!Array.isArray(this.pendingApiMetrics)) this.pendingApiMetrics = [];
+    const MAX_PENDING = 5000;
+    if (this.pendingApiMetrics.length >= MAX_PENDING) {
+      this.pendingApiMetrics.shift();
+      this.apiMetricsDropped = Math.min(1e9, Number(this.apiMetricsDropped || 0) + 1);
+    }
+    this.pendingApiMetrics.push({ input: normalized, timestamp: Date.now() });
+    return { queued: true, pending: this.pendingApiMetrics.length };
+  }
+  async flushApiMetricsBatch() {
+    if (this.apiMetricsFlushPromise) return this.apiMetricsFlushPromise;
+    if (!Array.isArray(this.pendingApiMetrics) || this.pendingApiMetrics.length === 0) {
+      return { state: "idle", flushed: 0, dropped: Number(this.apiMetricsDropped || 0) };
+    }
+    const operation = this.withUserStorageLock(async () => {
+      const MAX_BATCH = 5000;
+      const batch = this.pendingApiMetrics.splice(0, MAX_BATCH);
+      if (!batch.length) return { state: "idle", flushed: 0, dropped: Number(this.apiMetricsDropped || 0) };
+      try {
+        const keys = [...new Set(batch.map((item) => "api_metrics_daily:" + vietnamDayKey(item.timestamp)))];
+        const previous = await this.ctx.storage.get(keys);
+        const nextByKey = new Map();
+        for (const item of batch) {
+          const key = "api_metrics_daily:" + vietnamDayKey(item.timestamp);
+          const current = nextByKey.has(key)
+            ? nextByKey.get(key)
+            : previous instanceof Map ? previous.get(key) : previous?.[key];
+          const next = updateDailyApiMetrics(current, item.input, item.timestamp);
+          if (next) nextByKey.set(key, next);
+        }
+        if (nextByKey.size) {
+          await this.ctx.storage.put(Object.fromEntries(nextByKey));
+        }
+        const dropped = Number(this.apiMetricsDropped || 0);
+        this.apiMetricsDropped = 0;
+        return { state: "ok", flushed: batch.length, days: nextByKey.size, dropped };
+      } catch (error) {
+        // Storage/quota errors must not break Player/Clan polling or alarm scheduling.
+        // Retain recent telemetry in a bounded buffer and retry on a later Alarm.
+        const combined = [...batch, ...this.pendingApiMetrics];
+        const overflow = Math.max(0, combined.length - 5000);
+        this.pendingApiMetrics = combined.slice(overflow);
+        this.apiMetricsDropped = Math.min(1e9, Number(this.apiMetricsDropped || 0) + overflow);
+        const now = Date.now();
+        if (!this.apiMetricsLastFailureLogAt || now - this.apiMetricsLastFailureLogAt >= 5 * 60 * 1000) {
+          console.warn("BOT-COC-LIO API metrics batch deferred:", String(error?.message || error).slice(0, 140));
+          this.apiMetricsLastFailureLogAt = now;
+        }
+        return {
+          state: "deferred",
+          flushed: 0,
+          pending: this.pendingApiMetrics.length,
+          dropped: Number(this.apiMetricsDropped || 0),
+          error: String(error?.message || error).slice(0, 140)
+        };
+      }
+    });
+    this.apiMetricsFlushPromise = operation;
     try {
-      return await recordApiMetricStorage(
-        this.ctx.storage,
-        input,
-        (operation) => this.withUserStorageLock(operation)
-      );
-    } catch {
-      return null;
+      return await operation;
+    } finally {
+      if (this.apiMetricsFlushPromise === operation) this.apiMetricsFlushPromise = null;
     }
   }
   async getApiMetricsSummary(days = 7) {
@@ -20262,6 +20325,9 @@ var DiscordGateway = class extends DurableObject {
       }
     }
     const delivery = await run(() => this.flushChangeNotificationOutbox());
+    // Aggregate all Clash/Discord API telemetry into one durable daily-row write
+    // per Alarm; request polling cadence and notification delivery remain unchanged.
+    const apiMetrics = await run(() => this.flushApiMetricsBatch());
     // Global catalogues are deliberately lowest priority: one durable API page per alarm,
     // only after Player/Clan polling and the pending notification outbox have been serviced.
     const globalCatalogues = await run(() => this.pollGlobalApiCatalogueBatch());
@@ -20277,7 +20343,7 @@ var DiscordGateway = class extends DurableObject {
     if (!this.lastAlarmStatusPersistAt || alarmStatusNow - this.lastAlarmStatusPersistAt >= 60 * 1000) {
       try {
         await this.ctx.storage.put("tracking_alarm_status", {
-          at: alarmStatusNow, players, clans, delivery, earlyDelivery, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports, reportOutboxCleanup
+          at: alarmStatusNow, players, clans, delivery, earlyDelivery, apiMetrics, globalCatalogues, dailyReport, weeklyEntityReport, cwlSeasonReports, reportOutboxCleanup
         });
       } catch (error) {
         console.warn("BOT-COC-LIO alarm diagnostics checkpoint deferred:", String(error?.message || error).slice(0, 140));
@@ -21068,4 +21134,4 @@ var index_default = {
 export {
   DiscordGateway,
   index_default as default
-};
+};
