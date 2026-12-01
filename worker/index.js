@@ -18929,6 +18929,20 @@ var DiscordGateway = class extends DurableObject {
     if (!groupClanTags.has(clanTag)) {
       return { state: "not_ready", reason: "tracked_clan_not_in_group" };
     }
+    for (const clan of group.clans) {
+      const members = Array.isArray(clan?.members) ? clan.members : null;
+      if (!members || !members.length || members.length > 50) {
+        return { state: "incomplete", reason: "group_roster_incomplete", clanTag: normalizeTag(clan?.tag) };
+      }
+      const memberTags = new Set();
+      for (const member of members) {
+        const memberTag = normalizeTag(member?.tag);
+        if (!memberTag || memberTags.has(memberTag)) {
+          return { state: "incomplete", reason: "group_roster_incomplete", clanTag: normalizeTag(clan?.tag) };
+        }
+        memberTags.add(memberTag);
+      }
+    }
 
     const roundWarTags = group.rounds.map((round) =>
       [...new Set((Array.isArray(round?.warTags) ? round.warTags : [])
@@ -18971,6 +18985,7 @@ var DiscordGateway = class extends DurableObject {
       return { state: "incomplete", expected: expectedWarTags.length, loaded: completedWars.length };
     }
     const roundPairs = new Set();
+    const roundClanCoverage = new Map();
     for (const warTag of expectedWarTags) {
       const war = warsByTag.get(warTag);
       const firstTag = normalizeTag(war?.clan?.tag);
@@ -18984,6 +18999,25 @@ var DiscordGateway = class extends DurableObject {
         return { state: "not_ready", reason: "duplicate_group_matchup_in_round", warTag };
       }
       roundPairs.add(pairKey);
+      const coveredThisRound = roundClanCoverage.get(roundIndex) || new Set();
+      if (coveredThisRound.has(firstTag) || coveredThisRound.has(secondTag)) {
+        return { state: "not_ready", reason: "clan_appears_more_than_once_in_round", warTag };
+      }
+      coveredThisRound.add(firstTag);
+      coveredThisRound.add(secondTag);
+      roundClanCoverage.set(roundIndex, coveredThisRound);
+    }
+    for (let roundIndex = 0; roundIndex < roundWarTags.length; roundIndex++) {
+      const covered = roundClanCoverage.get(roundIndex) || new Set();
+      if (covered.size !== groupClanTags.size) {
+        return {
+          state: "incomplete",
+          reason: "round_group_coverage_incomplete",
+          round: roundIndex + 1,
+          expectedClans: groupClanTags.size,
+          coveredClans: covered.size
+        };
+      }
     }
 
     const groupState = String(group.state || "").trim().toLowerCase();

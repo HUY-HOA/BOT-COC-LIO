@@ -1322,7 +1322,7 @@ test("completed CWL seasons queue a durable full report and deliver it once", as
           tag: "#2PP",
           name: "Opponent",
           clanLevel: 20,
-          members: []
+          members: [{ tag: "#9Q2", name: "Opponent Member", townHallLevel: 18 }]
         }
       ],
       rounds: [
@@ -1447,7 +1447,7 @@ test("CWL season report fails closed on invalid group membership and incomplete 
     season: "2026-11",
     clans: [
       { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two" }] },
-      { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [] }
+      { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [{ tag: "#9Q2", name: "Opponent Member" }] }
     ],
     rounds: [{ warTags: ["#Q2P"] }],
     wars: [makeWar()]
@@ -1458,6 +1458,28 @@ test("CWL season report fails closed on invalid group membership and incomplete 
     clanName: "LIO Clan",
     group
   });
+
+  const missingRoster = {
+    ...baseGroup,
+    clans: baseGroup.clans.map((clan) => clan.tag === "#2PP" ? { ...clan, members: [] } : clan)
+  };
+  const rosterIncomplete = await queue(missingRoster);
+  assert.equal(rosterIncomplete.state, "incomplete");
+  assert.equal(rosterIncomplete.reason, "group_roster_incomplete");
+
+  const fourClanPartialRound = {
+    ...baseGroup,
+    clans: [
+      ...baseGroup.clans,
+      { tag: "#P9Q", name: "Third Clan", clanLevel: 18, members: [{ tag: "#V2P", name: "Third Member" }] },
+      { tag: "#Y2P", name: "Fourth Clan", clanLevel: 17, members: [{ tag: "#L2P", name: "Fourth Member" }] }
+    ]
+  };
+  const missingRoundMatchups = await queue(fourClanPartialRound);
+  assert.equal(missingRoundMatchups.state, "incomplete");
+  assert.equal(missingRoundMatchups.reason, "round_group_coverage_incomplete");
+  assert.equal(missingRoundMatchups.coveredClans, 2);
+  assert.equal(missingRoundMatchups.expectedClans, 4);
 
   const notInGroup = await queue(baseGroup, "#P9Q");
   assert.equal(notInGroup.state, "not_ready");
@@ -1506,7 +1528,7 @@ test("CWL season report retries the same part and nonce after restart", async ()
       season: "2026-11",
       clans: [
         { tag: "#8VV", name: "LIO Clan", clanLevel: 25, members: [{ tag: "#P2P", name: "Player Two", townHallLevel: 18 }] },
-        { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [] }
+        { tag: "#2PP", name: "Opponent", clanLevel: 20, members: [{ tag: "#9Q2", name: "Opponent Member" }] }
       ],
       rounds: [{ warTags: ["#Q2P"] }],
       wars: [{
