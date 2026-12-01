@@ -5515,7 +5515,7 @@ function mergeTrackedPlayerSnapshot(previous, current) {
   const before = isRecord12(previous) ? previous : {};
   const next = isRecord12(current) ? current : {};
   const merged = {};
-  merged.tag = normalizePlayerTag(next.tag || before.tag) || "";
+  merged.tag = String(next.tag || before.tag || "").trim().toUpperCase();
   for (const field2 of SCALAR_FIELDS) {
     const oldValue = field2.type === "number" ? numberOrNull6(before[field2.key]) : field2.type === "boolean" ? booleanOrNull(before[field2.key]) : textOrNull(before[field2.key], 100);
     const newValue = field2.type === "number" ? numberOrNull6(next[field2.key]) : field2.type === "boolean" ? booleanOrNull(next[field2.key]) : textOrNull(next[field2.key], 100);
@@ -5602,7 +5602,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
     }
   }
   if (Array.isArray(after.rankedLeagueGroups)) {
-    const ownTag = normalizePlayerTag(current?.tag || previous?.tag);
+    const ownTag = String(current?.tag || previous?.tag || "").trim().toUpperCase();
     const previousGroups = new Map((Array.isArray(previous?.rankedLeagueGroups) ? previous.rankedLeagueGroups : [])
       .filter(isRecord12).map((group) => [String(group.key || group.groupTag + "|" + group.seasonId), group]));
     for (const group of after.rankedLeagueGroups) {
@@ -5611,7 +5611,7 @@ function diffTrackedPlayerSnapshots(previous, current) {
       const slotLabelVi = group.slot === "previous" ? "Nhóm xếp hạng trước" : "Nhóm xếp hạng hiện tại";
       const slotLabelEn = group.slot === "previous" ? "Previous ranked group" : "Current ranked group";
       const ownMember = (Array.isArray(group.members) ? group.members : []).find((member) =>
-        normalizePlayerTag(member?.playerTag) === ownTag
+        String(member?.playerTag || "").trim().toUpperCase() === ownTag
       );
       const oldMember = (Array.isArray(oldGroup?.members) ? oldGroup.members : []).find((member) =>
         normalizePlayerTag(member?.playerTag) === ownTag
