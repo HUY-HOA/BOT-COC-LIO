@@ -1,26 +1,29 @@
-# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)\n\n## Candidate — chặn phát lại outbox cũ sau nâng cấp/hết quota\n\n- [x] Tạo `tracking_notifications_live_since` bền vững; không dịch mốc khi DO restart.\n- [x] Rebase im lặng các Player/Clan chưa poll thành công kể từ mốc live; không tạo diff tích lũy trong thời gian outage.\n- [x] Hủy outbox trước mốc live khỏi hàng gửi, cập nhật history thành `cancelled` nhưng giữ history để tra cứu.\n- [x] Dừng poll và flush nếu chưa thể lưu mốc do hết quota; thử lại ở Alarm sau.\n- [x] Hủy outbox khi đối tượng không còn được theo dõi; baseline im lặng cho legacy snapshot rỗng.\n- [ ] Chạy lại toàn bộ CI trên commit đồng bộ với `main`; merge và triển khai v312 sau khi đạt.\n- [ ] Sau reset quota, xác minh Gateway/API/Discord và số lượng pending thực tế; không xóa namespace hoặc lịch sử.
+# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)
 
-## Quy tắc không phát lại lịch sử và giảm quota — production v311
+## Production v313 — đã triển khai
 
-- [x] Player/Clan mới: lấy snapshot hiện tại làm mốc; lần poll đầu chỉ hoàn thiện baseline, không tạo thông báo lịch sử.
-- [x] Subscriber mới trên Player/Clan đang theo dõi: có baseline riêng; lượt poll đầu sau khi tham gia không gửi dữ liệu đã tồn tại trước đó.
-- [x] Chỉ đưa diff phát hiện sau baseline vào thông báo; lịch sử chỉ lưu tra cứu, không tự tạo thông báo.
-- [x] Hủy DM thuộc phiên đăng ký cũ hoặc trước lần đăng ký lại; giữ nguyên nội dung đã lọc theo người nhận qua mọi bước outbox.
-- [x] Alarm bình thường 60 giây khi Gateway online; 15 giây khi Gateway offline. Cron vẫn giữ mỗi phút.
-- [x] CI PR #22: regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan đều thành công.
-- [x] Merge PR [#22](https://github.com/HUY-HOA/BOT-COC-LIO/pull/22) vào main, merge commit `44539ea0b1f8723981af04c790cd6293011fbf4f`.
-- [x] Triển khai Cloudflare v311 với 100% traffic; giữ nguyên 16 bindings, 7 secret bindings, namespace/migration SQLite, compatibility date, usage model và Cron.
-- [ ] Sau khi quota được cấp lại: kiểm chứng Gateway, Clash API, đọc số lượng outbox pending/delivery result và kiểm tra Discord DM/owner E2E. Không reset namespace hoặc xóa history/outbox.
+- [x] Player/Clan mới: poll đầu tiên chỉ tạo baseline, không gửi thay đổi lịch sử.
+- [x] Player/Clan cũ sau nâng cấp hoặc hết quota: poll thành công đầu tiên cập nhật snapshot im lặng theo mốc live bền vững.
+- [x] Subscriber mới có baseline riêng; chỉ nhận thay đổi phát hiện sau khi baseline hoàn tất.
+- [x] Outbox trước mốc live hoặc từ phiên theo dõi cũ bị hủy khỏi hàng gửi; history được giữ và đánh dấu `cancelled` để tra cứu.
+- [x] Nếu không ghi được mốc live do quota, dừng poll/flush và thử lại bằng Alarm; không phát dồn backlog.
+- [x] Entity đã hủy theo dõi và legacy snapshot thiếu/rỗng được xử lý im lặng, không tạo thông báo giả.
+- [x] Cron production giảm còn mỗi 5 phút; Alarm thường 60 giây khi Gateway online và 15 giây khi offline.
+- [x] CI PR #26: regression/integration, 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan đều thành công.
+- [x] Merge PR [#26](https://github.com/HUY-HOA/BOT-COC-LIO/pull/26), commit `723298bd1845b8d1ea6f16850f940faeda3dad47`.
+- [x] Triển khai Cloudflare v313 với 100% traffic.
+- [x] Giữ nguyên 16/16 bindings, 7 secret bindings, DO class/namespace SQLite, migration `v1`, compatibility date, usage model và observability; không reset dữ liệu.
+- [ ] Sau khi Cloudflare cấp lại quota: xác minh lần chạy Cron/Alarm, mốc live được ghi, Gateway/Clash API, số lượng outbox đã hủy/còn pending và Discord DM/owner E2E. Không xóa history.
 
-## Trạng thái production đã xác minh — v311
+## Trạng thái production đã xác minh — v313
 
-- Worker `bot-coc-lio`: version **311**, version ID `7327345c-e9e0-47f3-bf45-41daf138f102`, deployment ID `7b3beac3-0b56-4b61-b3e5-7a0bad105e72`, 100% traffic.
-- PR #22 đã merge; `worker/index.js` trên main có blob SHA `04728c6b9540829fd61281e871016c9690b203ae`.
-- Cloudflare xác nhận 16/16 bindings: 7 secret-text, 8 plain-text, 1 Durable Object namespace. Secret values được giữ bằng cơ chế keep binding, không đọc hoặc ghi lại.
-- Giữ class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
-- Alarm bình thường đổi thành 60 giây khi Gateway online; giữ 15 giây khi offline. Đây là giảm 75% số lượt Alarm bình thường, không phải cam kết giảm 75% toàn bộ SQLite writes.
-- Quota Free trước phát hành đã vượt 100.000 rows written/ngày; log ghi nhận 90 lần tác vụ `change-notification-delivery` thất bại do quota. Chưa đọc được số lượng pending trong production SQLite và chưa xác nhận Discord E2E khi quota còn cạn.
-- Không reset namespace, không di chuyển dữ liệu, không xóa snapshot/history/outbox và không thay secret values.
+- Worker `bot-coc-lio`: version **313**, version ID `ee9fe922-bb73-4f65-9463-c72e0e9b8fad`, deployment ID `f52e7971-34ee-4cb6-a948-edcb158c8c38`, 100% traffic.
+- `worker/index.js` trên `main` có blob SHA `486f394af45b1bc01880f69f49cdbda73e33fa21`.
+- Cloudflare xác nhận 16 bindings: 7 secret-text, 8 plain-text và 1 DO namespace. Secret values không bị đọc hoặc ghi lại.
+- Giữ class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability.
+- Cron production `*/5 * * * *`; Alarm thường 60 giây khi Gateway online, 15 giây khi offline. Batch Player/Clan giữ nguyên.
+- Quota Free ngày 01/12 đã ghi nhận 102.471 rows written so với giới hạn 100.000; log trước phát hành có 90 lần tác vụ giao thông báo thất bại vì hết quota. Chưa đọc được số pending trực tiếp hoặc xác nhận Discord E2E trong thời gian quota cạn.
+- Không reset namespace, không di chuyển dữ liệu, không xóa snapshot/history và không ghi đè secret values.
 
 Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
 
