@@ -1,35 +1,37 @@
 # BOT-COC-LIO — TRẠNG THÁI TIẾP TỤC CÔNG VIỆC (2026-12-01)
 
-**Điểm vào nhanh:** PR [#8 — Integrate API-wide tracking and lossless notifications](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) · Nhánh `work/spec-completion-main-reconciled` · Worker production hiện vẫn là v298.
+**Điểm vào nhanh:** PR [#8 — Integrate API-wide tracking and lossless notifications](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) · Nhánh `work/spec-completion-main-reconciled` · Worker production vẫn v298.
 
-## Đã xác minh trong lần tiếp tục này
+## Đã hoàn thành trên nhánh ứng viên
 
-- [x] Xác nhận repository và nhánh ứng viên: `HUY-HOA/BOT-COC-LIO`, `work/spec-completion-main-reconciled`.
-- [x] Đối chiếu nhánh với `main`: ứng viên đang ahead 72 commit, behind 0 tại thời điểm kiểm tra.
-- [x] Kiểm tra PR #8: đang mở, Draft, chưa merge; có 26 file thay đổi, gồm Worker bundle, test, local-only Wrangler config và tài liệu.
-- [x] Kiểm tra GitHub Actions trên head PR: run `46604570473` thành công; syntax check, 74 regression tests, 3 Durable Object SQLite integration tests và Wrangler local dry-run đều thành công.
-- [x] Kiểm tra secret scan trên head PR: run `46604570463` thành công.
-- [x] Đọc cấu hình Cloudflare Worker live: `bot-coc-lio` đang nhận 100% traffic ở v298; Durable Object class `DiscordGateway`, SQLite namespace và migration tag hiện tại được giữ nguyên. 16 bindings hiện diện, gồm 7 secret bindings; chỉ kiểm tra tên/loại binding, không đọc giá trị secret.
-- [x] Xác nhận có binding tên `COC_API_TOKEN`, `DISCORD_BOT_TOKEN` và các cấu hình cần thiết; điều này **không chứng minh** token còn hợp lệ hoặc có quyền ở mọi route.
-- [x] Không thay đổi production Worker, namespace, SQLite production, secrets, bindings, Cron hoặc Alarm trong lần kiểm tra này.
+- [x] Recursive JSON snapshot/schema registry, event diff cho Player, Clan, War/CWL và global collectors đã nối scheduler.
+- [x] Collector catalogue toàn cục, league-family, location và ranking theo cấu hình; snapshot chỉ được công bố sau khi phân trang hoàn tất.
+- [x] Hàng đợi CWL qua các vòng/War Tag; War Log và Capital Raid có cursor/backfill.
+- [x] Durable multipart outbox v3; cursor từng phần, retry cùng nonce, tiếp tục sau restart, migration lazy cho outbox v298 v2; nội dung DM và owner channel được giữ riêng.
+- [x] Event history Player/Clan/global; daily owner digest, weekly Player/Clan report, CWL season report có điều kiện hoàn tất, đều dùng outbox bền vững.
+- [x] Sửa Player snapshot: profile API thành công không có `clan` được hiểu là hiện không thuộc Clan; test bao phủ rời Clan và chuyển A → B.
+- [x] Battle Log: giữ Available Loot và trận thiếu timestamp; thêm archive bền vững ngoài cửa sổ 30 trận, hash dedupe, phân trang đọc lại, retention 365 ngày và cleanup theo batch.
+- [x] Migration regression fixture v298 xác nhận pending outbox v2 chuyển sang v3 mà giữ nguyên nội dung/target DM và owner channel.
+- [x] Kiểm thử CI tại code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests**, **4/4 isolated Durable Object SQLite tests**, Worker syntax check, Wrangler local dry-run và full-history secret scan đều đạt. Test run [46606170826](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46606170826); secret scan [46606170703](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46606170703).
+- [x] Đọc lại Cloudflare production: Worker `bot-coc-lio` vẫn v298, 100% traffic; DO SQLite namespace, class, migration tag, bindings, secrets, Cron và Alarm không bị thay đổi. Chỉ đọc tên/loại binding, không đọc giá trị secret.
 
 ## Còn thiếu trước khi dùng trên production
 
-- [ ] **API thật:** gọi từng route bằng credential thật của Worker mà không in/đọc secret; xác nhận quyền, query, schema, status, timeout, paging và rate limit. Hiện mới có mock/regression; chưa có báo cáo live route coverage.
-- [ ] **Discord thật:** kiểm thử DM và kênh chủ bot trong Guild đang chọn; VI/EN độc lập; nhiều phần 1/N đúng thứ tự; 429/5xx, retry, nonce và quyền gửi.
-- [ ] **Dữ liệu v298:** tạo fixture khử bí mật đúng shape của SQLite production; kiểm chứng đọc/ghi tương thích, dữ liệu cũ không bị đổi/xóa, restart, failure injection, migration và rollback. Local SQLite test hiện là test cô lập, chưa phải chứng minh với record production thật.
-- [ ] **Hiệu năng/tài nguyên:** đo request theo route, CPU, SQLite reads/writes, storage growth, queue lag, latency và ảnh hưởng tới nhịp Player/Clan hiện hữu dưới tải đại diện.
-- [ ] **Backfill/báo cáo:** đối chiếu CWL, War Log, Capital Raid, Player/Clan daily/weekly với dữ liệu game thật; ghi rõ phần lịch sử API không còn trả về.
-- [ ] **Release:** chỉ merge PR #8 và deploy khi tất cả cổng trên đạt, rollback đã diễn tập và version/deployment/telemetry sau triển khai được xác minh.
+- [ ] **API thật:** xác minh mọi route, quyền token, query, schema, paging, 400/401/403/404/429/5xx/timeout và rate limit bằng API live. Không được coi mock là kiểm thử API thật.
+- [ ] **Discord thật:** kiểm tra DM và kênh owner trong Guild được chọn; VI/EN độc lập; multipart đúng thứ tự; quyền, nonce, 429/5xx, retry và restart.
+- [ ] **SQLite v298 production:** kiểm thử fixture khử bí mật có cấu trúc giống record production, atomic writes, failure injection, restart, migration và rollback. Local SQLite test không tương đương kiểm thử dữ liệu production.
+- [ ] **Hiệu năng/tài nguyên:** đo request theo route, CPU, DO reads/writes, storage growth, queue lag và latency dưới tải đại diện.
+- [ ] **Backfill/báo cáo:** đối chiếu CWL, War Log, Capital Raid và báo cáo Player/Clan với dữ liệu thật; ghi rõ lịch sử API không còn cung cấp.
+- [ ] **Release:** chỉ merge PR #8/deploy sau khi các gate trên đạt và rollback đã được diễn tập.
 
-## Kết quả kiểm thử gần nhất
+## Trạng thái áp dụng
 
-- PR-head workflow test: [run 46604570473](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570473) — success; 74 regression tests + 3 SQLite integration tests + Wrangler local dry-run.
-- PR-head secret scan: [run 46604570463](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604570463) — success.
-- PR: [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) — Draft, chưa merge.
-- Production: Worker `bot-coc-lio` v298; chưa áp dụng code PR #8.
+- PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) vẫn Draft, chưa merge.
+- Các sửa đổi hiện nằm trên nhánh thử nghiệm; chưa được áp dụng vào Worker production.
+- Worker production: version `298`, deployment `571e164a-f23a-4d40-aefb-aae8a5c63f58`, 100% traffic; SQLite DO namespace hiện tại được giữ nguyên.
+- Không dùng GitHub commit, CI pass hoặc Wrangler dry-run làm bằng chứng đã deploy.
 
-**Lệnh tìm nhanh lần sau:** mở đầu file này, sau đó xem mục `Implementation branch status` bên dưới và PR #8. Không xem [x] trên nhánh ứng viên là đã triển khai production.
+**Lệnh tìm nhanh lần sau:** đọc phần này, sau đó xem “Implementation branch status” và PR #8. [x] ở đây chỉ mô tả nhánh ứng viên, không có nghĩa đã chạy production.
 
 ---
 
