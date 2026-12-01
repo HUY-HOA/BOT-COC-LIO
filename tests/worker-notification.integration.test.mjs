@@ -1988,7 +1988,12 @@ test("Player Battle Log and League History retry transient API failures and pres
         if (failExtraRoutes) {
           const error = new Error("temporary Clash API failure");
           error.code = "COC_API_ERROR";
-          error.status = 503;
+          if (path.endsWith("/battlelog")) {
+            error.status = 403;
+          } else {
+            error.status = 503;
+            error.retryAfterMs = 120000;
+          }
           throw error;
         }
         return { items: [] };
@@ -2009,27 +2014,34 @@ test("Player Battle Log and League History retry transient API failures and pres
 
     const battleLogFailure = await storage.get(battleLogKey);
     const leagueHistoryFailure = await storage.get(leagueHistoryKey);
-    for (const [state, previousAt] of [
-      [battleLogFailure, legacyBattleLogPollAt],
-      [leagueHistoryFailure, legacyLeagueHistoryPollAt]
-    ]) {
-      assert.equal(state.attempts, 1);
-      assert.equal(state.lastSuccessAt, previousAt);
-      assert.equal(state.lastErrorCode, "COC_API_ERROR");
-      assert.ok(state.nextAttemptAt - clock >= 24000);
-      assert.ok(state.nextAttemptAt - clock <= 36000);
-    }
+    assert.equal(battleLogFailure.attempts, 1);
+    assert.equal(battleLogFailure.lastSuccessAt, legacyBattleLogPollAt);
+    assert.equal(battleLogFailure.lastErrorCode, "COC_API_ERROR");
+    assert.equal(battleLogFailure.nextAttemptAt - clock, 24 * 60 * 60 * 1000);
 
-    // A retry is not issued before nextAttemptAt, even though the normal interval elapsed.
-    const retryAt = Math.max(battleLogFailure.nextAttemptAt, leagueHistoryFailure.nextAttemptAt);
+    assert.equal(leagueHistoryFailure.attempts, 1);
+    assert.equal(leagueHistoryFailure.lastSuccessAt, legacyLeagueHistoryPollAt);
+    assert.equal(leagueHistoryFailure.lastErrorCode, "COC_API_ERROR");
+    assert.equal(leagueHistoryFailure.nextAttemptAt - clock, 120000);
+
+    // Neither endpoint retries before its durable nextAttemptAt.
     clock += 10000;
     requests.length = 0;
     await gateway.pollTrackedPlayersBatch();
     assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 0);
 
-    // After the backoff expires, successful polls resume and reset to legacy-compatible timestamps.
-    clock = retryAt + 1;
+    // Retry-After is honored independently; the terminal 403 stays paused for 24 hours.
+    clock = leagueHistoryFailure.nextAttemptAt + 1;
     failExtraRoutes = false;
+    requests.length = 0;
+    await gateway.pollTrackedPlayersBatch();
+    const earlyRetryRoutes = requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory"));
+    assert.deepEqual(earlyRetryRoutes, ["/players/" + encodeURIComponent(PLAYER_TAG) + "/leaguehistory"]);
+    assert.equal((await storage.get(battleLogKey)).attempts, 1);
+    assert.equal(await storage.get(leagueHistoryKey), clock);
+
+    // Once the terminal cooldown expires, both endpoints recover and return to legacy-compatible timestamps.
+    clock = battleLogFailure.nextAttemptAt + 1;
     requests.length = 0;
     await gateway.pollTrackedPlayersBatch();
     assert.equal(requests.filter((path) => path.endsWith("/battlelog") || path.endsWith("/leaguehistory")).length, 2);
