@@ -1,3 +1,13 @@
+## 2026-12-01 — Triển khai production BOT-COC-LIO v299 (PR #8)
+
+- Merge PR [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) vào `main` bằng squash commit `c67f1a0274bc42380f91d6487da3e232bece9691`.
+- Đưa Worker `bot-coc-lio` lên Cloudflare version **299**: `312fb7f0-24e1-46f7-aa26-1f527262d77b`; deployment `5763fd8c-e9f0-455c-8adf-b66e3a8f3f57`; Cloudflare xác nhận **100% traffic** vào v299.
+- Bundle triển khai lấy từ `worker/index.js` trên `main`, blob SHA `56249f0e9f4cb9d8987f51828ee66c8083a8dcc6` (1,258,750 bytes); metadata ghi merge commit nói trên.
+- Giữ nguyên Durable Object class `DiscordGateway`, SQLite migration tag `v1`, namespace đang dùng, 16 bindings (7 secret-text, 8 plain-text, 1 Durable Object namespace), compatibility date/flags, observability và Cron `*/1 * * * *`. Không đọc/đổi giá trị secret, không tạo namespace mới, không reset dữ liệu.
+- Kiểm tra sau deploy: v299 100%; schedule và settings giữ nguyên. Telemetry lọc đúng version v299 ghi nhận 1 Alarm và 4 JS RPC với `outcome=ok`, 0 error events trong cửa sổ quan sát 10 phút.
+- CI trước merge tại code/test commit `bd1620258fc8b875c0cf41d40ec488a473d4ddc7`: **75/75 regression tests**, **4/4 isolated Durable Object SQLite tests**, syntax check, Wrangler local dry-run và repository-history secret scan đều đạt.
+- **Giới hạn còn phải theo dõi:** CI dùng mock/SQLite cô lập; telemetry ngắn chưa chứng minh toàn bộ Clash API routes/permissions/pagination hoặc Discord DM/owner-channel E2E. Tiếp tục theo dõi API metrics, outbox, Discord delivery, storage và tải thực tế. Version v298 vẫn còn trong lịch sử để có thể điều phối rollback nếu cần.
+
 ## 2026-12-01 — Clan transition correctness and durable Player Battle Log archive (feature branch only)
 
 - Sửa Player snapshot: successful full profile không có trường `clan` được hiểu là hiện không thuộc Clan; regression test bao phủ Clan A → rời và Clan A → Clan B.
