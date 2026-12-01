@@ -1,3 +1,12 @@
+## 2026-12-01 — Ứng viên PR #20: thông báo Player/Clan song ngữ gọn hơn
+
+- Nhánh `perf/compact-bilingual-notifications` chuẩn hóa phần mô tả Embed: mỗi trường thay đổi hiển thị trên một dòng theo dạng `giá trị cũ → giá trị mới (+/- chênh lệch)`.
+- Bỏ ba dòng lặp “Cũ / Before”, “Mới / After” và “Chênh lệch / Difference”; vẫn giữ nhãn trường và nhóm dữ liệu song ngữ, tiêu đề ngắn, Markdown, icon 96px bên trái tên đối tượng và timestamp.
+- Giá trị boolean/enum có ánh xạ được hiển thị VI/EN; số liệu, tên riêng và tag được giữ nguyên, không tự dịch.
+- Giữ nguyên bộ chia multipart, outbox, nonce, retry, bộ lọc DM và kênh owner độc lập; không thay polling, API collectors hoặc dữ liệu Durable Object.
+- Cập nhật integration/regression tests cho format mới và bảo toàn giá trị Unicode rất dài qua nhiều phần.
+- Đây là thay đổi mã nguồn trên nhánh PR, **chưa phải bản Cloudflare production**. v308 vẫn là phiên bản live cho tới khi CI đạt và bản mới được triển khai; kiểm tra Discord thật phải đợi quota Cloudflare được cấp lại.
+
 ## 2026-12-01 — Triển khai BOT-COC-LIO v308: gom API metrics để giảm SQLite writes
 
 - PR [#19](https://github.com/HUY-HOA/BOT-COC-LIO/pull/19) squash-merge vào `main`: `7533dc7667d17d8a6fb0efc87f94a89b2fe8499f`.
