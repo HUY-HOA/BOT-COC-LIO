@@ -60,7 +60,7 @@ The route catalogue below contains 35 documented operations in the structured ro
 | 22 | GET | /builderbaseleagues/{leagueId} | Builder Base League detail |
 | 23 | GET | /capitalleagues | Capital League catalogue |
 | 24 | GET | /capitalleagues/{leagueId} | Capital League detail |
-| 25 | GET | /leaguegroup/{leagueGroupTag}/{leagueSeasonId} | Ranked league group detail, subject to current route support |
+| 25 | GET | /leaguegroup/{leagueGroupTag}/{leagueSeasonId}?playerTag={playerTag} | Ranked Battle League group detail; requires playerTag query and must be separately verified in the current portal |
 
 ### 2.5 Locations and rankings (7)
 
@@ -84,6 +84,8 @@ The route catalogue below contains 35 documented operations in the structured ro
 
 **Count check:** Player 4 + Clan 7 + CWL war 1 + League 13 + Location/ranking 7 + Global 3 = **35 documented operations**.
 
+**Important route distinction:** `GET /leaguegroup/{leagueGroupTag}/{leagueSeasonId}` requires a non-empty `playerTag` query parameter and belongs to Ranked Battle League group lookup. It is not the Clan War League endpoint. CWL group data is obtained from `GET /clans/{clanTag}/currentwar/leaguegroup`. Never treat these routes as interchangeable; verify availability and permissions in the current Supercell Developer Portal before enabling either collector.
+
 ## 3. Data-field coverage matrix
 
 The system must not use a hard-coded allowlist as the sole definition of “all fields”. For every successful response, recursively enumerate and retain every returned JSON key/value, including keys not listed below. The table gives minimum named coverage expected by the current design; runtime discovery covers additions and fields not yet catalogued.
@@ -96,7 +98,7 @@ The system must not use a hard-coded allowlist as the sole definition of “all 
 | Player House | All elements[] values and properties such as element ID/type when returned |
 | Clan | tag, name, type, description, location.*, badgeUrls.*, clanLevel, clanPoints, clanBuilderBasePoints, clanCapitalPoints, requiredTrophies, requiredBuilderBaseTrophies, requiredTownhallLevel, warFrequency, warWinStreak, warWins, warTies, warLosses, isFamilyFriendly, isWarLogPublic, chatLanguage.*, warLeague.*, capitalLeague.*, labels[], members[], memberList[], clanCapital.* |
 | Clan member | All fields returned in the member response; key each member by normalized tag, not display name |
-| Player Battle Log | battleType, battleTimestamp, attack, opponentPlayerTag, opponentName, opponentTownHallLevel, stars, destructionPercentage, duration/battleTime when returned, lootedResources[], extraLootedResources[], availableLoot[], armyShareCode |
+| Player Battle Log | Documented core fields: battleType, attack, armyShareCode, opponentPlayerTag, stars, destructionPercentage, lootedResources[], extraLootedResources[], availableLoot[]. Optional only when actually present in the live response: battleTimestamp, opponentName, opponentTownHallLevel, duration/battleTime. A missing timestamp must not cause the battle record to be discarded. |
 | War / CWL War | state, teamSize, attacksPerMember, battleModifier, startTime, preparationStartTime, endTime, clan.*, opponent.* |
 | War side | tag, name, badgeUrls.*, clanLevel, attacks, stars, destructionPercentage, expEarned, members[] |
 | War member | tag, name, mapPosition, townhallLevel, opponentAttacks, bestOpponentAttack.*, attacks[] |
