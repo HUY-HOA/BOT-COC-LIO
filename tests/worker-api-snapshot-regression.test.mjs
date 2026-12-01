@@ -148,4 +148,70 @@ describe("Worker API snapshot regression", () => {
     for (let index = 0; index < 250; index++) addChange(changes, { key: String(index) });
     assert.equal(changes.length, 250);
   });
+
+  it("treats an omitted Clan field as an authoritative leave and detects a transfer", () => {
+    const clanFields = [
+      { key: "clanName", type: "text", vi: "Hội", en: "Clan" },
+      { key: "clanTag", type: "text", vi: "Mã Hội", en: "Clan tag" },
+      { key: "clanRole", type: "text", vi: "Vai trò", en: "Clan role" }
+    ];
+    const build = loadFunction("buildTrackedPlayerSnapshot", {
+      isRecord12: isRecord,
+      numberOrNull6: numberOrNull,
+      booleanOrNull,
+      textOrNull,
+      localizedName3: (value) => typeof value === "string" ? textOrNull(value) : null,
+      SCALAR_FIELDS: clanFields,
+      COLLECTIONS: []
+    });
+    const merge = loadFunction("mergeTrackedPlayerSnapshot", {
+      isRecord12: isRecord,
+      numberOrNull6: numberOrNull,
+      booleanOrNull,
+      textOrNull,
+      itemKey,
+      SCALAR_FIELDS: clanFields,
+      COLLECTIONS: []
+    });
+    const diff = loadFunction("diffTrackedPlayerSnapshots", {
+      mergeTrackedPlayerSnapshot: merge,
+      SCALAR_FIELDS: clanFields,
+      COLLECTIONS: [],
+      addChange: (changes, change) => changes.push(change),
+      itemKey,
+      isRecord12: isRecord
+    });
+
+    const clanA = build({
+      tag: "#2PP",
+      clan: { tag: "#8VV", name: "Clan A", role: "member" }
+    });
+    const noClan = build({ tag: "#2PP" });
+    assert.equal(noClan.clanName, "Không thuộc Hội");
+    assert.equal(noClan.clanTag, "—");
+    const leaveChanges = diff(clanA, noClan);
+    assert.deepEqual(
+      leaveChanges.map((change) => [change.key, change.before, change.after]),
+      [
+        ["clanName", "Clan A", "Không thuộc Hội"],
+        ["clanTag", "#8VV", "—"],
+        ["clanRole", "member", "—"]
+      ]
+    );
+
+    const clanB = build({
+      tag: "#2PP",
+      clan: { tag: "#2VV", name: "Clan B", role: "leader" }
+    });
+    const transferChanges = diff(clanA, clanB);
+    assert.deepEqual(
+      transferChanges.map((change) => [change.key, change.before, change.after]),
+      [
+        ["clanName", "Clan A", "Clan B"],
+        ["clanTag", "#8VV", "#2VV"],
+        ["clanRole", "member", "leader"]
+      ]
+    );
+  });
+
 });
