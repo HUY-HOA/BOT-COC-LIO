@@ -3,7 +3,7 @@
 ## 2026-12-02 — Ngăn phát lại lịch sử khi bắt đầu theo dõi, giảm tải Alarm
 
 - Lần theo dõi Player/Clan mới tạo mốc nền im lặng; poll thành công đầu tiên bổ sung dữ liệu endpoint phụ vào snapshot và không gửi biến động lịch sử.
-- Subscriber mới trên entity đang theo dõi có mốc nền riêng; event schema/API tồn tại trước thời điểm họ đăng ký không được gửi vào DM mới.
+- Subscriber mới trên entity đang theo dõi có mốc nền riêng: bỏ qua toàn bộ diff trong poll thành công đầu tiên sau khi đăng ký, rồi chỉ gửi diff ở các poll tiếp theo.
 - Chỉ gửi diff mới sau mốc theo dõi; sự kiện schema/API có thời điểm trước khi đăng ký entity/subscriber bị loại khỏi thông báo.
 - Pending DM thuộc phiên theo dõi cũ hoặc trước lần đăng ký lại bị hủy; lịch sử chỉ giữ vai trò tra cứu, không tự tạo thông báo phát lại.
 - Thêm mốc live bền vững `tracking_notifications_live_since`: entity chưa poll kể từ mốc này được baseline im lặng; outbox trước mốc được đánh dấu cancelled và xóa khỏi hàng đợi, không phát dồn sau khi hết quota.
