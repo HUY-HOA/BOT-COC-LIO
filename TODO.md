@@ -1,39 +1,28 @@
-## Ngăn thông báo lịch sử và giảm quota — đang kiểm thử trên nhánh fix/tracking-baseline-and-quota
+# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)
 
-- [x] Thêm silent baseline cho lần bắt đầu theo dõi Player/Clan; poll đầu tiên chỉ lưu snapshot, không phát lịch sử.
-- [x] Thêm mốc baseline riêng cho subscriber mới trên entity đang theo dõi; loại event schema/API cũ khỏi DM mới.
-- [x] Lọc schema/API event theo thời điểm đăng ký entity và subscriber.
-- [x] Hủy DM cũ khi người dùng đăng ký lại; hủy outbox của phiên theo dõi đã bị xóa rồi tạo lại.
-- [x] Giữ nguyên nội dung DM đã lọc theo từng người dùng; tránh dựng lại từ toàn bộ change list.
-- [x] Giảm Alarm bình thường còn 60 giây khi Gateway online; giữ 15 giây khi Gateway offline.
-- [ ] Chạy regression/integration/SQLite tests, Wrangler dry-run và secret scan.
-- [ ] Merge, triển khai Worker và kiểm tra quota/Discord E2E sau khi Cloudflare phục hồi hạn mức.
+## Quy tắc không phát lại lịch sử và giảm quota — production v311
 
-# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
+- [x] Player/Clan mới: lấy snapshot hiện tại làm mốc; lần poll đầu chỉ hoàn thiện baseline, không tạo thông báo lịch sử.
+- [x] Subscriber mới trên Player/Clan đang theo dõi: có baseline riêng; lượt poll đầu sau khi tham gia không gửi dữ liệu đã tồn tại trước đó.
+- [x] Chỉ đưa diff phát hiện sau baseline vào thông báo; lịch sử chỉ lưu tra cứu, không tự tạo thông báo.
+- [x] Hủy DM thuộc phiên đăng ký cũ hoặc trước lần đăng ký lại; giữ nguyên nội dung đã lọc theo người nhận qua mọi bước outbox.
+- [x] Alarm bình thường 60 giây khi Gateway online; 15 giây khi Gateway offline. Cron vẫn giữ mỗi phút.
+- [x] CI PR #22: regression/integration, Durable Object SQLite, Worker syntax, Wrangler dry-run và secret scan đều thành công.
+- [x] Merge PR [#22](https://github.com/HUY-HOA/BOT-COC-LIO/pull/22) vào main, merge commit `44539ea0b1f8723981af04c790cd6293011fbf4f`.
+- [x] Triển khai Cloudflare v311 với 100% traffic; giữ nguyên 16 bindings, 7 secret bindings, namespace/migration SQLite, compatibility date, usage model và Cron.
+- [ ] Sau khi quota được cấp lại: kiểm chứng Gateway, Clash API, đọc số lượng outbox pending/delivery result và kiểm tra Discord DM/owner E2E. Không reset namespace hoặc xóa history/outbox.
 
-## Định dạng biến động theo ngữ nghĩa — production v310
+## Trạng thái production đã xác minh — v311
 
-- [x] Phân loại biến động cúp/điểm, cấp độ, thứ hạng, phần trăm, sao, quân cho/nhận, thành viên, thắng/thua và trạng thái.
-- [x] Cúp hiển thị mức tăng/giảm và tỷ lệ tương đối; không áp dụng tỷ lệ cho kỷ lục hoặc mức yêu cầu.
-- [x] Thứ hạng nhỏ hơn là cải thiện; phần trăm dùng điểm phần trăm; cấp độ hiển thị số cấp tăng/giảm.
-- [x] Cập nhật BOT_SPEC, regression tests và merge PR #21.
-- [x] CI đạt 96/96 regression tests + 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan.
-- [x] Triển khai Cloudflare v310 với 100% traffic; giữ nguyên 16 bindings, 7 secret bindings, namespace/migration SQLite và Cron.
-- [ ] Chờ Cloudflare cấp lại quota để kiểm chứng Cron/DO/Gateway, Clash API và gửi Discord thật; không reset namespace hoặc xóa outbox/history.
-
-## Trạng thái production đã xác minh — v310
-
-- PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) đã squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.
-- Worker bot-coc-lio đang chạy v310, version ID dc056c33-b9fb-4596-848c-008266b94996, deployment ID 7a5e6eb2-e499-4e7e-8986-1699531ec685, 100% traffic.
-- v310 hiển thị biến động theo ngữ nghĩa riêng: cúp tăng/giảm và tỷ lệ tương đối; cấp độ theo số cấp; thứ hạng theo chiều cải thiện/tụt hạng; phần trăm theo điểm phần trăm; đơn vị riêng cho sao, quân cho/nhận, thành viên, thắng/thua, điểm và lượt tấn công; trạng thái/new/unlocked/removed có nhãn riêng.
-- CI PR #21: 96/96 regression tests + 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan đều thành công (tests https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690048826; secret scan https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46690047726).
-- Cloudflare xác nhận 16/16 bindings, gồm 7 secret + 8 plain-text và một Durable Object binding; giữ nguyên DiscordGateway, SQLite namespace/data 0dfe7b03a3824d6eb0bcee830927b57d, migration v1, compatibility date 2026-11-24, usage model standard, observability và Cron */1 * * * *.
-- Quota Free ngày 01/12 đã ghi nhận 102.471 rows written so với giới hạn 100.000. v310 đã triển khai; Cron mỗi phút được giữ nguyên, nhưng các tác vụ cần Durable Object storage chỉ hoạt động bình thường sau khi Cloudflare cấp lại allowance. Chưa xác minh gửi thật trên Discord khi quota đang cạn.
-- Không reset/tạo namespace, không xóa snapshot/history/outbox, không ghi đè secret values.
-- Còn mở: sau khi quota được cấp lại, kiểm tra Cron, DO storage, Gateway, Clash API, Discord DM/owner, multipart/retry/nonce và bảo toàn dữ liệu.
+- Worker `bot-coc-lio`: version **311**, version ID `7327345c-e9e0-47f3-bf45-41daf138f102`, deployment ID `7b3beac3-0b56-4b61-b3e5-7a0bad105e72`, 100% traffic.
+- PR #22 đã merge; `worker/index.js` trên main có blob SHA `04728c6b9540829fd61281e871016c9690b203ae`.
+- Cloudflare xác nhận 16/16 bindings: 7 secret-text, 8 plain-text, 1 Durable Object namespace. Secret values được giữ bằng cơ chế keep binding, không đọc hoặc ghi lại.
+- Giữ class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
+- Alarm bình thường đổi thành 60 giây khi Gateway online; giữ 15 giây khi offline. Đây là giảm 75% số lượt Alarm bình thường, không phải cam kết giảm 75% toàn bộ SQLite writes.
+- Quota Free trước phát hành đã vượt 100.000 rows written/ngày; log ghi nhận 90 lần tác vụ `change-notification-delivery` thất bại do quota. Chưa đọc được số lượng pending trong production SQLite và chưa xác nhận Discord E2E khi quota còn cạn.
+- Không reset namespace, không di chuyển dữ liệu, không xóa snapshot/history/outbox và không thay secret values.
 
 Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
-
 
 ## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
 
