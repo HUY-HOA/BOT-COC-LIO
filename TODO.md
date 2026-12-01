@@ -7,8 +7,8 @@
 - [x] Xác nhận repository và nhánh ứng viên: `HUY-HOA/BOT-COC-LIO`, `work/spec-completion-main-reconciled`.
 - [x] Đối chiếu nhánh với `main`: ứng viên đang ahead 72 commit, behind 0 tại thời điểm kiểm tra.
 - [x] Kiểm tra PR #8: đang mở, Draft, chưa merge; có 26 file thay đổi, gồm Worker bundle, test, local-only Wrangler config và tài liệu.
-- [x] Kiểm tra GitHub Actions trên head PR: run `46603856162` thành công; syntax check, 74 regression tests, 2 Durable Object SQLite integration tests và Wrangler local dry-run đều thành công.
-- [x] Kiểm tra secret scan trên head PR: run `46603856148` thành công.
+- [x] Kiểm tra GitHub Actions trên head PR: run `46604022742` thành công; syntax check, 74 regression tests, 2 Durable Object SQLite integration tests và Wrangler local dry-run đều thành công.
+- [x] Kiểm tra secret scan trên head PR: run `46604022709` thành công.
 - [x] Đọc cấu hình Cloudflare Worker live: `bot-coc-lio` đang nhận 100% traffic ở v298; Durable Object class `DiscordGateway`, SQLite namespace và migration tag hiện tại được giữ nguyên. 16 bindings hiện diện, gồm 7 secret bindings; chỉ kiểm tra tên/loại binding, không đọc giá trị secret.
 - [x] Xác nhận có binding tên `COC_API_TOKEN`, `DISCORD_BOT_TOKEN` và các cấu hình cần thiết; điều này **không chứng minh** token còn hợp lệ hoặc có quyền ở mọi route.
 - [x] Không thay đổi production Worker, namespace, SQLite production, secrets, bindings, Cron hoặc Alarm trong lần kiểm tra này.
@@ -24,8 +24,8 @@
 
 ## Kết quả kiểm thử gần nhất
 
-- PR-head workflow test: [run 46603856162](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856162) — success; 74 regression tests + 2 SQLite integration tests + Wrangler local dry-run.
-- PR-head secret scan: [run 46603856148](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46603856148) — success.
+- PR-head workflow test: [run 46604022742](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604022742) — success; 74 regression tests + 2 SQLite integration tests + Wrangler local dry-run.
+- PR-head secret scan: [run 46604022709](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46604022709) — success.
 - PR: [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8) — Draft, chưa merge.
 - Production: Worker `bot-coc-lio` v298; chưa áp dụng code PR #8.
 
