@@ -1,27 +1,27 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-01)
 
-## Trạng thái production đã xác minh — v308
+## Trạng thái production đã xác minh — v309
 
-- PR [#19](https://github.com/HUY-HOA/BOT-COC-LIO/pull/19) đã squash-merge vào `main`: `7533dc7667d17d8a6fb0efc87f94a89b2fe8499f`.
-- Worker `bot-coc-lio` đang chạy **v308**, version ID `9c7fe9b8-1137-4fe9-896b-0be1ca69efc4`, deployment ID `02a0cdc2-3a5f-4236-8277-239cfd0a64e7`, **100% traffic**.
-- Source bundle: `worker/index.js`, blob SHA `bbd6c61dc775a2a08e0b32033d04590579f39ff4`.
-- PR #19 gom API metrics vào buffer tối đa 5.000 mẫu, flush theo Alarm; regression test chứng minh 120 metrics → 1 SQLite write.
-- Cloudflare đã xác nhận **16/16 bindings**, giữ nguyên Durable Object class `DiscordGateway`, SQLite namespace/data `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date, observability và Cron `*/1 * * * *`.
-- Cloudflare Free quota ngày 01/12 đã vượt 100.000 rows written (telemetry ghi nhận 102.471); Cron lúc 21:17 giờ Việt Nam vẫn gặp lỗi hết quota. Code tối ưu đã được triển khai nhưng bot chưa thể chạy đầy đủ cho đến khi allowance được cấp lại.
+- PR [#20](https://github.com/HUY-HOA/BOT-COC-LIO/pull/20) đã squash-merge vào `main`: `18e1189f4e2a44652a7f4472df0431572dd4f061`.
+- Worker `bot-coc-lio` đang chạy **v309**, version ID `3a55ab54-251d-403c-acf6-2186c59dc0ce`, deployment ID `1b0f04b7-523d-4fef-8c19-fcb644074036`, **100% traffic**.
+- PR #20 thay đổi định dạng Player/Clan alerts sang một dòng cho mỗi trường: `giá trị cũ → giá trị mới (+/- chênh lệch)`, song ngữ VI/EN và giữ Embed/icon/Markdown.
+- CI PR #20: **95/95 regression tests + 4/4 Durable Object SQLite tests**, Worker syntax, Wrangler dry-run và secret scan đều thành công.
+- Cloudflare xác nhận **16/16 bindings**, gồm 7 secret + 8 plain-text và một Durable Object binding; giữ nguyên class `DiscordGateway`, SQLite namespace/data `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/1 * * * *`.
+- Cloudflare Free quota ngày 01/12 đã vượt 100.000 rows written (telemetry ghi nhận 102.471). v309 đã triển khai; tuy nhiên tác vụ cần Durable Object storage chưa thể hoạt động đầy đủ cho đến khi allowance được cấp lại. Chưa xác minh gửi thật trên Discord khi quota đang cạn.
 - Không reset/tạo namespace, không xóa snapshot/history/outbox, không thay secret values.
-- **Còn mở:** xác minh lại Cron, Durable Object storage, Clash API, Gateway và Discord DM/owner sau khi quota được cấp lại; live API/Discord E2E và đo tải dài hạn vẫn chưa nghiệm thu.
+- **Còn mở:** sau khi quota được cấp lại, kiểm tra Cron, DO storage, Gateway, Clash API, Discord DM/owner, multipart/retry/nonce và bảo toàn dữ liệu.
 
 **Tài liệu:** [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · [API_CATALOG.md](API_CATALOG.md) · [BOT_SPEC.md](BOT_SPEC.md)
 
 
-## Chuẩn hóa giao diện thông báo song ngữ — ứng viên PR #20
+## Chuẩn hóa giao diện thông báo song ngữ — PR #20 / v309
 
-- [x] Rút gọn thông báo thay đổi Player/Clan: mỗi trường hiển thị trên một dòng `giá trị cũ → giá trị mới (+/- chênh lệch)`, không lặp ba dòng before/after/difference.
-- [x] Giữ tiêu đề Embed, icon nhỏ bên trái tên đối tượng, nhóm dữ liệu, Markdown và cặp nhãn tiếng Việt / English.
-- [x] Bổ sung hiển thị song ngữ cho các giá trị trạng thái có ánh xạ VI/EN; giữ nguyên số liệu, tên riêng và tag API.
-- [x] Cập nhật regression tests cho bố cục mới và trường dài Unicode qua multipart.
-- [ ] Chờ CI PR #20; sau đó triển khai mã mới nhưng giữ nguyên binding, Durable Object SQLite namespace/data, Cron và secrets.
-- [ ] Kiểm tra gửi thật trên Discord sau khi Cloudflare cấp lại quota; hôm nay các tác vụ cần storage vẫn bị chặn do hết allowance.
+- [x] Rút gọn thông báo thay đổi Player/Clan thành một dòng mỗi trường: giá trị cũ → giá trị mới (+/- chênh lệch).
+- [x] Đồng bộ nhãn VI/EN, nhóm sự kiện, Embed, icon nhỏ bên trái, Markdown và timestamp.
+- [x] Giữ nguyên outbox, multipart, nonce/retry, bộ lọc subscriber DM và kênh owner độc lập.
+- [x] Bảo toàn Unicode và giá trị dài qua multipart; kiểm thử 95/95 regression + 4/4 SQLite, cú pháp, Wrangler dry-run và secret scan.
+- [x] Merge PR #20 và triển khai Cloudflare v309 với 100% traffic, giữ nguyên 16 bindings, namespace SQLite và Cron.
+- [ ] Kiểm thử gửi thật trên Discord sau khi Cloudflare cấp lại quota; hiện chưa thể xác nhận hoạt động storage khi allowance ngày đã cạn.
 
 
 ## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
