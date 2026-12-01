@@ -15,7 +15,7 @@ This harness is intentionally isolated from the production Worker.
 
 Use Node.js 22 or a Cloudflare-supported current Node.js release. Cloudflare recommends a project-local Wrangler installation; these scripts use `npx wrangler@latest` when Wrangler is not installed. See [Install/Update Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) and [Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/). The production compatibility date is preserved at `2026-11-24`; Cloudflare documents that Node.js compatibility is enabled by default for dates from `2026-08-04` onward ([compatibility update](https://developers.cloudflare.com/changelog/post/2026-08-04-nodejs-compat-default/)).
 
-Run the pure helper tests:
+Run the regression and Worker integration tests (the Discord and Clash API transports are mocked; the Durable Object storage adapter is in-memory):
 
 ```sh
 npm run check:helpers
@@ -45,4 +45,4 @@ To run API/Discord-dependent routes locally, create a private `.dev.vars` file f
 
 ## Known limitation
 
-The repository currently stores a bundled `worker/index.js`, not the original source module tree. This harness provides a reproducible build and isolated local Durable Object, but it does not reconstruct the original authored modules or prove backward compatibility with production DO data. The new no-loss notification and schema-diff helpers remain in `reference/` and are not imported by the production bundle.
+The repository stores a recovered/bundled `worker/index.js`, not the original authored module tree. In PR #8, the candidate bundle contains the API-wide collector/schema snapshot and multipart outbox changes; `reference/` retains standalone design/helper material. The Worker integration tests instantiate `DiscordGateway` with in-memory storage and mocked upstream fetch calls, so they do **not** prove compatibility with the real Cloudflare SQLite Durable Object or deliver messages to real Discord. `wrangler deploy --dry-run` validates the isolated bundle/configuration only; it is not a production deployment and does not migrate or read production data.
