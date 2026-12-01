@@ -18,7 +18,7 @@
 - Alarm bình thường giảm từ 15 giây xuống 60 giây khi Gateway online (giảm 75% số lần Alarm); Gateway offline vẫn dùng 15 giây để phục hồi nhanh. Cron */1 * * * * và batch Player/Clan được giữ nguyên.
 - Cần CI và kiểm tra production sau merge; chưa triển khai Cloudflare trong bước cập nhật mã nguồn này.
 
-## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
+## Candidate — Mốc thông báo live sau khi quota phục hồi (chưa triển khai)\n\n- Bổ sung `tracking_notifications_live_since` được lưu bền vững một lần; nếu quota vẫn cạn thì Alarm dừng poll/flush và thử lại sau, không tự phát backlog.\n- Poll đầu tiên của đối tượng cũ sau mốc chỉ cập nhật snapshot nền; outbox tạo trước mốc được hủy và history vẫn được giữ để tra cứu.\n- PR #23 đã có kiểm thử cho epoch persistence, stale outbox cancellation, empty legacy snapshot và subscriber baseline. Chỉ cập nhật trạng thái phát hành sau khi CI commit mới nhất và triển khai Cloudflare được xác minh.\n\n## 2026-12-01 — Triển khai BOT-COC-LIO v310: thông báo biến động theo ngữ nghĩa dữ liệu
 
 - PR [#21](https://github.com/HUY-HOA/BOT-COC-LIO/pull/21) squash-merge vào main: 071d1c07b91fc0f09f0ec1dd5f0b3bc95be24e73.
 - Worker bot-coc-lio lên Cloudflare version **310**: version ID dc056c33-b9fb-4596-848c-008266b94996; deployment ID 7a5e6eb2-e499-4e7e-8986-1699531ec685; xác nhận **100% traffic**.

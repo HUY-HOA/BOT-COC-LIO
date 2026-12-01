@@ -1,4 +1,4 @@
-# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)
+# BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)\n\n## Candidate — chặn phát lại outbox cũ sau nâng cấp/hết quota\n\n- [x] Tạo `tracking_notifications_live_since` bền vững; không dịch mốc khi DO restart.\n- [x] Rebase im lặng các Player/Clan chưa poll thành công kể từ mốc live; không tạo diff tích lũy trong thời gian outage.\n- [x] Hủy outbox trước mốc live khỏi hàng gửi, cập nhật history thành `cancelled` nhưng giữ history để tra cứu.\n- [x] Dừng poll và flush nếu chưa thể lưu mốc do hết quota; thử lại ở Alarm sau.\n- [x] Hủy outbox khi đối tượng không còn được theo dõi; baseline im lặng cho legacy snapshot rỗng.\n- [ ] Chạy lại toàn bộ CI trên commit đồng bộ với `main`; merge và triển khai v312 sau khi đạt.\n- [ ] Sau reset quota, xác minh Gateway/API/Discord và số lượng pending thực tế; không xóa namespace hoặc lịch sử.
 
 ## Quy tắc không phát lại lịch sử và giảm quota — production v311
 
