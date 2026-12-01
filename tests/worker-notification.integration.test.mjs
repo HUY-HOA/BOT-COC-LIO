@@ -2772,4 +2772,98 @@ test("a new subscriber gets an independent silent baseline on an already-tracked
   assert.equal(updated.subscribers.find((item) => item.userId === secondSubscriber).notificationBaselinePending, true);
 });
 
+
+test("an old queued notification is cancelled when the tracked entity no longer exists", async () => {
+  const storage = new MemoryStorage();
+  const mock = installDiscordMock();
+  try {
+    const gateway = await instantiateGateway(storage);
+    await configureOwner(gateway, "en");
+    const eventId = "abcdef0123456789abcdef01";
+    const outboxKey = "change_alert_outbox:" + String(Date.now() - 10000).padStart(13, "0") + ":" + eventId;
+    await storage.put(outboxKey, {
+      version: 3,
+      eventId,
+      kind: "player",
+      guildId: GUILD,
+      tag: PLAYER_TAG,
+      channelId: SUBSCRIBER_CHANNEL,
+      content: "OLD_TRACKING_EVENT",
+      ownerContent: "OLD_TRACKING_EVENT",
+      createdAt: Date.now() - 10000,
+      state: "pending",
+      nextAttemptAt: 0,
+      leaseUntil: 0,
+      targets: [{
+        id: "owner-channel",
+        kind: "owner_channel",
+        destinationId: OWNER_CHANNEL,
+        content: "OLD_TRACKING_EVENT",
+        state: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        leaseUntil: 0
+      }]
+    });
+    await gateway.flushChangeNotificationOutbox();
+    assert.equal(mock.calls.length, 0, "an outbox item must not be replayed after its tracking record was removed");
+    assert.equal((await storage.list({ prefix: "change_alert_outbox:" })).size, 0);
+  } finally {
+    mock.restoreFetch();
+  }
+});
+
+test("legacy empty Player and Clan snapshots are upgraded through a silent baseline", async () => {
+  const storage = new MemoryStorage({
+    ["tracked_player:" + GUILD + ":" + PLAYER_TAG]: {
+      tag: PLAYER_TAG,
+      name: "Legacy Player",
+      addedAt: Date.now() - 60000,
+      lastPollAt: Date.now() - 5000,
+      snapshot: {},
+      subscribers: [{
+        userId: SUBSCRIBER,
+        displayName: "Legacy Subscriber",
+        channelId: SUBSCRIBER_CHANNEL,
+        locale: "vi",
+        addedAt: Date.now() - 60000
+      }]
+    },
+    tracked_clans: {
+      [GUILD]: {
+        "#8VV": {
+          tag: "#8VV",
+          name: "Legacy Clan",
+          addedAt: Date.now() - 60000,
+          lastPollAt: Date.now() - 5000,
+          snapshot: {},
+          subscribers: [{
+            userId: SUBSCRIBER,
+            displayName: "Legacy Subscriber",
+            channelId: SUBSCRIBER_CHANNEL,
+            locale: "vi",
+            addedAt: Date.now() - 60000
+          }]
+        }
+      }
+    }
+  });
+  const gateway = await instantiateGateway(storage);
+  await gateway.trackPlayer(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: PLAYER_TAG, name: "Legacy Player", townHallLevel: 19, trophies: 5400 },
+    "vi", { userId: SUBSCRIBER, displayName: "Legacy Subscriber" }
+  );
+  const player = await storage.get("tracked_player:" + GUILD + ":" + PLAYER_TAG);
+  assert.equal(player.notificationBaselinePending, true);
+
+  await gateway.trackClan(
+    GUILD, SUBSCRIBER_CHANNEL,
+    { tag: "#8VV", name: "Legacy Clan", clanLevel: 10, members: 10 },
+    "vi", { userId: SUBSCRIBER, displayName: "Legacy Subscriber" }
+  );
+  const clans = await storage.get("tracked_clans");
+  assert.equal(clans[GUILD]["#8VV"].notificationBaselinePending, true);
+});
+
 }
