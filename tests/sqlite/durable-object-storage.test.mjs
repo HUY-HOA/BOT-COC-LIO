@@ -236,15 +236,18 @@ describe("DiscordGateway SQLite Durable Object integration", () => {
     const instanceName = "sqlite-v298-outbox-migration-" + crypto.randomUUID();
     const id = env.BOT_GATEWAY.idFromName(instanceName);
     const stub = env.BOT_GATEWAY.get(id);
-    const outboxKey = "change_alert_outbox:1790000000000:aaaaaaaaaaaaaaaaaaaaaaaa";
+    const now = Date.now();
+    const outboxKey = "change_alert_outbox:" + String(now - 500).padStart(13, "0") + ":aaaaaaaaaaaaaaaaaaaaaaaa";
     const historyKey = "tracked_player_history:" + GUILD_ID + ":" + PLAYER_TAG;
     const legacyContent = "v298 stored DM text — exact legacy content must remain intact.";
-    const ownerLegacyContent = "v298 stored owner-channel text — retain independently from DM.";
-    const now = Date.now();
+    const ownerLegacyContent = "v298 stored owner-channel text — retain independently from DM."
 
     await runInDurableObject(stub, async (instance, state) => {
       await instance.setOwnerAccessGuildId(GUILD_ID);
       await instance.setOwnerNotificationChannel(CHANNEL_ID);
+      // Treat this legacy target as created after the live epoch so the test exercises v2-to-v3 migration,
+      // not the separate pre-epoch cancellation behavior.
+      await state.storage.put("tracking_notifications_live_since", now - 1000);
       const subscriber = {
         userId: USER_ID,
         username: "SQLite legacy subscriber",

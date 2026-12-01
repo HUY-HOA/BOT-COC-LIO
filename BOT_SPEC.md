@@ -1113,11 +1113,17 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 - Lần đăng ký một Player/Clan mới chỉ lưu snapshot hiện tại làm mốc; lần poll thành công đầu tiên bổ sung các endpoint phụ vào snapshot nền và **không tạo thông báo biến động**.
 - Từ các lần poll sau, chỉ diff giữa snapshot đã có và response mới mới được đưa vào outbox.
 - Sự kiện schema/API có thời điểm phát hiện trước thời điểm đăng ký của entity hoặc subscriber không được gửi cho subscriber mới.
-- Subscriber mới trên một entity đang được theo dõi có một lượt baseline riêng: không nhận các event schema/API đã tồn tại trước lúc đăng ký; diff hồ sơ mới vẫn được xử lý.
+- Subscriber mới trên một entity đang được theo dõi có một lượt baseline riêng: poll thành công đầu tiên chỉ chụp mốc hiện tại và không gửi bất kỳ diff nào cho subscriber đó; chỉ các diff ở những poll sau mới được gửi.
 - Khi hủy theo dõi toàn bộ rồi đăng ký lại, outbox của phiên theo dõi cũ không được phát lại. Khi một người dùng hủy rồi đăng ký lại trong lúc entity vẫn được theo dõi, DM cũ của người đó cũng bị hủy.
 - Lịch sử tiếp tục được lưu để tra cứu; không tự động biến history thành hàng loạt thông báo mới.
+- Legacy record thiếu snapshot hoặc snapshot rỗng cũng phải qua một lần baseline im lặng trước khi phát alert.
+- Outbox thuộc entity đã hủy theo dõi phải bị hủy, không gửi bản tin tồn dư đến kênh owner.
 - Mỗi subscriber nhận đúng nội dung đã lọc theo thời điểm đăng ký và notification preferences. Không dựng lại DM từ toàn bộ change list sau bước lọc.
 - Snapshot ban đầu được ghi một lần khi hoàn tất; không ghi lại trạng thái baseline ở mỗi scheduler tick.
+- Worker lưu một mốc bền vững `tracking_notifications_live_since` đúng một lần khi phiên bản có quy tắc này khởi chạy thành công. Không dịch mốc khi DO restart.
+- Entity có `lastPollAt` trước mốc này được đồng bộ im lặng ở poll thành công đầu tiên sau khi nâng cấp hoặc hết quota; không phát một bản tổng hợp các thay đổi tích lũy trong thời gian gián đoạn.
+- Outbox có thời điểm tạo trước mốc live được đánh dấu cancelled và xóa khỏi hàng đợi gửi; history vẫn được giữ để tra cứu. Chỉ event được tạo sau mốc live mới được gửi.
+- Nếu chưa lưu được mốc live do Durable Object hết quota, Alarm không chạy poller hoặc flush outbox; thử lại ở tick sau để tránh phát lại backlog.
 
 # XXIII. QUY TẮC KỸ THUẬT CHO COLLECTOR, SNAPSHOT VÀ DIFF
 
@@ -1196,7 +1202,7 @@ Quy tắc:
 
 ## 1. Scheduler và ưu tiên
 
-- Alarm 60 giây khi Gateway online là scheduler tick; khi Gateway offline dùng nhịp phục hồi 15 giây. Đây không phải cam kết tất cả đối tượng được cập nhật trong mỗi tick.
+- Alarm 60 giây khi Gateway online là scheduler tick; khi Gateway offline dùng nhịp phục hồi 15 giây. Cron bảo trì/health-check chạy mỗi 5 phút, không thay thế Alarm theo dõi. Đây không phải cam kết tất cả đối tượng được cập nhật trong mỗi tick.
 - Giữ batch nền hiện có tối đa 12 Player và 6 Clan cho tới khi đo đạc chứng minh tăng batch an toàn.
 - Collector bổ sung phải đi qua priority queue và round-robin; không được bỏ đói DM notification hoặc collector Player/Clan đang chạy.
 - Thứ tự ưu tiên khuyến nghị: current War/CWL và roster delta; Player/Clan profile; Battle Log/War Log/Raid; global catalogues; configured rankings.
@@ -1325,7 +1331,7 @@ Quy trình:
 | CI PR #15 | Regression, 4 isolated Durable Object SQLite tests, syntax check, Wrangler local dry-run và secret scan đạt (runs `46641274331`, `46641274334`) |
 | Production bindings / secrets | 16 binding giữ nguyên: 7 secret-text, 8 plain-text, 1 Durable Object namespace; không đọc/đổi secret values |
 | Durable Object | Giữ class `DiscordGateway`, SQLite và namespace/data hiện tại; không reset hoặc tạo namespace thay thế |
-| Cron / compatibility / observability | Cron `*/1 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
+| Cron / compatibility / observability | Cron `*/5 * * * *`, compatibility date/flags và observability/logs/traces giữ nguyên |
 | Live Clash API E2E | Chưa nghiệm thu mọi route, token permission, query, paging, schema và lỗi upstream bằng dữ liệu live |
 | Discord DM / owner channel E2E | Chưa xác nhận đầy đủ DM/owner channel, locale, multipart order, rate limit, retry/nonce và restart trên Discord thật |
 | Resource/performance budget | Chưa đo đủ tải đại diện dài hạn cho API volume, CPU, SQLite read/write, storage growth, queue lag và latency |
