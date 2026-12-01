@@ -2131,7 +2131,7 @@ test("unchanged API snapshots avoid repeated Durable Object SQLite writes", asyn
     rowsWritten += arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
       ? Object.keys(key).length
       : 1;
-    return originalPut(key, value);
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
   const originalNow = Date.now;
@@ -2183,7 +2183,7 @@ test("removed API schema fields stop producing repeated registry writes after co
     rowsWritten += arguments.length === 1 && key && typeof key === "object" && !Array.isArray(key)
       ? Object.keys(key).length
       : 1;
-    return originalPut(key, value);
+    return arguments.length === 1 ? originalPut(key) : originalPut(key, value);
   };
   const gateway = await instantiateGateway(storage);
   const originalNow = Date.now;
