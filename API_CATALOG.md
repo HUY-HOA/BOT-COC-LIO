@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-01  
 **Target:** Supercell Clash of Clans API v1 (https://api.clashofclans.com/v1)  
 **Purpose:** Complete endpoint inventory and data-coverage contract for the planned API-wide monitor.  
-**Implementation status:** Partial branch-level implementation exists in PR #8 and is tested with mocks/local Wrangler dry-run; API token E2E and production deployment are not complete. See Section 13.
+**Implementation status:** API-wide collectors, recursive schema/history tracking, pagination and durable notifications are integrated in production Worker v300 (2026-12-01). CI/regression checks pass; live Supercell route/permission coverage, full Discord E2E and sustained load measurements remain open. See Section 13.
 
 ## 1. Evidence and source hierarchy
 
