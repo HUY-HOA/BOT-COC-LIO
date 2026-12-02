@@ -1103,7 +1103,8 @@ Nếu API không cung cấp dữ liệu, không có quyền truy cập hoặc đ
 
 ## 2. Ảnh và nội dung chữ
 
-- Thông báo thay đổi Player/Clan dùng một Discord Embed gọn: icon Nhà chính/Clan 96px nằm bên trái tên đối tượng; tiêu đề cho biết loại sự kiện; phần mô tả dùng Markdown.
+- Thông báo thay đổi Player/Clan dùng Components V2 theo bố cục v298: Container tiêu đề có viền màu Lime, icon Nhà chính/Clan là thumbnail nhỏ bên trái tên đối tượng; mỗi nhóm dữ liệu có Container và màu riêng theo loại sự kiện.
+- Nội dung thông báo luôn song ngữ Việt/Anh, giữ nhãn, dữ liệu cũ → mới và chỉ báo biến động; mỗi phần lặp tiêu đề, thứ tự nhóm ổn định và dùng màu riêng. Không đổi pipeline tạo diff, lọc subscriber, lịch sử, multipart outbox, nonce hoặc retry.
 - Không dùng Media Gallery hoặc ảnh lớn thay thế nội dung; nếu ảnh lỗi, phần chữ và dữ liệu thay đổi vẫn phải đọc được độc lập.
 - Mỗi trường thay đổi trình bày trên một dòng: nhãn song ngữ, giá trị cũ → giá trị mới và chỉ báo biến động phù hợp với ngữ nghĩa của trường.
 - Cúp/điểm có chiều tăng hoặc giảm, độ lớn chênh lệch; cúp hiện tại có thể kèm tỷ lệ % thay đổi. Cấp độ hiển thị số cấp tăng/giảm. Thứ hạng phải tính chiều ngược: số hạng nhỏ hơn là cải thiện, số hạng lớn hơn là tụt hạng.
