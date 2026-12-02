@@ -1,3 +1,12 @@
+## 2026-12-02 — Notification bilingual cleanup (branch validation pending)
+
+- Enforce Vietnamese + English together in the same outbound notification; remove the owner dashboard's notification-language selector while keeping command-response localization.
+- Separate recursive API schema observations from ordinary Player/Clan gameplay alerts. Preserve schema events in a bounded, deduplicated audit archive with 90-day cleanup and include them in the owner daily digest.
+- Humanize API event/field labels so recipients do not see raw recursive JSON paths; retain before/after values.
+- Correct English singular/plural rank movement (1 place, 2 places).
+- Add regression coverage for bilingual DM/owner content, join/leave messages, schema separation, readable API labels and rank grammar.
+- **Not yet merged or deployed.** CI and production delivery validation are still pending.
+
 ## 2026-12-02 — Production v314: baseline riêng cho endpoint lịch sử, chặn gửi bù digest
 
 - PR [#28](https://github.com/HUY-HOA/BOT-COC-LIO/pull/28) đã squash-merge vào `main`: `d92647a1578b4f5852dc8431690b31d54151a08a`.
