@@ -156,15 +156,137 @@ test('CWL collector enumerates all rounds and persists per-WarTag queue state', 
   assert.ok(!snapshot.includes('warEntries : []).slice(0, 8)'));
 });
 
-test('owner channel language and content are stored independently of DM language', () => {
+test('all outbound notifications use a fixed Vietnamese + English contract with no language picker', () => {
   for (const field of [
     'async getOwnerNotificationLocale()',
     'async setOwnerNotificationLocale(locale)',
     'ownerContent',
     'ownerLocale',
-    'coc_owner_alert_channel_locale_vi',
-    'coc_owner_alert_channel_locale_en'
+    'Tiếng Việt + English / Vietnamese + English'
   ]) assert.ok(source.includes(field));
+
+  const localeMethod = functionBody(
+    source,
+    'async getOwnerNotificationLocale() {',
+    '  async setOwnerNotificationLocale(locale) {'
+  );
+  assert.ok(localeMethod.includes('return "vi";'));
+
+  const dashboard = functionBody(
+    source,
+    'async function renderOwnerDashboard(interaction, env) {',
+    '__name(renderOwnerDashboard, "renderOwnerDashboard");'
+  );
+  assert.ok(dashboard.includes('Tiếng Việt + English / Vietnamese + English'));
+  assert.ok(!dashboard.includes('coc_owner_alert_channel_locale_vi'));
+  assert.ok(!dashboard.includes('coc_owner_alert_channel_locale_en'));
+  assert.ok(source.includes('Notifications always display Vietnamese and English together.'));
+});
+
+test('API schema diffs are archived separately and do not leak raw JSON paths into Player/Clan alerts', () => {
+  const playerPoller = functionBody(
+    source,
+    'async pollTrackedPlayersBatch(batchSize = 12) {',
+    '  async trackClan('
+  );
+  const clanPoller = functionBody(
+    source,
+    'async pollTrackedBatch(batchSize = 6) {',
+    '  async getCocApiCheck()'
+  );
+  for (const poller of [playerPoller, clanPoller]) {
+    assert.ok(poller.includes('schemaAuditChanges'));
+    assert.ok(poller.includes('persistTrackedApiSchemaHistory'));
+    assert.ok(!poller.includes('...discoveredSchemaChanges'));
+  }
+  assert.ok(source.includes('tracked_api_schema_history_batch:'));
+
+  const renderer = functionBody(
+    source,
+    'function buildStructuredTrackingNotification(',
+    '__name(buildStructuredTrackingNotification,"buildStructuredTrackingNotification");'
+  );
+  assert.ok(renderer.includes('!x.apiSchemaEventKey'));
+  assert.ok(renderer.includes('!String(x.key||"").startsWith("api.")'));
+
+  const labelBody = functionBody(
+    source,
+    'function getBilingualNotificationLabel(change={}) {',
+    '__name(getBilingualNotificationLabel,"getBilingualNotificationLabel");'
+  );
+  const label = new Function('humanizeNotificationKey', labelBody + '; return getBilingualNotificationLabel;')((value) => value);
+  const rendered = label({
+    key: 'api.profile.memberList["#R9LGPYQGJ"].townHallLevel.REMOVED',
+    apiSchemaEventKey: 'schema-test'
+  });
+  assert.match(rendered.vi, /Dữ liệu không còn xuất hiện/);
+  assert.match(rendered.vi, /Cấp Nhà chính/);
+  assert.match(rendered.en, /Data no longer present/);
+  assert.match(rendered.en, /Town Hall level/);
+  assert.match(rendered.vi, /#R9LGPYQGJ/);
+  assert.ok(!rendered.vi.includes('profile.memberList'));
+  assert.ok(!rendered.en.includes('profile.memberList'));
+
+  const rankLabel = label({ key: 'api.rank_p_global.rank.RANK_CHANGED' });
+  assert.equal(rankLabel.vi, 'Thứ hạng thay đổi');
+  assert.equal(rankLabel.en, 'Ranking changed');
+
+  const weekly = functionBody(
+    source,
+    'async runWeeklyEntityTrackingReport() {',
+    'async scheduled('
+  );
+  assert.ok(weekly.includes('!String(change.key || "").startsWith("api.")'));
+});
+
+test('guild member join and leave notifications always contain both languages', () => {
+  const body = functionBody(
+    source,
+    'function buildGuildMemberNotificationContent(event,userId,locale="vi") {',
+    '__name(buildGuildMemberNotificationContent,"buildGuildMemberNotificationContent");'
+  );
+  assert.ok(body.includes('THÀNH VIÊN MỚI / NEW MEMBER'));
+  assert.ok(body.includes('Đã tham gia máy chủ / Joined the server'));
+  assert.ok(body.includes('THÀNH VIÊN RỜI MÁY CHỦ / MEMBER LEFT'));
+  assert.ok(body.includes('Đã rời máy chủ / Left the server'));
+});
+
+test('rank movement uses correct singular English grammar', () => {
+  const body = functionBody(
+    source,
+    'function formatTrackingChangeMovement(change) {',
+    'function buildStructuredTrackingNotification('
+  );
+  const movement = new Function(body + '; return formatTrackingChangeMovement;')();
+  const text = movement({
+    key: 'clanRank',
+    labelVi: 'Hạng trong hội',
+    labelEn: 'Clan rank',
+    before: 39,
+    after: 38
+  });
+  assert.match(text, /Improved by 1 place(?:\s|$)/);
+  assert.doesNotMatch(text, /Improved by 1 places/);
+});
+
+test('tracked API schema audit history is retained for 90 days and cleaned for both Player and Clan', () => {
+  const playerCleanup = functionBody(
+    source,
+    'async cleanupTrackedPlayerHistoryBatch() {',
+    '  async persistTrackedPlayerBattleHistory('
+  );
+  const clanCleanup = functionBody(
+    source,
+    'async cleanupTrackedClanHistoryBatch() {',
+    '  async pollTracked(batchSize = 6) {'
+  );
+  assert.ok(playerCleanup.includes('tracked_api_schema_history_batch:player:'));
+  assert.ok(playerCleanup.includes('TRACKED_PLAYER_HISTORY_RETENTION_MS'));
+  assert.ok(playerCleanup.includes('tracked_api_schema_player_cleanup_cursor'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_history_batch:clan:'));
+  assert.ok(clanCleanup.includes('TRACKED_CLAN_HISTORY_RETENTION_MS'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_clan_cleanup_cursor'));
+  assert.ok(!clanCleanup.includes('tracked_api_schema_history_batch:player:'));
 });
 
 test('War Log and Capital Raid collectors persist and advance separate pagination cursors', () => {

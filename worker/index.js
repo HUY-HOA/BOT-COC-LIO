@@ -5795,6 +5795,60 @@ __name(humanizeNotificationKey,"humanizeNotificationKey");
 
 function getBilingualNotificationLabel(change={}) {
   const key=String(change.key||"");
+  const apiMatch=key.match(/^api\.([^.]+)\.(.*)\.(ADDED|REMOVED|UPDATED|FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED)$/i);
+  if(change.apiSchemaEventKey||apiMatch) {
+    const path=String(apiMatch?.[2]||"");
+    const eventType=String(apiMatch?.[3]||"").toUpperCase();
+    const fieldMatch=path.match(/(?:^|\.)([A-Za-z][A-Za-z0-9_]*)$/);
+    const field=String(fieldMatch?.[1]||"").toLowerCase();
+    const fieldLabels={
+      townhalllevel:["Cấp Nhà chính","Town Hall level"],
+      townhallweaponlevel:["Cấp vũ khí Nhà chính","Town Hall weapon level"],
+      builderhalllevel:["Cấp Nhà xây dựng","Builder Hall level"],
+      builderbasetrophies:["Cúp Nhà xây dựng","Builder Base trophies"],
+      builderbasepoints:["Điểm Nhà xây dựng","Builder Base points"],
+      trophies:["Cúp","Trophies"],
+      clanrank:["Hạng trong hội","Clan rank"],
+      previousclanrank:["Hạng hội trước đó","Previous clan rank"],
+      rank:["Thứ hạng","Ranking"],
+      explevel:["Cấp kinh nghiệm","Experience level"],
+      name:["Tên","Name"],
+      role:["Vai trò trong hội","Clan role"],
+      tag:["Mã người chơi","Player tag"],
+      donations:["Quân đã cho","Troops donated"],
+      donationsreceived:["Quân nhận","Troops received"],
+      clanlevel:["Cấp hội","Clan level"],
+      clanpoints:["Điểm hội","Clan points"],
+      members:["Số thành viên","Member count"],
+      warwins:["Số trận thắng","War wins"],
+      warlosses:["Số trận thua","War losses"],
+      warties:["Số trận hòa","War ties"],
+      warpreference:["Thiết lập chiến tranh","War preference"],
+      state:["Trạng thái","Status"],
+      starttime:["Thời điểm bắt đầu","Start time"],
+      endtime:["Thời điểm kết thúc","End time"],
+      memberlist:["Danh sách thành viên","Member list"]
+    };
+    const eventLabels={
+      ADDED:["Dữ liệu mới xuất hiện","New data added"],
+      REMOVED:["Dữ liệu không còn xuất hiện","Data no longer present"],
+      UPDATED:["Dữ liệu API cập nhật","API data updated"],
+      FIELD_DISCOVERED:["Phát hiện trường API mới","New API field detected"],
+      FIELD_REMOVED:["Trường API không còn xuất hiện","API field no longer present"],
+      FIELD_TYPE_CHANGED:["Kiểu dữ liệu API thay đổi","API field type changed"],
+      INCREASED:["Giá trị API tăng","API value increased"],
+      DECREASED:["Giá trị API giảm","API value decreased"],
+      RANK_CHANGED:["Thứ hạng thay đổi","Ranking changed"],
+      STATUS_CHANGED:["Trạng thái API thay đổi","API status changed"]
+    };
+    const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
+    if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
+    const fieldLabel=fieldLabels[field]||null;
+    const identity=path.match(/\[\s*["']?(#[0289PYLQGRJCUV]{3,15})["']?\s*\]/i)?.[1]||"";
+    const vi=prefix[0]+(fieldLabel?" • "+fieldLabel[0]:"")+(identity?" • Thành viên "+identity:"");
+    const en=prefix[1]+(fieldLabel?" • "+fieldLabel[1]:"")+(identity?" • Member "+identity:"");
+    return {vi,en};
+  }
   const compact=key.toUpperCase().replace(/[^A-Z0-9]/g,"");
   const dictionary=[
     ["FIELDDISCOVERED","Trường dữ liệu mới được phát hiện","New API field detected"],
@@ -5813,6 +5867,7 @@ function getBilingualNotificationLabel(change={}) {
   return {vi,en};
 }
 __name(getBilingualNotificationLabel,"getBilingualNotificationLabel");
+
 
 function formatTrackingNotificationValue(value) {
   const flatten=(item,depth=0)=>{
@@ -5896,9 +5951,11 @@ function formatTrackingChangeMovement(change) {
   if (isRank) {
     if (beforeNumber <= 0 || afterNumber <= 0) return " · 🔄 Thứ hạng thay đổi / Rank changed";
     const movement = beforeNumber - afterNumber;
+    const placeCount = Math.abs(movement);
+    const placeUnit = placeCount === 1 ? "place" : "places";
     return movement > 0
-      ? " · 🏅 ⬆️ Cải thiện " + amount(movement) + " bậc / Improved by " + amount(movement) + " places"
-      : " · 🏅 ⬇️ Giảm " + amount(Math.abs(movement)) + " bậc / Dropped " + amount(Math.abs(movement)) + " places";
+      ? " · 🏅 ⬆️ Cải thiện " + amount(movement) + " bậc / Improved by " + amount(movement) + " " + placeUnit
+      : " · 🏅 ⬇️ Giảm " + amount(placeCount) + " bậc / Dropped " + amount(placeCount) + " " + placeUnit;
   }
   if (isPercentage) {
     return " · " + (delta > 0 ? "📈 " : "📉 ") + signed(delta) +
@@ -5956,7 +6013,7 @@ function formatTrackingChangeMovement(change) {
 }
 
 function buildStructuredTrackingNotification({kind="player",name="",tag="",changes=[]}={}) {
-  const isClan=kind==="clan",items=Array.isArray(changes)?changes.filter(x=>x&&typeof x==="object"):[];
+  const isClan=kind==="clan",items=Array.isArray(changes)?changes.filter(x=>x&&typeof x==="object"&&!x.apiSchemaEventKey&&!String(x.key||"").startsWith("api.")):[];
   const safeName=escapeTrackingFieldText(String(name||(isClan?"Hội chưa rõ / Unknown clan":"Người chơi chưa rõ / Unknown player")));
   const safeTag=escapeTrackingFieldText(String(tag||"—"));
   const lines=[
@@ -11163,7 +11220,7 @@ async function renderOwnerDashboard(interaction, env) {
           { name: tr(interaction, "H\u1ED9i \u0111ang theo d\xF5i", "Tracked clans"), value: String(new Set(trackedClansInGuild.map((record) => record.tag)).size), inline: true },
           { name: tr(interaction, "M\xE1y ch\u1EE7 \u0111\u01B0\u1EE3c ph\xE9p cho ng\u01B0\u1EDDi d\xF9ng", "Allowed server for members"), value: ownerAccessGuildId || tr(interaction, "Ch\u01B0a ch\u1ECDn m\xE1y ch\u1EE7", "No server selected"), inline: false },
           { name: tr(interaction, "K\xEAnh th\xF4ng b\xE1o chung", "Shared notification channel"), value: ownerNotificationChannel ? ownerChannelLabel || tr(interaction, "Tên kênh không khả dụng", "Channel name unavailable") : tr(interaction, "Ch\u01B0a ch\u1ECDn k\xEAnh", "No channel selected"), inline: false },
-          { name: tr(interaction, "Ngôn ngữ kênh chủ bot", "Owner channel language"), value: ownerNotificationLocale === "en" ? "English" : "Tiếng Việt", inline: false },
+          { name: tr(interaction, "Định dạng thông báo", "Notification format"), value: "Tiếng Việt + English / Vietnamese + English", inline: false },
           { name: tr(interaction, "Bảng xếp hạng đang cấu hình", "Configured rankings"), value: ownerRankingConfigurations.length ? ownerRankingConfigurations.map((entry) => entry.locationId + " • " + entry.rankingType + " • " + entry.intervalHours + "h").join("\n").slice(0, 900) : tr(interaction, "Chưa bật. Collector không quét bảng xếp hạng ngoài cấu hình.", "Disabled. The collector does not scan unconfigured rankings."), inline: false }
         ]
       }
@@ -11233,10 +11290,6 @@ async function renderOwnerDashboard(interaction, env) {
   for (let index = 0; index < buttons.length; index += 5) {
     buttonRows.push({ type: 1, components: buttons.slice(index, index + 5) });
   }
-  buttonRows.push({ type: 1, components: [
-    { type: 2, style: ownerNotificationLocale === "vi" ? 1 : 2, custom_id: "coc_owner_alert_channel_locale_vi", label: "Tiếng Việt" },
-    { type: 2, style: ownerNotificationLocale === "en" ? 1 : 2, custom_id: "coc_owner_alert_channel_locale_en", label: "English" }
-  ] });
   if (hasCurrentGuild) {
     buttonRows.push({ type: 1, components: [{
       type: 8,
@@ -11602,11 +11655,13 @@ async function handleComponentInteraction(interaction, env, ctx) {
   }
   if (customId === "coc_owner_alert_channel_locale_vi" || customId === "coc_owner_alert_channel_locale_en") {
     if (!await isBotOwner(interaction, env)) {
-      return responseMessage(tr(interaction, "Chỉ chủ bot mới được đổi ngôn ngữ kênh thông báo.", "Only the bot owner can change the alert channel language."), void 0, interaction);
+      return responseMessage(tr(interaction, "Chỉ chủ bot mới có thể quản lý kênh thông báo.", "Only the bot owner can manage the alert channel."), void 0, interaction);
     }
-    const locale = customId.endsWith("_en") ? "en" : "vi";
-    await env.BOT_GATEWAY.getByName("primary").setOwnerNotificationLocale(locale);
-    return renderOwnerDashboard(interaction, env);
+    return responseMessage(
+      tr(interaction, "Thông báo luôn hiển thị đồng thời tiếng Việt và tiếng Anh. Không cần chọn ngôn ngữ.", "Notifications always display Vietnamese and English together. No language selection is needed."),
+      [{ type: 1, components: [{ type: 2, style: 2, custom_id: "coc_owner_dashboard_open", label: tr(interaction, "Bảng chủ bot", "Owner dashboard") }] }],
+      interaction
+    );
   }
   if (customId === "coc_owner_alert_channel_select") {
     if (!await isBotOwner(interaction, env)) {
@@ -17070,6 +17125,25 @@ var DiscordGateway = class extends DurableObject {
       if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
       else await this.ctx.storage.delete(eventCursorKey);
 
+      const schemaPrefix = "tracked_api_schema_history_batch:player:";
+      const schemaCursorKey = "tracked_api_schema_player_cleanup_cursor";
+      const previousSchemaCursor = await this.ctx.storage.get(schemaCursorKey);
+      const schemaOptions = { prefix: schemaPrefix, limit: 100 };
+      if (typeof previousSchemaCursor === "string" && previousSchemaCursor.startsWith(schemaPrefix)) schemaOptions.startAfter = previousSchemaCursor;
+      const schemaEntries = await this.ctx.storage.list(schemaOptions);
+      let schemaDeleted = 0;
+      let schemaLastKey = "";
+      const schemaCutoff = now - TRACKED_PLAYER_HISTORY_RETENTION_MS;
+      for (const [key, event] of schemaEntries) {
+        schemaLastKey = key;
+        const detectedAt = Number(event?.detectedAt || 0);
+        if (detectedAt > 0 && detectedAt > schemaCutoff) continue;
+        await this.ctx.storage.delete(key);
+        schemaDeleted++;
+      }
+      if (schemaEntries.size >= 100 && schemaLastKey) await this.ctx.storage.put(schemaCursorKey, schemaLastKey);
+      else await this.ctx.storage.delete(schemaCursorKey);
+
       const battlePrefix = "tracked_player_battle_event:";
       const battleCursorKey = "tracked_player_battle_event_cleanup_cursor";
       const previousBattleCursor = await this.ctx.storage.get(battleCursorKey);
@@ -17090,12 +17164,13 @@ var DiscordGateway = class extends DurableObject {
       if (battleEntries.size >= 100 && battleLastKey) await this.ctx.storage.put(battleCursorKey, battleLastKey);
       else await this.ctx.storage.delete(battleCursorKey);
       return {
-        scanned: legacyEntries.size + eventEntries.size + battleEntries.size,
-        deleted: legacyDeleted + eventDeleted + battleDeleted,
+        scanned: legacyEntries.size + eventEntries.size + schemaEntries.size + battleEntries.size,
+        deleted: legacyDeleted + eventDeleted + schemaDeleted + battleDeleted,
         trimmed: legacyTrimmed,
         eventDeleted,
+        schemaDeleted,
         battleDeleted,
-        complete: legacyEntries.size < 50 && eventEntries.size < 100 && battleEntries.size < 100
+        complete: legacyEntries.size < 50 && eventEntries.size < 100 && schemaEntries.size < 100 && battleEntries.size < 100
       };
     });
   }
@@ -17616,6 +17691,53 @@ var DiscordGateway = class extends DurableObject {
         apiSchemaEndpoint: safeEndpoint
       };
     });
+  }
+  async persistTrackedApiSchemaHistory(kind, guildId, tag, entityName, changes) {
+    const sourceKind = kind === "player" ? "player" : kind === "clan" ? "clan" : "";
+    const guild = String(guildId || "");
+    const normalizedTag = sourceKind === "player" ? normalizePlayerTag(tag) : sourceKind === "clan" ? normalizeTag(tag) : "";
+    if (!sourceKind || !/^\d{16,22}$/.test(guild) || !normalizedTag) {
+      throw new TypeError("Invalid tracked API schema history identity.");
+    }
+    const rows = Array.isArray(changes) ? changes.filter((change) =>
+      change && typeof change === "object" && (change.apiSchemaEventKey || String(change.key || "").startsWith("api."))
+    ) : [];
+    if (!rows.length) return { stored: 0, duplicates: 0 };
+    const entity = String(entityName || normalizedTag).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    const detectedAt = Date.now();
+    const prefix = "tracked_api_schema_history_batch:" + sourceKind + ":" + guild + ":" + normalizedTag.slice(1) + ":";
+    const encoder = new TextEncoder();
+    let stored = 0;
+    let duplicates = 0;
+    const batchSize = 20;
+    for (let offset = 0; offset < rows.length; offset += batchSize) {
+      const batch = rows.slice(offset, offset + batchSize);
+      const identity = batch.map((change) => String(change.apiSchemaEventKey || change.key || "")).join("\n");
+      const digest = await crypto.subtle.digest("SHA-256", encoder.encode(sourceKind + "|" + guild + "|" + normalizedTag + "|" + identity));
+      const eventId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 24);
+      const key = prefix + eventId;
+      if (await this.ctx.storage.get(key)) {
+        duplicates += batch.length;
+        continue;
+      }
+      const event = {
+        eventId,
+        kind: "api_schema",
+        sourceKind,
+        guildId: guild,
+        tag: normalizedTag,
+        entityName: entity,
+        detectedAt,
+        changes: batch,
+        deliveryStatus: "audit_only"
+      };
+      if (encoder.encode(JSON.stringify(event)).byteLength > 180000) {
+        throw new RangeError("Tracked API schema audit batch exceeds the safe storage budget; no event was truncated.");
+      }
+      await this.ctx.storage.put(key, event);
+      stored += batch.length;
+    }
+    return { stored, duplicates };
   }
   async persistGlobalApiChangeEvents(endpoint, changes, detectedAt = Date.now()) {
     const safeEndpoint = String(endpoint || "").toLowerCase();
@@ -18415,18 +18537,24 @@ var DiscordGateway = class extends DurableObject {
             ...currentGroups.filter((group) => baselineKeys.has(String(group?.key || group?.groupTag + "|" + group?.seasonId)))
           ];
         }
+        const schemaAuditChanges = baselineOnly
+          ? []
+          : filterTrackingChangesAfter(discoveredSchemaChanges, trackingStartedAt);
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedPlayerSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
+              diffTrackedPlayerSnapshots(diffPrevious, snapshot),
               trackingStartedAt
             );
         const latest = latestPlayerRecords.get(recordKey);
         if (!latest) continue;
         const subscribers = normalizeTrackingSubscribers(latest);
         if (!subscribers.length) continue;
+        const playerName = player.name || latest.name || tag;
+        if (schemaAuditChanges.length) {
+          await this.persistTrackedApiSchemaHistory("player", guildId, tag, playerName, schemaAuditChanges);
+        }
         if (changes.length) {
-          const playerName = player.name || latest.name || tag;
           const baseLocale = subscribers[0]?.locale || latest.locale || "vi";
           const changeBatches = splitTrackingChangesIntoBatches(changes, 100);
           for (let batchIndex = 0; batchIndex < changeBatches.length; batchIndex++) {
@@ -18632,16 +18760,11 @@ var DiscordGateway = class extends DurableObject {
     });
   }
   async getOwnerNotificationLocale() {
-    const value = String(await this.ctx.storage.get("owner_notification_locale") || "vi").toLowerCase();
-    return value === "en" ? "en" : "vi";
+    return "vi";
   }
   async setOwnerNotificationLocale(locale) {
-    const value = String(locale || "").toLowerCase();
-    if (!["vi", "en"].includes(value)) throw new TypeError("Owner notification locale must be vi or en.");
-    return this.withUserStorageLock(async () => {
-      await this.ctx.storage.put("owner_notification_locale", value);
-      return value;
-    });
+    // Compatibility for older dashboard buttons. Outbound notifications are always VI/EN.
+    return "vi";
   }
   async getOwnerRankingConfigurations() {
     const stored = await this.ctx.storage.get("global_api_ranking_configs");
@@ -18806,12 +18929,31 @@ var DiscordGateway = class extends DurableObject {
       }
       if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
       else await this.ctx.storage.delete(eventCursorKey);
+      const schemaPrefix = "tracked_api_schema_history_batch:clan:";
+      const schemaCursorKey = "tracked_api_schema_clan_cleanup_cursor";
+      const previousSchemaCursor = await this.ctx.storage.get(schemaCursorKey);
+      const schemaOptions = { prefix: schemaPrefix, limit: 100 };
+      if (typeof previousSchemaCursor === "string" && previousSchemaCursor.startsWith(schemaPrefix)) schemaOptions.startAfter = previousSchemaCursor;
+      const schemaEntries = await this.ctx.storage.list(schemaOptions);
+      let schemaDeleted = 0;
+      let schemaLastKey = "";
+      const schemaCutoff = now - TRACKED_CLAN_HISTORY_RETENTION_MS;
+      for (const [key, event] of schemaEntries) {
+        schemaLastKey = key;
+        const detectedAt = Number(event?.detectedAt || 0);
+        if (detectedAt > 0 && detectedAt > schemaCutoff) continue;
+        await this.ctx.storage.delete(key);
+        schemaDeleted++;
+      }
+      if (schemaEntries.size >= 100 && schemaLastKey) await this.ctx.storage.put(schemaCursorKey, schemaLastKey);
+      else await this.ctx.storage.delete(schemaCursorKey);
       return {
-        scanned: legacyEntries.size + eventEntries.size,
-        deleted: legacyDeleted + eventDeleted,
+        scanned: legacyEntries.size + eventEntries.size + schemaEntries.size,
+        deleted: legacyDeleted + eventDeleted + schemaDeleted,
         trimmed: legacyTrimmed,
         eventDeleted,
-        complete: legacyEntries.size < 50 && eventEntries.size < 100
+        schemaDeleted,
+        complete: legacyEntries.size < 50 && eventEntries.size < 100 && schemaEntries.size < 100
       };
     });
   }
@@ -19254,18 +19396,24 @@ var DiscordGateway = class extends DurableObject {
               : war)
           };
         }
+        const schemaAuditChanges = baselineOnly
+          ? []
+          : filterTrackingChangesAfter(discoveredSchemaChanges, trackingStartedAt);
         const changes = baselineOnly
           ? []
           : filterTrackingChangesAfter(
-              [...diffTrackedClanSnapshots(diffPrevious, snapshot), ...discoveredSchemaChanges],
+              diffTrackedClanSnapshots(diffPrevious, snapshot),
               trackingStartedAt
             );
         const currentRecord = latestTrackedForNotifications[guildId]?.[tag];
         if (!currentRecord) continue;
         const subscribers = normalizeTrackingSubscribers(currentRecord);
         if (!subscribers.length) continue;
+        const clanName = clan.name || currentRecord.name || tag;
+        if (schemaAuditChanges.length) {
+          await this.persistTrackedApiSchemaHistory("clan", guildId, tag, clanName, schemaAuditChanges);
+        }
         if (changes.length) {
-          const clanName = clan.name || currentRecord.name || tag;
           const baseLocale = subscribers[0]?.locale || currentRecord.locale || "vi";
           const changeBatches = splitTrackingChangesIntoBatches(changes, 100);
           for (let batchIndex = 0; batchIndex < changeBatches.length; batchIndex++) {
@@ -19535,8 +19683,21 @@ var DiscordGateway = class extends DurableObject {
       const startAt = Math.max(dayStartAt, notificationEpoch);
       const collected = [];
       const seen = new Set();
+      const schemaChangeSeen = new Set();
+      const schemaChangeIdentity = (change) => [
+        String(change?.key || ""),
+        String(change?.before ?? ""),
+        String(change?.after ?? "")
+      ].join("\\u001f");
+      const uniqueSchemaChanges = (changes) => (Array.isArray(changes) ? changes : []).filter((change) => {
+        if (!change || typeof change !== "object") return false;
+        const identity = schemaChangeIdentity(change);
+        if (schemaChangeSeen.has(identity)) return false;
+        schemaChangeSeen.add(identity);
+        return true;
+      });
       let scanned = 0;
-      for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:", "global_api_history_event:"]) {
+      for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:", "tracked_api_schema_history_batch:", "global_api_history_event:"]) {
         let cursor = "";
         while (true) {
           const options = { prefix, limit: 500 };
@@ -19553,7 +19714,30 @@ var DiscordGateway = class extends DurableObject {
             const identity = String(event.kind || "") + "|" + String(event.guildId || "") + "|" + String(event.eventId);
             if (seen.has(identity)) continue;
             seen.add(identity);
-            collected.push(event);
+            const rawChanges = Array.isArray(event.changes) ? event.changes : [];
+            if (event.kind === "player" || event.kind === "clan") {
+              const schemaChanges = uniqueSchemaChanges(rawChanges.filter((change) =>
+                change && typeof change === "object" &&
+                (change.apiSchemaEventKey || String(change.key || "").startsWith("api."))
+              ));
+              const gameplayChanges = rawChanges.filter((change) =>
+                change && typeof change === "object" &&
+                !change.apiSchemaEventKey && !String(change.key || "").startsWith("api.")
+              );
+              if (gameplayChanges.length) collected.push({ ...event, changes: gameplayChanges });
+              if (schemaChanges.length) collected.push({
+                ...event,
+                kind: "api_schema",
+                sourceKind: event.kind,
+                changes: schemaChanges,
+                deliveryStatus: "audit_only"
+              });
+            } else if (event.kind === "api_schema") {
+              const schemaChanges = uniqueSchemaChanges(rawChanges);
+              if (schemaChanges.length) collected.push({ ...event, changes: schemaChanges });
+            } else {
+              collected.push(event);
+            }
           }
           if (rows.size < 500) break;
         }
@@ -19571,14 +19755,18 @@ var DiscordGateway = class extends DurableObject {
 
       const locale = await this.getOwnerNotificationLocale();
       const isEnglish = locale === "en";
-      const playerEvents = collected.filter((event) => event.kind === "player").length;
-      const clanEvents = collected.filter((event) => event.kind === "clan").length;
+      const playerEvents = collected.filter((event) =>
+        event.kind === "player" || event.kind === "api_schema" && event.sourceKind === "player"
+      ).length;
+      const clanEvents = collected.filter((event) =>
+        event.kind === "clan" || event.kind === "api_schema" && event.sourceKind === "clan"
+      ).length;
       const globalApiEvents = collected.filter((event) => event.kind === "global").length;
+      const trackedApiAuditBatches = collected.filter((event) => event.kind === "api_schema").length;
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
-          change && (String(change.key || "").includes("FIELD_DISCOVERED") ||
-            String(change.key || "").includes("FIELD_REMOVED") || String(change.key || "").includes("FIELD_TYPE_CHANGED"))
+          change && /(?:FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED)$/.test(String(change.key || ""))
         ).length : 0), 0);
       const rankChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
@@ -19604,9 +19792,10 @@ var DiscordGateway = class extends DurableObject {
         (formatBilingualReportText("• Người chơi: ", "• Players: ")) + playerEvents,
         (formatBilingualReportText("• Clan: ", "• Clans: ")) + clanEvents,
         (formatBilingualReportText("• API toàn cục: ", "• Global API: ")) + globalApiEvents,
+        (formatBilingualReportText("• Bản ghi API theo dõi: ", "• API audit batches: ")) + trackedApiAuditBatches,
         (formatBilingualReportText("• Tổng thay đổi: ", "• Total changes: ")) + changeCount,
         "",
-        formatBilingualReportText("**SCHEMA API & XẾP HẠNG**", "**API SCHEMA & RANKING**"),
+        formatBilingualReportText("**CẤU TRÚC & DỮ LIỆU API**", "**API SCHEMA & DATA**"),
         (formatBilingualReportText("• Thay đổi schema: ", "• Schema changes: ")) + schemaChangeCount,
         (formatBilingualReportText("• Thay đổi thứ hạng: ", "• Ranking changes: ")) + rankChangeCount,
         "",
@@ -19663,7 +19852,7 @@ var DiscordGateway = class extends DurableObject {
       } else {
         const displayValue = (value) => formatTrackingNotificationValue(value);
         for (const event of collected) {
-          const kindLabel = event.kind === "player" ? "👤 NGƯỜI CHƠI / PLAYER" : event.kind === "clan" ? "🛡️ HỘI / CLAN" : "🌐 API TOÀN CỤC / GLOBAL API";
+          const kindLabel = event.kind === "player" ? "👤 NGƯỜI CHƠI / PLAYER" : event.kind === "clan" ? "🛡️ HỘI / CLAN" : event.kind === "api_schema" ? "🌐 DỮ LIỆU & CẤU TRÚC API / API DATA & SCHEMA" : "🌐 API TOÀN CỤC / GLOBAL API";
           const time = new Date(Number(event.detectedAt)).toLocaleString("vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
             day: "2-digit",
@@ -20478,7 +20667,11 @@ var DiscordGateway = class extends DurableObject {
               };
               groups.set(groupKey, group);
             }
-            const changes = Array.isArray(event.changes) ? event.changes : [];
+            const changes = (Array.isArray(event.changes) ? event.changes : []).filter((change) =>
+              change && typeof change === "object" &&
+              !change.apiSchemaEventKey && !String(change.key || "").startsWith("api.")
+            );
+            if (!changes.length) continue;
             group.events.push({ detectedAt, changes });
             group.changeCount += changes.length;
             for (const change of changes) {

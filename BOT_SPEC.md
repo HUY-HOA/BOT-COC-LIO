@@ -26,6 +26,16 @@ Xây dựng hệ thống giám sát dữ liệu Clash of Clans theo nguyên tắ
 
 # II. PHẠM VI API PHẢI KIỂM TRA
 
+## Quy ước bắt buộc cho mọi thông báo gửi ra
+
+- Mọi thông báo theo dõi Player/Clan, thành viên vào/rời máy chủ, cảnh báo API, báo cáo ngày/tuần và báo cáo CWL phải hiển thị **tiếng Việt và tiếng Anh đồng thời trong cùng một tin nhắn**.
+- Không cung cấp nút chọn tiếng Việt/English cho kênh thông báo; không gửi hai bản tin riêng theo ngôn ngữ.
+- Mỗi nhãn, tiêu đề, trạng thái và mô tả cần có cặp VI / EN dễ đối chiếu. Tên riêng, Player Tag, Clan Tag, ID và tên sản phẩm chính thức được giữ nguyên.
+- Nội dung kỹ thuật từ recursive API/schema diff không được trộn vào thông báo gameplay Player/Clan. Phải lưu vào lịch sử kỹ thuật và trình bày có nhãn dễ hiểu trong báo cáo API của chủ bot; không làm mất event gốc.
+- Không hiển thị đường dẫn JSON thô như `profile.memberList[#TAG].townHallLevel` cho người nhận. Phải chuyển thành nhãn nghiệp vụ song ngữ, ví dụ “Cấp Nhà chính / Town Hall level”.
+- Số ít/số nhiều tiếng Anh phải đúng; ví dụ “Improved by 1 place”, “Improved by 2 places”.
+- Cài đặt ngôn ngữ giao diện lệnh Discord chỉ áp dụng cho phản hồi tương tác; không thay đổi hợp đồng song ngữ của thông báo được đẩy ra.
+
 ## 1. Người chơi
 
 Các endpoint:

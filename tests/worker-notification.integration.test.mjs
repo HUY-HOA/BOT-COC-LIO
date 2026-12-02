@@ -343,7 +343,7 @@ function messagesFor(calls, channelId) {
   return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
 }
 
-test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
+test("Worker outbox sends bilingual parts to DM and owner and resumes after restart", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
   try {
@@ -360,8 +360,10 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(owner);
     assert.match(dm.content, /Mã người chơi \/ Player Tag/);
     assert.match(dm.content, /Changes/);
-    assert.equal(owner.locale, "en");
+    assert.ok(dm.content.includes("Trường kiểm thử 000") && dm.content.includes("Test field 000"));
+    assert.equal(owner.locale, "vi");
     assert.match(owner.content, /Changes/);
+    assert.ok(owner.content.includes("Trường kiểm thử 000") && owner.content.includes("Test field 000"));
     assert.ok(owner.content.includes("→"), "owner notification should render each change as one compact before-to-after line");
 
     await gateway.flushChangeNotificationOutbox();
@@ -1933,6 +1935,9 @@ test("daily report summarizes Player and Clan changes detected after the live ep
     assert.match(sent.content, /Before: missing/);
     assert.match(sent.content, /After: true/);
     assert.match(sent.content, /Thứ hạng thay đổi \/ Ranking changed/);
+    assert.match(sent.content, /API SCHEMA/);
+    assert.doesNotMatch(sent.content, /api\\.(?:profile|rank_p_global)/);
+    assert.match(sent.content, /Schema changes: 1/);
     assert.match(sent.content, /Before: 5/);
     assert.match(sent.content, /After: 2/);
     assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");

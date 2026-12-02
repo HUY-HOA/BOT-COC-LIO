@@ -6,6 +6,16 @@
 > **Current status (2026-12-01):** This file is a historical design/audit document based on the v298 baseline, not the current production state. The integrated no-loss/outbox implementation is now in `worker/index.js` on `main` and deployed in Worker v304. PR #8/#10/#12/#13/#14/#15 and the v302/v303/v304 releases supersede the old statements below that described the recovered integration as branch-only. The helper files under `reference/` remain standalone reference/test modules; they are not imported as production modules. Current live deployment and remaining gaps are recorded in `README.md`, `TODO.md`, `API_CATALOG.md` and `BOT_SPEC.md`.
 
 
+## Current notification language contract — 2026-12-02
+
+This rule supersedes the historical single-locale rendering notes below for current Worker behavior.
+
+- Every outbound notification uses one bilingual VI + EN message body for both DM and owner-channel targets.
+- Subscriber and owner locale fields must not hide either language. Language preference only localizes interactive command responses.
+- No notification-language buttons are displayed in the owner dashboard.
+- API schema/recursive JSON observations are retained in a separate audit history and summarized with humanized bilingual labels; they are not mixed into ordinary Player/Clan gameplay alerts.
+- Existing persisted outbox parts remain immutable. The new formatter applies to newly generated events; already queued messages are not silently rewritten.
+
 ## Why this patch exists
 
 Live v298 contains several independent content limits. Removing only the Player 35-line limit would still lose data because the diff builder, event storage, delivery target creation and V2 message renderer also impose limits.
