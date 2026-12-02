@@ -269,6 +269,25 @@ test('rank movement uses correct singular English grammar', () => {
   assert.doesNotMatch(text, /Improved by 1 places/);
 });
 
+test('tracked API schema audit history is retained for 90 days and cleaned for both Player and Clan', () => {
+  const playerCleanup = functionBody(
+    source,
+    'async cleanupTrackedPlayerHistoryBatch() {',
+    '  async persistTrackedPlayerBattleHistory('
+  );
+  const clanCleanup = functionBody(
+    source,
+    'async cleanupTrackedClanHistoryBatch() {',
+    '  async pollTracked(batchSize = 6) {'
+  );
+  assert.ok(playerCleanup.includes('tracked_api_schema_history_batch:player:'));
+  assert.ok(playerCleanup.includes('TRACKED_PLAYER_HISTORY_RETENTION_MS'));
+  assert.ok(playerCleanup.includes('tracked_api_schema_player_cleanup_cursor'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_history_batch:'));
+  assert.ok(clanCleanup.includes('TRACKED_CLAN_HISTORY_RETENTION_MS'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_history_cleanup_cursor'));
+});
+
 test('War Log and Capital Raid collectors persist and advance separate pagination cursors', () => {
   const poller = functionBody(
     source,
