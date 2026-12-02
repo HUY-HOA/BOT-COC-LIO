@@ -343,7 +343,7 @@ function messagesFor(calls, channelId) {
   return calls.filter((call) => call.channelId === channelId).map((call) => messageText(call.body));
 }
 
-test("Worker outbox sends all numbered parts, resumes after restart, and isolates DM/owner locales", async () => {
+test("Worker outbox sends bilingual parts to DM and owner and resumes after restart", async () => {
   const storage = new MemoryStorage();
   const mock = installDiscordMock();
   try {
@@ -360,8 +360,10 @@ test("Worker outbox sends all numbered parts, resumes after restart, and isolate
     assert.ok(owner);
     assert.match(dm.content, /Mã người chơi \/ Player Tag/);
     assert.match(dm.content, /Changes/);
-    assert.equal(owner.locale, "en");
+    assert.ok(dm.content.includes("Trường kiểm thử 000") && dm.content.includes("Test field 000"));
+    assert.equal(owner.locale, "vi");
     assert.match(owner.content, /Changes/);
+    assert.ok(owner.content.includes("Trường kiểm thử 000") && owner.content.includes("Test field 000"));
     assert.ok(owner.content.includes("→"), "owner notification should render each change as one compact before-to-after line");
 
     await gateway.flushChangeNotificationOutbox();
