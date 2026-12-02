@@ -19746,9 +19746,7 @@ var DiscordGateway = class extends DurableObject {
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
-          change && (event.kind === "api_schema" || String(change.key || "").includes("FIELD_DISCOVERED") ||
-            String(change.key || "").includes("FIELD_REMOVED") || String(change.key || "").includes("FIELD_TYPE_CHANGED") ||
-            /\.(?:ADDED|REMOVED)$/.test(String(change.key || "")))
+          change && /(?:FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|\\.(?:ADDED|REMOVED)$)/.test(String(change.key || ""))
         ).length : 0), 0);
       const rankChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
