@@ -1,33 +1,30 @@
 # BOT-COC-LIO — TRẠNG THÁI PRODUCTION (2026-12-02)
 
-## Production v314 — đã triển khai
+## Production v315 — đã triển khai
 
-- [x] Player/Clan mới và cũ: baseline im lặng; chỉ diff ở các lượt poll sau mới tạo thông báo.
-- [x] Subscriber mới: có baseline riêng, không nhận dữ liệu tồn tại trước khi đăng ký.
-- [x] Battle Log, League History, Ranked League Groups có baseline độc lập cho lần fetch thành công đầu tiên sau mốc live.
-- [x] War Log và Capital Raid: chỉ trang 0 dùng để so sánh thay đổi hiện tại; các trang cũ lưu archive/tra cứu, không phát alert lịch sử.
-- [x] CWL group/per-war và Global API catalogue có baseline riêng; first fetch sau live epoch chỉ đồng bộ nền.
-- [x] Daily/weekly digest chỉ dùng event sau live epoch; skip kỳ cũ, hủy report outbox cũ và không gửi digest không có thay đổi mới.
-- [x] CWL season report chỉ tạo khi group state chuyển thực sự sang `ended` sau baseline; hủy report outbox trước live epoch.
-- [x] Hủy stale notification outbox nhưng giữ history/archive để tra cứu; nếu chưa ghi được epoch do quota, dừng poll/flush, không phát dồn backlog.
-- [x] CI PR #28: regression/integration, 4/4 Durable Object SQLite tests, Worker syntax, Wrangler dry-run và secret scan đều thành công.
-- [x] Merge PR [#28](https://github.com/HUY-HOA/BOT-COC-LIO/pull/28), commit `d92647a1578b4f5852dc8431690b31d54151a08a`.
-- [x] Triển khai Cloudflare v314 với 100% traffic.
-- [x] Giữ nguyên 16/16 bindings, 7 secret bindings, DO class/namespace SQLite, migration `v1`, compatibility date, usage model, observability và Cron; không reset dữ liệu.
-- [ ] Hậu kiểm sau deploy: xác minh lưu live epoch trong production DO, đọc số outbox pending/cancelled, Gateway/Clash API và Discord DM/owner E2E sau khi quota/DO storage cho phép. Không phát lại history.
+- [x] PR [#29](https://github.com/HUY-HOA/BOT-COC-LIO/pull/29) đã merge vào `main`, commit `06398a2e3d1c112784dcc311fd1d2b322d58359a`.
+- [x] Mọi thông báo theo dõi Player/Clan, join/leave, báo cáo ngày/tuần/CWL và cảnh báo tài nguyên hiển thị tiếng Việt + English đồng thời trong cùng một tin nhắn; bỏ nút chọn ngôn ngữ thông báo.
+- [x] Tách recursive API/schema diff khỏi gameplay alerts; lưu Player/Clan schema audit riêng, dedupe và retention 90 ngày.
+- [x] Báo cáo ngày phân loại lại legacy schema events; báo cáo tuần loại schema/API paths ra khỏi tổng hợp gameplay.
+- [x] Humanize API labels để không hiển thị đường dẫn JSON thô; giữ nguyên before/after; sửa singular/plural hạng (1 place / 2 places).
+- [x] CI PR #29: Worker syntax, regression/integration, 4/4 Durable Object SQLite, Wrangler dry-run và secret scan đều đạt.
+- [x] Triển khai Cloudflare v315 với 100% traffic.
+- [x] Version ID `3517f4fb-81ea-4d51-a183-908fe9e8b9da`; deployment ID `d6137995-df9f-40c5-a91c-1c686201bc2c`; bundle SHA `20eb54f4f71e29f0af139be5494d46682b604539`.
+- [x] Giữ nguyên 16/16 bindings (7 secret-text, 8 plain-text, 1 DO namespace), class `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/5 * * * *`. Không reset dữ liệu hoặc ghi đè secret values.
 
-## Trạng thái production đã xác minh — v314
+## Trạng thái production đã xác minh — v315
 
-- Worker `bot-coc-lio`: version **314**, version ID `e8d04805-58da-426c-b9b5-a0b67eaeb10d`, deployment ID `75b6ac45-e6da-4b7c-a3b0-89211bb58a6c`, 100% traffic.
-- `worker/index.js` trên `main` có blob SHA `b30c4ae4a1856750853eabb125491061e68706e4`.
-- Cloudflare xác nhận 16 bindings: 7 secret-text, 8 plain-text, 1 DO namespace; secret values không bị đọc hoặc ghi lại.
+- Worker `bot-coc-lio`: version **315**, version ID `3517f4fb-81ea-4d51-a183-908fe9e8b9da`, deployment ID `d6137995-df9f-40c5-a91c-1c686201bc2c`, 100% traffic.
+- `worker/index.js` trên `main` có blob SHA `20eb54f4f71e29f0af139be5494d46682b604539`.
+- Cloudflare xác nhận 16 bindings; 7 secret bindings giữ nguyên tên và không đọc/ghi giá trị.
 - Giữ class `DiscordGateway`, namespace SQLite `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability.
 - Cron production `*/5 * * * *`; Alarm thường 60 giây khi Gateway online, 15 giây khi offline.
-- Quota Free từng ghi nhận 102.471 rows written/ngày so với giới hạn 100.000; production outbox count và live Discord E2E vẫn cần hậu kiểm. Không reset namespace, không xóa snapshot/history/archive và không ghi đè secrets.
+- **[ ] Hậu kiểm còn mở:** HTTP smoke test/Discord E2E trực tiếp chưa xác nhận trong phiên này do môi trường kiểm tra không phân giải DNS tới workers.dev; cần xác minh tin thay đổi mới thực sự tới DM và owner channel khi kiểm tra runtime khả dụng.
+- **[ ]** Đọc số outbox pending/cancelled và kiểm tra tải/DO quota sau khi quota Free ổn định. Không phát lại history.
 
 Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
 
-## Implementation / feature coverage đã tích hợp vào production — 2026-12-01
+## Implementation / feature coverage đã tích hợp vào production — cập nhật 2026-12-02
 
 - [x] Tích hợp recursive JSON snapshot/schema registry và diff vào Worker bundle theo các endpoint Player, Clan, CWL, War detail và Global collector đã nối vào scheduler.
 - [x] Thu thập catalogue toàn cục, chi tiết league-family/location và ranking theo cấu hình chủ bot; chỉ công bố snapshot sau khi scan phân trang hoàn tất.
@@ -35,7 +32,7 @@ Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
 - [x] Phân trang War Log và Capital Raid; lưu trạng thái cursor/retry và tránh so sánh lặp cùng trang.
 - [x] Durable outbox v3 chia phần, cursor bền vững, retry cùng nonce, tiếp tục sau restart và migration target v298 đang chờ gửi.
 - [x] Lịch sử sự kiện Player/Clan/global API theo từng event; event ID xác định, global API event được đưa vào daily digest; retention 90 ngày và legacy mirror Player/Clan tương thích.
-- [x] Báo cáo ngày gửi kênh owner, VI/EN độc lập, múi giờ Asia/Ho_Chi_Minh; tổng hợp event Player/Clan và global API (catalogue/ranking), schema/rank, metrics theo route template, mã HTTP, 429, retry, lỗi và độ trễ. Global API changes được lưu event riêng, chống trùng và đưa vào daily digest; outbox lưu trước, chia phần, retry cùng nonce sau restart.
+- [x] Báo cáo ngày gửi kênh owner bằng VI + EN đồng thời, múi giờ Asia/Ho_Chi_Minh; tổng hợp event Player/Clan và global API (catalogue/ranking), schema/rank, metrics theo route template, mã HTTP, 429, retry, lỗi và độ trễ. Global API changes được lưu event riêng, chống trùng và đưa vào daily digest; outbox lưu trước, chia phần, retry cùng nonce sau restart.
 - [x] Sửa semantics collection Player: mảng rỗng là collection có thẩm quyền; field collection bị thiếu trong response không hoàn chỉnh không sinh xóa giả.
 - [x] Battle Log giữ record thiếu timestamp và Available Loot; key cũ cho record có timestamp được bảo toàn.
 - [x] Thêm Battle Log archive theo Player, tách khỏi cửa sổ 30 trận gần đây của API; định danh SHA-256, dedupe giữa các lần poll, cursor phân trang, retention 365 ngày và cleanup theo batch. SQLite test xác nhận trận cũ không biến mất khi cửa sổ API cuộn và archive sống qua eviction.
@@ -52,10 +49,10 @@ Tài liệu: README.md · CHANGELOG.md · API_CATALOG.md · BOT_SPEC.md
 - [x] Báo cáo CWL theo mùa và báo cáo tuần Player/Clan đã tích hợp, có regression test; báo cáo CWL chỉ chốt khi group ended, đủ War Tag/war details, participant và score; hàng đợi FIFO bền vững, retry cùng nonce sau restart. Báo cáo tuần tự bù tuần đã kết thúc nếu Worker khởi động lại trễ.
 - [ ] Xác minh báo cáo mùa/tuần bằng dữ liệu Clan/Player/CWL thật trên Discord và backfill War Log/Capital Raid/CWL theo retention API thực tế.
 - [ ] Đo CPU, DO read/write units, dung lượng DB/snapshot/outbox, request volume và độ trễ với tải gần thực tế.
-- [x] Áp dụng phát hành tăng dần: PR #14 đã lên v303; PR #15 bổ sung owner-only API route coverage metrics và đã lên v304; các gate live API/Discord/hiệu năng tiếp tục là việc cần hoàn thiện riêng.
+- [x] Áp dụng phát hành tăng dần: PR #14 đã lên v303; PR #15 bổ sung owner-only API route coverage metrics và đã lên v304; PR #29 triển khai chuẩn thông báo song ngữ/tách API schema ở v315; các gate live API/Discord/hiệu năng tiếp tục là việc cần hoàn thiện riêng.
 - [x] Owner-only route coverage diagnostics: đọc tổng hợp API metrics 1–30 ngày, phân biệt observed/not_observed/manual_only cho 35 operation, không phát sinh request Supercell và không sửa SQLite records.
 
-**Ghi chú:** Các mục [x] trong phần này mô tả các chức năng đã tích hợp vào Worker production v304; các mục [ ] là các nghiệm thu live API/Discord/production SQLite/hiệu năng còn mở. Các đoạn audit bên dưới là ghi chú lịch sử theo thời điểm và không thay thế trạng thái production ở đầu file.
+**Ghi chú:** Các mục [x] trong phần này mô tả các chức năng đã tích hợp vào Worker production v315; các mục [ ] là các nghiệm thu live API/Discord/production SQLite/hiệu năng còn mở. Các đoạn audit bên dưới là ghi chú lịch sử theo thời điểm và không thay thế trạng thái production ở đầu file.
 
 # TODO — BOT-COC-LIO
 
