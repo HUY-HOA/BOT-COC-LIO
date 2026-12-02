@@ -1935,6 +1935,9 @@ test("daily report summarizes Player and Clan changes detected after the live ep
     assert.match(sent.content, /Before: missing/);
     assert.match(sent.content, /After: true/);
     assert.match(sent.content, /Thứ hạng thay đổi \/ Ranking changed/);
+    assert.match(sent.content, /API SCHEMA/);
+    assert.doesNotMatch(sent.content, /api\\.(?:profile|rank_p_global)/);
+    assert.match(sent.content, /Schema changes: 1/);
     assert.match(sent.content, /Before: 5/);
     assert.match(sent.content, /After: 2/);
     assert.equal(await storage.get("tracking_daily_report_last_day"), "2026-12-01");
