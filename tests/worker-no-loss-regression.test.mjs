@@ -251,6 +251,26 @@ test('guild member join and leave notifications always contain both languages', 
   assert.ok(body.includes('Đã rời máy chủ / Left the server'));
 });
 
+test('Cloudflare resource threshold alerts include Vietnamese and English for every displayed metric', () => {
+  for (const token of [
+    'CẢNH BÁO TÀI NGUYÊN / RESOURCE ALERT',
+    'Tài nguyên đã chạm ngưỡng theo dõi.',
+    'Resource usage reached a monitored threshold.',
+    'Yêu cầu Worker / Worker requests',
+    'Dung lượng lưu trữ / Durable Object storage',
+    'Lượt đọc SQLite / SQLite read units',
+    'Lượt ghi SQLite / SQLite write units',
+    'Mức sử dụng / Usage:',
+    'Hiện tại / Current:',
+    'Giới hạn / Limit:',
+    'Ngưỡng cảnh báo / Alert threshold:',
+    'lượt / requests',
+    'byte / bytes',
+    'hàng / rows',
+    'Giới hạn Workers Free / Workers Free limits'
+  ]) assert.ok(source.includes(token), 'Missing bilingual resource alert text: ' + token);
+});
+
 test('rank movement uses correct singular English grammar', () => {
   const body = functionBody(
     source,
