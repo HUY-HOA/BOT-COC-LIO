@@ -18929,8 +18929,8 @@ var DiscordGateway = class extends DurableObject {
       }
       if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
       else await this.ctx.storage.delete(eventCursorKey);
-      const schemaPrefix = "tracked_api_schema_history_batch:";
-      const schemaCursorKey = "tracked_api_schema_history_cleanup_cursor";
+      const schemaPrefix = "tracked_api_schema_history_batch:clan:";
+      const schemaCursorKey = "tracked_api_schema_clan_cleanup_cursor";
       const previousSchemaCursor = await this.ctx.storage.get(schemaCursorKey);
       const schemaOptions = { prefix: schemaPrefix, limit: 100 };
       if (typeof previousSchemaCursor === "string" && previousSchemaCursor.startsWith(schemaPrefix)) schemaOptions.startAfter = previousSchemaCursor;
