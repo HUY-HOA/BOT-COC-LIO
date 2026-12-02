@@ -1360,8 +1360,9 @@ Quy tắc báo cáo: Cloudflare xác nhận deployment/configuration không đ�
 - Multipart tuần tự, cursor bền vững, retry đúng part, restart và stale acknowledgement được kiểm thử.
 - Tương thích record v298 và target đang pending được kiểm thử bằng fixture phù hợp.
 - Owner channel vẫn độc lập DM preferences.
-- Owner channel có locale riêng.
-- Nội dung VI/EN không trộn; ảnh nằm dưới chữ hoặc gửi message riêng.
+- DM và owner channel đều hiển thị VI + EN đồng thời trong cùng một thông báo; không có lựa chọn ngôn ngữ cho thông báo.
+- Ngôn ngữ giao diện slash command không làm thay đổi nội dung song ngữ của thông báo.
+- Ảnh nằm dưới chữ hoặc gửi message riêng.
 - Kiểm thử 403 DM, channel unavailable, 429, 5xx và outcome unknown.
 
 ## Gate 2 — Snapshot và schema
@@ -1387,7 +1388,8 @@ Quy tắc báo cáo: Cloudflare xác nhận deployment/configuration không đ�
 - Daily, season, Clan và Player reports được tạo từ event store đã xác minh.
 - Tài khoản thường bị chặn đúng ở Guild ngoài phạm vi.
 - Chuyển Guild/kênh owner không gửi nhầm DM cũ.
-- Kiểm tra DM filters, locale từng người nhận và owner locale.
+- Kiểm tra DM filters riêng từng subscriber; nội dung DM và owner channel phải luôn có VI + EN đồng thời.
+- Kiểm tra không có nút chọn ngôn ngữ thông báo; chỉ phản hồi lệnh tương tác mới được localize theo Discord UI.
 - Multipart hiển thị đúng thứ tự; ảnh ở dưới chữ trên Discord mobile và desktop.
 - Restart, retry, duplicate, rate limit và recipient failure được kiểm thử.
 
@@ -1399,7 +1401,7 @@ Quy tắc báo cáo: Cloudflare xác nhận deployment/configuration không đ�
 - Đo tài nguyên và độ trễ trước/sau dưới tải đại diện.
 - Có rollback đã xác minh về v298.
 - Không reset namespace, đổi secrets/bindings hoặc thay Dashboard ngoài phạm vi.
-- Các phần hoàn tất được phát hành tăng dần theo từng phiên bản; production hiện là v303. Tiếp tục theo dõi live API, Discord delivery, telemetry và tài nguyên; rollback về phiên bản trước nếu có lỗi nghiêm trọng được xác nhận.
+- Các phần hoàn tất được phát hành tăng dần theo từng phiên bản; production đã triển khai v315 (2026-12-02). Tiếp tục theo dõi live API, Discord delivery, telemetry và tài nguyên; rollback về phiên bản trước nếu có lỗi nghiêm trọng được xác nhận.
 
 ## Thứ tự ưu tiên
 
