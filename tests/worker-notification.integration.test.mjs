@@ -440,7 +440,7 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
       channelId: SUBSCRIBER_CHANNEL,
       subscribers: [],
       locale: "vi",
-      content: "🔔 **Dữ liệu Hội thay đổi: Test Clan (#2PP)**\n• Cấp Hội: 10 → 11",
+      content: "🔔 Dữ liệu Hội thay đổi: Test Clan (#2PP)\n**Mã hội / Clan Tag:** #2PP\n**Số thay đổi / Changes:** 1\n\n────────────────────────\n🛡️ **HỘI / CLAN**\n• **Cấp Hội / Clan level:** 10 → 11 · ⬆️ Tăng 1 cấp / +1 level",
       changes: [{
         key: "clanLevel",
         type: "number",
