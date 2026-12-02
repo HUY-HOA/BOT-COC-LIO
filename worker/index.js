@@ -17125,6 +17125,25 @@ var DiscordGateway = class extends DurableObject {
       if (eventEntries.size >= 100 && eventLastKey) await this.ctx.storage.put(eventCursorKey, eventLastKey);
       else await this.ctx.storage.delete(eventCursorKey);
 
+      const schemaPrefix = "tracked_api_schema_history_batch:player:";
+      const schemaCursorKey = "tracked_api_schema_player_cleanup_cursor";
+      const previousSchemaCursor = await this.ctx.storage.get(schemaCursorKey);
+      const schemaOptions = { prefix: schemaPrefix, limit: 100 };
+      if (typeof previousSchemaCursor === "string" && previousSchemaCursor.startsWith(schemaPrefix)) schemaOptions.startAfter = previousSchemaCursor;
+      const schemaEntries = await this.ctx.storage.list(schemaOptions);
+      let schemaDeleted = 0;
+      let schemaLastKey = "";
+      const schemaCutoff = now - TRACKED_PLAYER_HISTORY_RETENTION_MS;
+      for (const [key, event] of schemaEntries) {
+        schemaLastKey = key;
+        const detectedAt = Number(event?.detectedAt || 0);
+        if (detectedAt > 0 && detectedAt > schemaCutoff) continue;
+        await this.ctx.storage.delete(key);
+        schemaDeleted++;
+      }
+      if (schemaEntries.size >= 100 && schemaLastKey) await this.ctx.storage.put(schemaCursorKey, schemaLastKey);
+      else await this.ctx.storage.delete(schemaCursorKey);
+
       const battlePrefix = "tracked_player_battle_event:";
       const battleCursorKey = "tracked_player_battle_event_cleanup_cursor";
       const previousBattleCursor = await this.ctx.storage.get(battleCursorKey);
@@ -17145,12 +17164,13 @@ var DiscordGateway = class extends DurableObject {
       if (battleEntries.size >= 100 && battleLastKey) await this.ctx.storage.put(battleCursorKey, battleLastKey);
       else await this.ctx.storage.delete(battleCursorKey);
       return {
-        scanned: legacyEntries.size + eventEntries.size + battleEntries.size,
-        deleted: legacyDeleted + eventDeleted + battleDeleted,
+        scanned: legacyEntries.size + eventEntries.size + schemaEntries.size + battleEntries.size,
+        deleted: legacyDeleted + eventDeleted + schemaDeleted + battleDeleted,
         trimmed: legacyTrimmed,
         eventDeleted,
+        schemaDeleted,
         battleDeleted,
-        complete: legacyEntries.size < 50 && eventEntries.size < 100 && battleEntries.size < 100
+        complete: legacyEntries.size < 50 && eventEntries.size < 100 && schemaEntries.size < 100 && battleEntries.size < 100
       };
     });
   }
