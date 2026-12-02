@@ -1,11 +1,14 @@
-## 2026-12-02 — Notification bilingual cleanup (branch validation pending)
+## 2026-12-02 — Production v315: thông báo song ngữ và tách API schema
 
-- Enforce Vietnamese + English together in the same outbound notification; remove the owner dashboard's notification-language selector while keeping command-response localization.
-- Separate recursive API schema observations from ordinary Player/Clan gameplay alerts. Preserve schema events in a bounded, deduplicated audit archive with 90-day cleanup and include them in the owner daily digest.
-- Humanize API event/field labels so recipients do not see raw recursive JSON paths; retain before/after values.
-- Correct English singular/plural rank movement (1 place, 2 places).
-- Add regression coverage for bilingual DM/owner content, join/leave messages, schema separation, readable API labels and rank grammar.
-- **Not yet merged or deployed.** CI and production delivery validation are still pending.
+- PR [#29](https://github.com/HUY-HOA/BOT-COC-LIO/pull/29) đã squash-merge vào `main`: `06398a2e3d1c112784dcc311fd1d2b322d58359a`.
+- Worker `bot-coc-lio` triển khai v315, version ID `3517f4fb-81ea-4d51-a183-908fe9e8b9da`, deployment ID `d6137995-df9f-40c5-a91c-1c686201bc2c`, **100% traffic**.
+- Mọi thông báo theo dõi Player/Clan, join/leave, báo cáo và thông báo kỹ thuật dùng tiếng Việt + English đồng thời trong cùng một tin nhắn. Gỡ nút chọn ngôn ngữ thông báo khỏi bảng chủ bot; ngôn ngữ phản hồi slash command vẫn theo giao diện Discord.
+- Tách recursive API/schema diff khỏi thông báo gameplay Player/Clan. Lưu audit history riêng theo Player/Clan, dedupe theo event identity, retention 90 ngày và cleanup bằng cursor độc lập.
+- Báo cáo ngày tách các bản ghi schema cũ đã tồn tại trong Player/Clan history sang mục kỹ thuật; báo cáo tuần chỉ tổng hợp gameplay. Nhãn API được humanize song ngữ, không hiển thị đường dẫn JSON thô; giá trị trước/sau vẫn được giữ.
+- Sửa ngữ pháp số ít/số nhiều tiếng Anh của thay đổi thứ hạng (`1 place`, `2 places`).
+- CI PR #29: Worker syntax, toàn bộ regression/integration, Durable Object SQLite, Wrangler dry-run và repository-history secret scan đều thành công.
+- Cloudflare xác nhận 16/16 binding (7 secret-text, 8 plain-text, 1 Durable Object namespace); giữ nguyên class `DiscordGateway`, SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability và Cron `*/5 * * * *`. Không reset namespace và không ghi đè secret values.
+- Hậu kiểm xác nhận deployment v315 nhận 100% traffic. Chưa xác nhận được HTTP smoke test/Discord E2E trực tiếp trong phiên kiểm tra do DNS tới workers.dev không phân giải trong môi trường; cần kiểm chứng lần gửi mới trong Discord và queue/outbox khi quota Durable Objects ổn định.
 
 ## 2026-12-02 — Production v314: baseline riêng cho endpoint lịch sử, chặn gửi bù digest
 
