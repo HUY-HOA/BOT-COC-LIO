@@ -5842,6 +5842,7 @@ function getBilingualNotificationLabel(change={}) {
       STATUS_CHANGED:["Trạng thái API thay đổi","API status changed"]
     };
     const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
+    if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
     const identity=path.match(/\[\s*["']?(#[0289PYLQGRJCUV]{3,15})["']?\s*\]/i)?.[1]||"";
     if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
     const vi=prefix[0]+" • "+fieldLabel[0]+(identity?" • Thành viên "+identity:"");
@@ -19662,6 +19663,19 @@ var DiscordGateway = class extends DurableObject {
       const startAt = Math.max(dayStartAt, notificationEpoch);
       const collected = [];
       const seen = new Set();
+      const schemaChangeSeen = new Set();
+      const schemaChangeIdentity = (change) => [
+        String(change?.key || ""),
+        String(change?.before ?? ""),
+        String(change?.after ?? "")
+      ].join("\\u001f");
+      const uniqueSchemaChanges = (changes) => (Array.isArray(changes) ? changes : []).filter((change) => {
+        if (!change || typeof change !== "object") return false;
+        const identity = schemaChangeIdentity(change);
+        if (schemaChangeSeen.has(identity)) return false;
+        schemaChangeSeen.add(identity);
+        return true;
+      });
       let scanned = 0;
       for (const prefix of ["tracked_player_history_event:", "tracked_clan_history_event:", "tracked_api_schema_history_batch:", "global_api_history_event:"]) {
         let cursor = "";
@@ -19680,7 +19694,30 @@ var DiscordGateway = class extends DurableObject {
             const identity = String(event.kind || "") + "|" + String(event.guildId || "") + "|" + String(event.eventId);
             if (seen.has(identity)) continue;
             seen.add(identity);
-            collected.push(event);
+            const rawChanges = Array.isArray(event.changes) ? event.changes : [];
+            if (event.kind === "player" || event.kind === "clan") {
+              const schemaChanges = uniqueSchemaChanges(rawChanges.filter((change) =>
+                change && typeof change === "object" &&
+                (change.apiSchemaEventKey || String(change.key || "").startsWith("api."))
+              ));
+              const gameplayChanges = rawChanges.filter((change) =>
+                change && typeof change === "object" &&
+                !change.apiSchemaEventKey && !String(change.key || "").startsWith("api.")
+              );
+              if (gameplayChanges.length) collected.push({ ...event, changes: gameplayChanges });
+              if (schemaChanges.length) collected.push({
+                ...event,
+                kind: "api_schema",
+                sourceKind: event.kind,
+                changes: schemaChanges,
+                deliveryStatus: "audit_only"
+              });
+            } else if (event.kind === "api_schema") {
+              const schemaChanges = uniqueSchemaChanges(rawChanges);
+              if (schemaChanges.length) collected.push({ ...event, changes: schemaChanges });
+            } else {
+              collected.push(event);
+            }
           }
           if (rows.size < 500) break;
         }
@@ -19698,8 +19735,12 @@ var DiscordGateway = class extends DurableObject {
 
       const locale = await this.getOwnerNotificationLocale();
       const isEnglish = locale === "en";
-      const playerEvents = collected.filter((event) => event.kind === "player").length;
-      const clanEvents = collected.filter((event) => event.kind === "clan").length;
+      const playerEvents = collected.filter((event) =>
+        event.kind === "player" || event.kind === "api_schema" && event.sourceKind === "player"
+      ).length;
+      const clanEvents = collected.filter((event) =>
+        event.kind === "clan" || event.kind === "api_schema" && event.sourceKind === "clan"
+      ).length;
       const globalApiEvents = collected.filter((event) => event.kind === "global").length;
       const trackedApiSchemaEvents = collected.filter((event) => event.kind === "api_schema").length;
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
@@ -20608,7 +20649,11 @@ var DiscordGateway = class extends DurableObject {
               };
               groups.set(groupKey, group);
             }
-            const changes = Array.isArray(event.changes) ? event.changes : [];
+            const changes = (Array.isArray(event.changes) ? event.changes : []).filter((change) =>
+              change && typeof change === "object" &&
+              !change.apiSchemaEventKey && !String(change.key || "").startsWith("api.")
+            );
+            if (!changes.length) continue;
             group.events.push({ detectedAt, changes });
             group.changeCount += changes.length;
             for (const change of changes) {
