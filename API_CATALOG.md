@@ -291,7 +291,16 @@ The official API does not provide a supported way to read:
 - Complete worldwide Player/Clan census.
 - Data exposed only by unofficial/private endpoints, client packet inspection or game-file scraping.
 
-## 13. Release status
+## 13. Notification language and presentation contract
+
+- Every outbound alert and report displays Vietnamese and English together in the same Discord message.
+- This applies to Player/Clan changes, member join/leave events, API schema/ranking events, daily/weekly reports and CWL season reports.
+- Notification channels do not have a language selector. Interactive slash-command responses may still follow the Discord user's interface language.
+- Player/Clan gameplay notifications must contain semantic game-state changes only. Recursive API schema observations are archived separately and summarized as technical API changes; raw JSON paths are not shown as user-facing labels.
+- Preserve the full technical event in history. Humanize its field/event labels in VI/EN in the owner report, without losing the before/after values.
+- Correct English singular/plural grammar, especially rank movement (1 place; 2 places).
+
+## 14. Release status
 
 **Current production deployment (2026-12-01):**
 - PRs [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10), [#12](https://github.com/HUY-HOA/BOT-COC-LIO/pull/12), [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) and [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) are merged into `main`.
