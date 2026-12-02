@@ -5843,6 +5843,7 @@ function getBilingualNotificationLabel(change={}) {
     };
     const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
     const identity=path.match(/\[\s*["']?(#[0289PYLQGRJCUV]{3,15})["']?\s*\]/i)?.[1]||"";
+    if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
     const vi=prefix[0]+" • "+fieldLabel[0]+(identity?" • Thành viên "+identity:"");
     const en=prefix[1]+" • "+fieldLabel[1]+(identity?" • Member "+identity:"");
     return {vi,en};
