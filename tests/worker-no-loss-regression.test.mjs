@@ -226,6 +226,17 @@ test('API schema diffs are archived separately and do not leak raw JSON paths in
   assert.match(rendered.vi, /#R9LGPYQGJ/);
   assert.ok(!rendered.vi.includes('profile.memberList'));
   assert.ok(!rendered.en.includes('profile.memberList'));
+
+  const rankLabel = label({ key: 'api.rank_p_global.rank.RANK_CHANGED' });
+  assert.equal(rankLabel.vi, 'Thứ hạng thay đổi');
+  assert.equal(rankLabel.en, 'Ranking changed');
+
+  const weekly = functionBody(
+    source,
+    'async runWeeklyEntityTrackingReport() {',
+    'async scheduled('
+  );
+  assert.ok(weekly.includes('!String(change.key || "").startsWith("api.")'));
 });
 
 test('guild member join and leave notifications always contain both languages', () => {
