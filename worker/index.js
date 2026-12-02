@@ -5795,22 +5795,21 @@ __name(humanizeNotificationKey,"humanizeNotificationKey");
 
 function getBilingualNotificationLabel(change={}) {
   const key=String(change.key||"");
-  const apiMatch=key.match(/^api\\.([^.]+)\\.(.*)\\.(FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED|UPDATED)$/i);
+  const apiMatch=key.match(/^api\.([^.]+)\.(.*)\.(FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED|UPDATED)$/i);
   if(change.apiSchemaEventKey||apiMatch) {
-    const endpoint=String(change.apiSchemaEndpoint||apiMatch?.[1]||"").toLowerCase();
     const path=String(apiMatch?.[2]||"");
-    const fieldMatch=path.match(/(?:^|\\.)([A-Za-z][A-Za-z0-9_]*)$/);
+    const fieldMatch=path.match(/(?:^|\.)([A-Za-z][A-Za-z0-9_]*)$/);
     const field=String(fieldMatch?.[1]||"").toLowerCase();
     const fieldLabels={
       townhalllevel:["Cấp Nhà chính","Town Hall level"],
       townhallweaponlevel:["Cấp vũ khí Nhà chính","Town Hall weapon level"],
       builderhalllevel:["Cấp Nhà xây dựng","Builder Hall level"],
+      builderbasetrophies:["Cúp Nhà xây dựng","Builder Base trophies"],
+      builderbasepoints:["Điểm Nhà xây dựng","Builder Base points"],
       trophies:["Cúp","Trophies"],
-      builderbas trophies:["Cúp Nhà xây dựng","Builder Base trophies"],
-      builderbas trophies:["Cúp Nhà xây dựng","Builder Base trophies"],
       clanrank:["Hạng trong hội","Clan rank"],
       previousclanrank:["Hạng hội trước đó","Previous clan rank"],
-      expLevel:["Cấp kinh nghiệm","Experience level"],
+      explevel:["Cấp kinh nghiệm","Experience level"],
       name:["Tên","Name"],
       role:["Vai trò trong hội","Clan role"],
       tag:["Mã người chơi","Player tag"],
@@ -5841,7 +5840,7 @@ function getBilingualNotificationLabel(change={}) {
       UPDATED:["Dữ liệu API cập nhật","API data updated"]
     };
     const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
-    const identity=path.match(/\\[(#[0289PYLQGRJCUV]{3,15})\\]/i)?.[1]||"";
+    const identity=path.match(/\[(#[0289PYLQGRJCUV]{3,15})\]/i)?.[1]||"";
     const vi=prefix[0]+" • "+fieldLabel[0]+(identity?" • Thành viên "+identity:"");
     const en=prefix[1]+" • "+fieldLabel[1]+(identity?" • Member "+identity:"");
     return {vi,en};
@@ -5855,7 +5854,7 @@ function getBilingualNotificationLabel(change={}) {
   ];
   const pair=dictionary.find(([token])=>compact.includes(token));
   const combined=String(change.labelVi||change.label||"").trim();
-  const parsed=combined.match(/^(?:vi|vn)\\s*:\\s*(.*?)(?:\\s*[;|]\\s*)(?:en)\\s*:\\s*(.*)$/i);
+  const parsed=combined.match(/^(?:vi|vn)\s*:\s*(.*?)(?:\s*[;|]\s*)(?:en)\s*:\s*(.*)$/i);
   let vi=parsed?parsed[1].trim():String(change.labelVi||"").trim();
   let en=parsed?parsed[2].trim():String(change.labelEn||"").trim();
   const fallbackEn=humanizeNotificationKey(key);
@@ -5863,7 +5862,7 @@ function getBilingualNotificationLabel(change={}) {
   if(!en||en===key)en=pair?.[2]||fallbackEn;
   return {vi,en};
 }
-
+__name(getBilingualNotificationLabel,"getBilingualNotificationLabel");
 
 function formatTrackingNotificationValue(value) {
   const flatten=(item,depth=0)=>{
@@ -17672,14 +17671,14 @@ var DiscordGateway = class extends DurableObject {
     const sourceKind = kind === "player" ? "player" : kind === "clan" ? "clan" : "";
     const guild = String(guildId || "");
     const normalizedTag = sourceKind === "player" ? normalizePlayerTag(tag) : sourceKind === "clan" ? normalizeTag(tag) : "";
-    if (!sourceKind || !/^\\d{16,22}$/.test(guild) || !normalizedTag) {
+    if (!sourceKind || !/^\d{16,22}$/.test(guild) || !normalizedTag) {
       throw new TypeError("Invalid tracked API schema history identity.");
     }
     const rows = Array.isArray(changes) ? changes.filter((change) =>
       change && typeof change === "object" && (change.apiSchemaEventKey || String(change.key || "").startsWith("api."))
     ) : [];
     if (!rows.length) return { stored: 0, duplicates: 0 };
-    const entity = String(entityName || normalizedTag).replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 80);
+    const entity = String(entityName || normalizedTag).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
     const detectedAt = Date.now();
     const prefix = "tracked_api_schema_history_batch:" + sourceKind + ":" + guild + ":" + normalizedTag.slice(1) + ":";
     const encoder = new TextEncoder();
@@ -17688,7 +17687,7 @@ var DiscordGateway = class extends DurableObject {
     const batchSize = 20;
     for (let offset = 0; offset < rows.length; offset += batchSize) {
       const batch = rows.slice(offset, offset + batchSize);
-      const identity = batch.map((change) => String(change.apiSchemaEventKey || change.key || "")).join("\\n");
+      const identity = batch.map((change) => String(change.apiSchemaEventKey || change.key || "")).join("\n");
       const digest = await crypto.subtle.digest("SHA-256", encoder.encode(sourceKind + "|" + guild + "|" + normalizedTag + "|" + identity));
       const eventId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 24);
       const key = prefix + eventId;
