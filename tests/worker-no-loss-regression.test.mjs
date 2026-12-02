@@ -228,6 +228,18 @@ test('API schema diffs are archived separately and do not leak raw JSON paths in
   assert.ok(!rendered.en.includes('profile.memberList'));
 });
 
+test('guild member join and leave notifications always contain both languages', () => {
+  const body = functionBody(
+    source,
+    'function buildGuildMemberNotificationContent(event,userId,locale="vi") {',
+    '__name(buildGuildMemberNotificationContent,"buildGuildMemberNotificationContent");'
+  );
+  assert.ok(body.includes('THÀNH VIÊN MỚI / NEW MEMBER'));
+  assert.ok(body.includes('Đã tham gia máy chủ / Joined the server'));
+  assert.ok(body.includes('THÀNH VIÊN RỜI MÁY CHỦ / MEMBER LEFT'));
+  assert.ok(body.includes('Đã rời máy chủ / Left the server'));
+});
+
 test('rank movement uses correct singular English grammar', () => {
   const body = functionBody(
     source,
@@ -242,7 +254,7 @@ test('rank movement uses correct singular English grammar', () => {
     before: 39,
     after: 38
   });
-  assert.match(text, /Improved by 1 place(?:\\s|$)/);
+  assert.match(text, /Improved by 1 place(?:\s|$)/);
   assert.doesNotMatch(text, /Improved by 1 places/);
 });
 
