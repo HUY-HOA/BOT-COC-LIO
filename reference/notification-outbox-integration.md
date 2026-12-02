@@ -3,7 +3,7 @@
 **Branch:** feature/notification-chunking-safe  
 **Status:** Standalone helper and state-transition tests only. Not wired into production Worker v298.
 
-> **Current status (2026-12-01):** This file is a historical design/audit document based on the v298 baseline, not the current production state. The integrated no-loss/outbox implementation is now in `worker/index.js` on `main` and deployed in Worker v304. PR #8/#10/#12/#13/#14/#15 and the v302/v303/v304 releases supersede the old statements below that described the recovered integration as branch-only. The helper files under `reference/` remain standalone reference/test modules; they are not imported as production modules. Current live deployment and remaining gaps are recorded in `README.md`, `TODO.md`, `API_CATALOG.md` and `BOT_SPEC.md`.
+> **Current status (2026-12-02):** This file is a historical design/audit document based on the v298 baseline, not the current production implementation. The integrated no-loss/outbox Worker and bilingual notification contract are deployed in production Worker v315 (PR #29, merge commit `06398a2e3d1c112784dcc311fd1d2b322d58359a`). The standalone helpers under `reference/` remain reference/test modules; they are not imported as production modules. Current live deployment and remaining validation gaps are recorded in `README.md`, `CHANGELOG.md`, `API_CATALOG.md` and `BOT_SPEC.md`.
 
 
 ## Current notification language contract — 2026-12-02
@@ -114,7 +114,7 @@ Keep the existing Components V2 layout and icon placement. Every part contains a
 6. End-to-end Discord tests confirm VI/EN isolation, DM category filters, one independent owner-channel report, numbered parts in order and icon/text separation on phone and desktop.
 7. Only then prepare a new Worker version. Keep v298 deployed as rollback until the new deployment is fully verified.
 
-**Important:** The reference helper modules remain standalone; a separate inline implementation is now present in the recovered `worker/index.js` bundle on this feature branch only. No new Worker was deployed and production v298 remains unchanged. The recovered bundle still requires Durable Object and Discord end-to-end verification.
+**Historical note:** The reference helper modules remain standalone; the integrated implementation now lives in the production `worker/index.js` bundle. The feature-branch-only and production-v298 statements in the remainder of this document describe the historical recovery stage, not the current v315 deployment. Production Discord E2E and long-running resource checks remain open.
 
 
 ## Addendum — legacy migration helper and validation (2026-12-01)
@@ -126,7 +126,7 @@ The part-state helper also validates non-empty persisted parts, `partCount`, cur
 
 ## Recovered v298 Worker integration prototype (2026-12-01)
 
-The feature branch now also contains a patched worker/index.js bundle reconstructed from the live v298 multipart script and checked against audited function anchors. This is branch-only, not a production release.
+Historical record (2026-12-01): the feature branch contained a patched worker/index.js bundle reconstructed from the live v298 multipart script. This branch-only status was superseded by later merged releases, including production v315.
 
 Changes:
 - Player notifications no longer stop display at the first 35 calculated changes. Player and Clan renderers return the complete rendered text.
@@ -136,4 +136,4 @@ Changes:
 - Pending v2 targets are migrated using their existing rendered content as one exact part. Migration does not re-render or restore text already clipped by v298 before persistence.
 - DM content is frozen after part persistence. Owner-channel delivery is not globally cancelled merely because no DM subscribers remain.
 
-GitHub Actions now syntax-checks worker/index.js and runs the 31 standalone Node tests. The recovered artifact is still a bundle, not the original modular source/build project. CI, Durable Object fixtures, restart/failure injection and Discord E2E tests remain required before the PR can be made ready. Production v298 remains unchanged.
+GitHub Actions now syntax-checks worker/index.js and runs the 31 standalone Node tests. The recovered artifact is still a bundle, not the original modular source/build project. CI, Durable Object fixtures, restart/failure injection and Discord E2E tests remain required before the PR can be made ready. Production v298 remained unchanged at the time this historical prototype note was written.
