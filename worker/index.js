@@ -19762,11 +19762,11 @@ var DiscordGateway = class extends DurableObject {
         event.kind === "clan" || event.kind === "api_schema" && event.sourceKind === "clan"
       ).length;
       const globalApiEvents = collected.filter((event) => event.kind === "global").length;
-      const trackedApiSchemaEvents = collected.filter((event) => event.kind === "api_schema").length;
+      const trackedApiAuditBatches = collected.filter((event) => event.kind === "api_schema").length;
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
-          change && /(?:FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|\.(?:ADDED|REMOVED)$)/.test(String(change.key || ""))
+          change && /(?:FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED)$/.test(String(change.key || ""))
         ).length : 0), 0);
       const rankChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
@@ -19792,10 +19792,10 @@ var DiscordGateway = class extends DurableObject {
         (formatBilingualReportText("• Người chơi: ", "• Players: ")) + playerEvents,
         (formatBilingualReportText("• Clan: ", "• Clans: ")) + clanEvents,
         (formatBilingualReportText("• API toàn cục: ", "• Global API: ")) + globalApiEvents,
-        (formatBilingualReportText("• Cấu trúc API: ", "• API schema: ")) + trackedApiSchemaEvents,
+        (formatBilingualReportText("• Bản ghi API theo dõi: ", "• API audit batches: ")) + trackedApiAuditBatches,
         (formatBilingualReportText("• Tổng thay đổi: ", "• Total changes: ")) + changeCount,
         "",
-        formatBilingualReportText("**SCHEMA API & XẾP HẠNG**", "**API SCHEMA & RANKING**"),
+        formatBilingualReportText("**CẤU TRÚC & DỮ LIỆU API**", "**API SCHEMA & DATA**"),
         (formatBilingualReportText("• Thay đổi schema: ", "• Schema changes: ")) + schemaChangeCount,
         (formatBilingualReportText("• Thay đổi thứ hạng: ", "• Ranking changes: ")) + rankChangeCount,
         "",
@@ -19852,7 +19852,7 @@ var DiscordGateway = class extends DurableObject {
       } else {
         const displayValue = (value) => formatTrackingNotificationValue(value);
         for (const event of collected) {
-          const kindLabel = event.kind === "player" ? "👤 NGƯỜI CHƠI / PLAYER" : event.kind === "clan" ? "🛡️ HỘI / CLAN" : event.kind === "api_schema" ? "🧩 CẤU TRÚC API / API SCHEMA" : "🌐 API TOÀN CỤC / GLOBAL API";
+          const kindLabel = event.kind === "player" ? "👤 NGƯỜI CHƠI / PLAYER" : event.kind === "clan" ? "🛡️ HỘI / CLAN" : event.kind === "api_schema" ? "🌐 DỮ LIỆU & CẤU TRÚC API / API DATA & SCHEMA" : "🌐 API TOÀN CỤC / GLOBAL API";
           const time = new Date(Number(event.detectedAt)).toLocaleString("vi-VN", {
             timeZone: "Asia/Ho_Chi_Minh",
             day: "2-digit",
