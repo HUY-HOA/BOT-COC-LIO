@@ -283,9 +283,10 @@ test('tracked API schema audit history is retained for 90 days and cleaned for b
   assert.ok(playerCleanup.includes('tracked_api_schema_history_batch:player:'));
   assert.ok(playerCleanup.includes('TRACKED_PLAYER_HISTORY_RETENTION_MS'));
   assert.ok(playerCleanup.includes('tracked_api_schema_player_cleanup_cursor'));
-  assert.ok(clanCleanup.includes('tracked_api_schema_history_batch:'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_history_batch:clan:'));
   assert.ok(clanCleanup.includes('TRACKED_CLAN_HISTORY_RETENTION_MS'));
-  assert.ok(clanCleanup.includes('tracked_api_schema_history_cleanup_cursor'));
+  assert.ok(clanCleanup.includes('tracked_api_schema_clan_cleanup_cursor'));
+  assert.ok(!clanCleanup.includes('tracked_api_schema_history_batch:player:'));
 });
 
 test('War Log and Capital Raid collectors persist and advance separate pagination cursors', () => {
