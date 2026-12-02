@@ -13010,7 +13010,7 @@ function buildTrackingChangeComponents({ kind = "player", tag = "", content = ""
   if (!raw) throw new TypeError("Notification part is empty.");
   const lines = raw.split("\n");
   const headingRaw = String(lines.shift() || "").trim();
-  const heading = headingRaw.replace(/^🔔\s*/, "").trim();
+  const heading = headingRaw.replace(/^🔔\s*/, "").replace(/^\*\*/, "").replace(/\*\*$/, "").trim();
   const isClan = kind === "clan";
   const safe = (value) => String(value ?? "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
