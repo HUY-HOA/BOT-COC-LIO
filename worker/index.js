@@ -5795,7 +5795,7 @@ __name(humanizeNotificationKey,"humanizeNotificationKey");
 
 function getBilingualNotificationLabel(change={}) {
   const key=String(change.key||"");
-  const apiMatch=key.match(/^api\.([^.]+)\.(.*)\.(FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED|UPDATED)$/i);
+  const apiMatch=key.match(/^api\.([^.]+)\.(.*)\.(ADDED|REMOVED|UPDATED|FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED)$/i);
   if(change.apiSchemaEventKey||apiMatch) {
     const path=String(apiMatch?.[2]||"");
     const fieldMatch=path.match(/(?:^|\.)([A-Za-z][A-Za-z0-9_]*)$/);
@@ -5830,17 +5830,19 @@ function getBilingualNotificationLabel(change={}) {
     const fieldLabel=fieldLabels[field]||["Trường dữ liệu API","API data field"];
     const eventType=String(apiMatch?.[3]||"").toUpperCase();
     const eventLabels={
+      ADDED:["Trường dữ liệu mới xuất hiện","New data field added"],
+      REMOVED:["Trường dữ liệu không còn xuất hiện","Data field no longer present"],
+      UPDATED:["Dữ liệu API cập nhật","API data updated"],
       FIELD_DISCOVERED:["Phát hiện trường API mới","New API field detected"],
       FIELD_REMOVED:["Trường API không còn xuất hiện","API field no longer present"],
       FIELD_TYPE_CHANGED:["Kiểu dữ liệu API thay đổi","API field type changed"],
       INCREASED:["Giá trị API tăng","API value increased"],
       DECREASED:["Giá trị API giảm","API value decreased"],
       RANK_CHANGED:["Thứ hạng thay đổi","Ranking changed"],
-      STATUS_CHANGED:["Trạng thái API thay đổi","API status changed"],
-      UPDATED:["Dữ liệu API cập nhật","API data updated"]
+      STATUS_CHANGED:["Trạng thái API thay đổi","API status changed"]
     };
     const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
-    const identity=path.match(/\[(#[0289PYLQGRJCUV]{3,15})\]/i)?.[1]||"";
+    const identity=path.match(/\[\s*["']?(#[0289PYLQGRJCUV]{3,15})["']?\s*\]/i)?.[1]||"";
     const vi=prefix[0]+" • "+fieldLabel[0]+(identity?" • Thành viên "+identity:"");
     const en=prefix[1]+" • "+fieldLabel[1]+(identity?" • Member "+identity:"");
     return {vi,en};
@@ -5863,6 +5865,7 @@ function getBilingualNotificationLabel(change={}) {
   return {vi,en};
 }
 __name(getBilingualNotificationLabel,"getBilingualNotificationLabel");
+
 
 function formatTrackingNotificationValue(value) {
   const flatten=(item,depth=0)=>{
@@ -19701,8 +19704,9 @@ var DiscordGateway = class extends DurableObject {
       const changeCount = collected.reduce((sum, event) => sum + (Array.isArray(event.changes) ? event.changes.length : 0), 0);
       const schemaChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
-          change && (String(change.key || "").includes("FIELD_DISCOVERED") ||
-            String(change.key || "").includes("FIELD_REMOVED") || String(change.key || "").includes("FIELD_TYPE_CHANGED"))
+          change && (event.kind === "api_schema" || String(change.key || "").includes("FIELD_DISCOVERED") ||
+            String(change.key || "").includes("FIELD_REMOVED") || String(change.key || "").includes("FIELD_TYPE_CHANGED") ||
+            /\\.(?:ADDED|REMOVED)$/.test(String(change.key || "")))
         ).length : 0), 0);
       const rankChangeCount = collected.reduce((sum, event) =>
         sum + (Array.isArray(event.changes) ? event.changes.filter((change) =>
