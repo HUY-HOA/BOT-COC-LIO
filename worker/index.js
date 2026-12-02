@@ -5798,6 +5798,7 @@ function getBilingualNotificationLabel(change={}) {
   const apiMatch=key.match(/^api\.([^.]+)\.(.*)\.(ADDED|REMOVED|UPDATED|FIELD_DISCOVERED|FIELD_REMOVED|FIELD_TYPE_CHANGED|INCREASED|DECREASED|RANK_CHANGED|STATUS_CHANGED)$/i);
   if(change.apiSchemaEventKey||apiMatch) {
     const path=String(apiMatch?.[2]||"");
+    const eventType=String(apiMatch?.[3]||"").toUpperCase();
     const fieldMatch=path.match(/(?:^|\.)([A-Za-z][A-Za-z0-9_]*)$/);
     const field=String(fieldMatch?.[1]||"").toLowerCase();
     const fieldLabels={
@@ -5809,6 +5810,7 @@ function getBilingualNotificationLabel(change={}) {
       trophies:["Cúp","Trophies"],
       clanrank:["Hạng trong hội","Clan rank"],
       previousclanrank:["Hạng hội trước đó","Previous clan rank"],
+      rank:["Thứ hạng","Ranking"],
       explevel:["Cấp kinh nghiệm","Experience level"],
       name:["Tên","Name"],
       role:["Vai trò trong hội","Clan role"],
@@ -5827,11 +5829,9 @@ function getBilingualNotificationLabel(change={}) {
       endtime:["Thời điểm kết thúc","End time"],
       memberlist:["Danh sách thành viên","Member list"]
     };
-    const fieldLabel=fieldLabels[field]||["Trường dữ liệu API","API data field"];
-    const eventType=String(apiMatch?.[3]||"").toUpperCase();
     const eventLabels={
-      ADDED:["Trường dữ liệu mới xuất hiện","New data field added"],
-      REMOVED:["Trường dữ liệu không còn xuất hiện","Data field no longer present"],
+      ADDED:["Dữ liệu mới xuất hiện","New data added"],
+      REMOVED:["Dữ liệu không còn xuất hiện","Data no longer present"],
       UPDATED:["Dữ liệu API cập nhật","API data updated"],
       FIELD_DISCOVERED:["Phát hiện trường API mới","New API field detected"],
       FIELD_REMOVED:["Trường API không còn xuất hiện","API field no longer present"],
@@ -5843,10 +5843,10 @@ function getBilingualNotificationLabel(change={}) {
     };
     const prefix=eventLabels[eventType]||["Dữ liệu API thay đổi","API data changed"];
     if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
+    const fieldLabel=fieldLabels[field]||null;
     const identity=path.match(/\[\s*["']?(#[0289PYLQGRJCUV]{3,15})["']?\s*\]/i)?.[1]||"";
-    if(eventType==="RANK_CHANGED") return {vi:prefix[0],en:prefix[1]};
-    const vi=prefix[0]+" • "+fieldLabel[0]+(identity?" • Thành viên "+identity:"");
-    const en=prefix[1]+" • "+fieldLabel[1]+(identity?" • Member "+identity:"");
+    const vi=prefix[0]+(fieldLabel?" • "+fieldLabel[0]:"")+(identity?" • Thành viên "+identity:"");
+    const en=prefix[1]+(fieldLabel?" • "+fieldLabel[1]:"")+(identity?" • Member "+identity:"");
     return {vi,en};
   }
   const compact=key.toUpperCase().replace(/[^A-Z0-9]/g,"");
