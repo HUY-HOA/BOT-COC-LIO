@@ -1,3 +1,10 @@
+## 2026-12-02 — Khôi phục bố cục thông báo v298 trên nền Worker v315
+
+- Khôi phục bố cục Discord Components V2 của v298: Container tiêu đề màu Lime, thumbnail biểu tượng nhỏ bên trái và Container màu riêng cho từng nhóm dữ liệu.
+- Giữ nội dung thông báo song ngữ Việt/Anh, nhãn dữ liệu, giá trị trước → sau và chỉ báo biến động của renderer mới.
+- Giữ nguyên các bổ sung sau v298: API collectors, snapshot/diff, lịch sử, báo cáo, bộ lọc DM/owner, multipart outbox, chunk không mất dữ liệu, nonce và retry.
+- Chỉ thay renderer thông báo Player/Clan; không tua lùi Worker, không reset Durable Object namespace, schema hoặc dữ liệu.
+
 ## 2026-12-02 — Production v315: thông báo song ngữ và tách API schema
 
 - PR [#29](https://github.com/HUY-HOA/BOT-COC-LIO/pull/29) đã squash-merge vào `main`: `06398a2e3d1c112784dcc311fd1d2b322d58359a`.
