@@ -13005,30 +13005,122 @@ function buildTrackingChangeEmbed({ kind = 'player', tag = '', content = '', ico
   return embeds;
 }
 __name(buildTrackingChangeEmbed, 'buildTrackingChangeEmbed');
-function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {
-  const raw=String(content??"").replace(/\r\n?/g,"\n").trim();
-  if(!raw)throw new TypeError("Notification part is empty.");
-  const lines=raw.split("\n");
-  const heading=String(lines.shift()||"").trim().replace(/^🔔\s*/,"").replace(/^\*\*/,"").replace(/\*\*$/,"").trim();
-  const isClan=kind==="clan";
-  const safe=value=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().replace(/@/g,"@\u200b");
-  const authorName=safe(heading||(isClan?"Hội / Clan":"Người chơi / Player")).slice(0,256);
-  const description=lines.map(line=>line.trimEnd()).join("\n").trim()||
-    "Không có chi tiết thay đổi bổ sung / No additional change details.";
-  if(description.length>4000)throw new RangeError("Notification embed description exceeds Discord's 4000-character limit.");
-  const icon=squareImageUrl(safeTrackingIconUrl(iconUrl), 96);
-  return {
-    embeds:[{
-      author:{name:authorName,...(icon?{icon_url: icon}:{})},
-      title:isClan?"🛡️ CẬP NHẬT HỘI / CLAN UPDATE":"🏡 CẬP NHẬT LÀNG / VILLAGE UPDATE",
-      description,color:0x2ECC71,
-      footer:{text:"BOT-COC-LIO • Clash of Clans • Song ngữ / Bilingual"},
-      timestamp:new Date().toISOString()
-    }],
-    allowed_mentions:{parse:[]}
+function buildTrackingChangeComponents({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {
+  const raw = String(content ?? "").replace(/\r\n?/g, "\n").trim();
+  if (!raw) throw new TypeError("Notification part is empty.");
+  const lines = raw.split("\n");
+  const headingRaw = String(lines.shift() || "").trim();
+  const heading = headingRaw.replace(/^🔔\s*/, "").replace(/^\*\*/, "").replace(/\*\*$/, "").trim();
+  const isClan = kind === "clan";
+  const safe = (value) => String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/@/g, "@\u200b");
+  const displayTag = safe(tag).slice(0, 24);
+  const defaultCategory = isClan ? "clan" : "village";
+  const order = ["war", "capital", "heroes", "magic", "army", "resources", "trophies", "village", "achievements", "clan"];
+  const categoryFromHeading = (line) => {
+    const value = String(line || "").toUpperCase();
+    if (value.includes("CHIẾN TRANH") || /\bWAR\b/.test(value)) return "war";
+    if (value.includes("THỦ ĐÔ") || /\bCAPITAL\b/.test(value)) return "capital";
+    if (value.includes("ANH HÙNG") || /\bHEROES\b/.test(value)) return "heroes";
+    if (value.includes("THẦN CHÚ") || /\bSPELLS\b/.test(value)) return "magic";
+    if (value.includes("QUÂN ĐỘI") || /\bARMY\b/.test(value)) return "army";
+    if (value.includes("TÀI NGUYÊN") || /\bRESOURCES\b/.test(value)) return "resources";
+    if (value.includes("CÚP") || /\bTROPHIES\b/.test(value) || /\bLEAGUES\b/.test(value)) return "trophies";
+    if (value.includes("THÔNG TIN LÀNG") || value.includes("LÀNG & CẤP ĐỘ") || /\bVILLAGE PROFILE\b/.test(value)) return "village";
+    if (value.includes("THÀNH TỰU") || /\bACHIEVEMENTS\b/.test(value)) return "achievements";
+    if (value.includes("HỘI") || /\bCLAN\b/.test(value)) return "clan";
+    return "";
   };
+  const groups = new Map();
+  const headerNotes = [];
+  let currentCategory = "";
+  for (const rawLine of lines) {
+    const line = String(rawLine || "").trimEnd();
+    const trimmed = line.trim();
+    if (!trimmed || /^─{4,}$/.test(trimmed)) continue;
+    const headingCategory = categoryFromHeading(trimmed);
+    if (headingCategory && /^\S*\s*\*\*.*\*\*$/.test(trimmed)) {
+      currentCategory = headingCategory;
+      if (!groups.has(currentCategory)) groups.set(currentCategory, { heading: trimmed, lines: [] });
+      else if (!groups.get(currentCategory).heading) groups.get(currentCategory).heading = trimmed;
+      continue;
+    }
+    const bullet = trimmed.match(/^[•*-]\s*\*\*(.+?)\*\*:/);
+    if (bullet) {
+      const category = currentCategory || classifyTrackingChange(bullet[1], isClan) || defaultCategory;
+      currentCategory = category;
+      if (!groups.has(category)) groups.set(category, { heading: "", lines: [] });
+      groups.get(category).lines.push(trimmed);
+      continue;
+    }
+    if (trimmed.startsWith("↳") && currentCategory) {
+      if (!groups.has(currentCategory)) groups.set(currentCategory, { heading: "", lines: [] });
+      groups.get(currentCategory).lines.push(trimmed);
+      continue;
+    }
+    if (currentCategory) {
+      groups.get(currentCategory).lines.push(trimmed);
+    } else {
+      headerNotes.push(trimmed);
+    }
+  }
+
+  if (!groups.size && headerNotes.length) {
+    groups.set(defaultCategory, { heading: "", lines: headerNotes.splice(0) });
+  }
+  if (!groups.size) groups.set(defaultCategory, { heading: "", lines: [] });
+
+  const kindTitle = isClan ? "🛡️ CẬP NHẬT HỘI / CLAN UPDATE" : "🏡 CẬP NHẬT LÀNG / VILLAGE UPDATE";
+  const hasTagLine = headerNotes.some((line) => /Tag\*\*:/i.test(line));
+  const headerLines = [
+    "**" + safe(heading || (isClan ? "Hội / Clan" : "Người chơi / Player")) + "**",
+    "**" + kindTitle + "**",
+    ...headerNotes
+  ];
+  if (displayTag && !hasTagLine) {
+    headerLines.push(isClan
+      ? "**Mã hội / Clan Tag:** " + displayTag
+      : "**Mã người chơi / Player Tag:** " + displayTag);
+  }
+  headerLines.push("*BOT-COC-LIO • Clash of Clans • Song ngữ / Bilingual*");
+  const headerSection = buildCocIconSection({
+    content: headerLines.join("\n"),
+    iconUrl: safeTrackingIconUrl(iconUrl),
+    altText: heading || kindTitle
+  });
+  const components = [
+    buildCocContainer([headerSection || buildCocTextDisplay(headerLines.join("\n"))], { accentColor: 0x00FF00 })
+  ].filter(Boolean);
+
+  for (const category of order) {
+    const group = groups.get(category);
+    if (!group) continue;
+    const meta = TRACKING_CHANGE_CATEGORIES[category] || TRACKING_CHANGE_CATEGORIES[defaultCategory];
+    const title = group.heading || ((meta.emoji || "•") + " **" + meta.vi + " / " + meta.en + "**");
+    const body = group.lines.join("\n").trim() ||
+      "Đang tiếp tục ở phần kế tiếp / Continued in the next part.";
+    const groupContainer = buildCocContainer([
+      buildCocTextDisplay(title),
+      buildCocTextDisplay(body)
+    ], { accentColor: meta.color });
+    if (groupContainer) components.push(groupContainer);
+  }
+  if (!components.length) throw new Error("Could not build tracking notification components.");
+  return components;
+}
+__name(buildTrackingChangeComponents, "buildTrackingChangeComponents");
+
+function buildTrackingChangeMessage(options = {}) {
+  return buildCocV2MessagePayload(buildTrackingChangeComponents(options), {
+    ephemeral: false,
+    allowedMentions: { parse: [] }
+  });
 }
 __name(buildTrackingChangeMessage, "buildTrackingChangeMessage");
+
 async function discord(env, path, method = "GET", body, reason, metricTarget = null) {
   try {
     return await requestDiscordJson({
