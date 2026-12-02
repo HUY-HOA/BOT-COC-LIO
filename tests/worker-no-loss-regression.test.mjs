@@ -219,9 +219,9 @@ test('API schema diffs are archived separately and do not leak raw JSON paths in
     key: 'api.profile.memberList["#R9LGPYQGJ"].townHallLevel.REMOVED',
     apiSchemaEventKey: 'schema-test'
   });
-  assert.match(rendered.vi, /Trường dữ liệu không còn xuất hiện/);
+  assert.match(rendered.vi, /Dữ liệu không còn xuất hiện/);
   assert.match(rendered.vi, /Cấp Nhà chính/);
-  assert.match(rendered.en, /Data field no longer present/);
+  assert.match(rendered.en, /Data no longer present/);
   assert.match(rendered.en, /Town Hall level/);
   assert.match(rendered.vi, /#R9LGPYQGJ/);
   assert.ok(!rendered.vi.includes('profile.memberList'));
