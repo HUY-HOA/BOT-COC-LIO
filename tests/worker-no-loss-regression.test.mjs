@@ -49,25 +49,27 @@ test('Player and Clan pollers persist deterministic change batches', () => {
   assert.ok(source.includes('batchIndex: Number.isInteger(Number(input.batchIndex))'));
 });
 
-test('Tracking alerts use a compact left-side icon and readable embed text', () => {
-  const body = functionBody(
+test('Tracking alerts restore the v298 colored Components V2 layout without reverting tracking logic', () => {
+  const components = functionBody(
     source,
-    'function buildTrackingChangeMessage({ kind = "player", tag = "", content = "", iconUrl = "" } = {}) {',
-    '__name(buildTrackingChangeMessage, "buildTrackingChangeMessage");',
+    'function buildTrackingChangeComponents(',
+    '__name(buildTrackingChangeComponents, "buildTrackingChangeComponents");',
   );
-  assert.ok(body.includes('squareImageUrl(safeTrackingIconUrl(iconUrl), 96)'));
-  assert.ok(body.includes('author:'));
-  assert.ok(body.includes('icon_url: icon'));
-  assert.ok(body.includes('description,'));
-  assert.ok(body.includes('Notification part is empty'));
-  assert.ok(!body.includes('MEDIA_GALLERY'));
-  assert.ok(!source.includes('function buildTrackingChangeComponents('));
+  assert.ok(components.includes('buildCocIconSection'));
+  assert.ok(components.includes('accentColor: 0x00FF00'));
+  assert.ok(components.includes('TRACKING_CHANGE_CATEGORIES[category]'));
+  assert.ok(components.includes('meta.color'));
+  assert.ok(components.includes('VILLAGE UPDATE'));
+  assert.ok(components.includes('CLAN UPDATE'));
+  assert.ok(!components.includes('MEDIA_GALLERY'));
   const sender = functionBody(
     source,
     'function buildTrackingChangeMessage(',
-    'async function discord(env, path',
+    '__name(buildTrackingChangeMessage, "buildTrackingChangeMessage");',
   );
-  assert.ok(sender.includes('authorName'));
+  assert.ok(sender.includes('buildCocV2MessagePayload'));
+  assert.ok(sender.includes('ephemeral: false'));
+  assert.ok(sender.includes('allowedMentions: { parse: [] }'));
   assert.ok(source.includes('target.legacySinglePart === true'));
 });
 
