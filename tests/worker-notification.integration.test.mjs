@@ -370,16 +370,25 @@ test("Worker outbox sends bilingual parts to DM and owner and resumes after rest
 
     assert.ok(mock.calls.length > 0);
     for (const call of mock.calls) {
-      assert.ok(Array.isArray(call.body.embeds) && call.body.embeds.length === 1,
-        "tracking alerts should be sent as a single structured embed");
-      assert.equal(call.body.components, undefined, "tracking alerts must not use a full-size Components V2 media gallery");
-      assert.equal(call.body.flags, undefined, "classic embed alerts must not carry the Components V2 flag");
-      const embed = call.body.embeds[0];
-      assert.ok(embed.author?.icon_url, "the Town Hall icon should appear beside the heading on the left");
-      const icon = new URL(embed.author.icon_url);
-      assert.equal(icon.searchParams.get("w"), "96", "the left-side icon source should be resized small");
-      assert.ok(embed.author.name.trim().length > 0, "the entity heading should remain in the compact left-side author slot");
-      assert.ok(embed.description.includes("→"), "old and new values should be shown together on one compact line");
+      assert.ok(Array.isArray(call.body.components) && call.body.components.length >= 2,
+        "tracking alerts should use the v298 header and colored category containers");
+      assert.equal(call.body.embeds, undefined, "tracking alerts should use Components V2, not classic embeds");
+      assert.equal(call.body.flags & 32768, 32768, "tracking alerts must carry the Components V2 flag");
+      const header = call.body.components[0];
+      assert.equal(header.type, 17, "the first item should be a Container");
+      assert.equal(header.accent_color, 0x00FF00, "the header container should retain the v298 Lime accent");
+      const section = header.components.find((child) => child.type === 9);
+      assert.ok(section?.accessory?.media?.url, "the entity icon should sit to the left of its heading");
+      const icon = new URL(section.accessory.media.url);
+      assert.equal(icon.searchParams.get("w"), "160", "the v298 left-side icon should use the compact thumbnail size");
+      assert.ok(call.body.components.some((item) => item.type === 17 && item.accent_color !== 0x00FF00),
+        "each data category should have its own category color");
+      assert.ok(call.body.components.every((item) =>
+        item.type !== 12 && !(item.components || []).some((child) => child.type === 12)),
+      "tracking alerts must not use a large Media Gallery");
+      const visibleText = messageText(call.body);
+      assert.ok(visibleText.includes("VILLAGE UPDATE"));
+      assert.ok(visibleText.includes("→"), "old and new values should remain visible on one compact line");
     }
 
     const pendingEntries = await storage.list({ prefix: "change_alert_outbox:" });
@@ -449,18 +458,22 @@ test("Clan alert renders its badge as a small left author icon, not a large gall
     await gateway.flushChangeNotificationOutbox();
     const ownerMessage = mock.calls.find((call) => call.channelId === OWNER_CHANNEL)?.body;
     assert.ok(ownerMessage);
-    assert.equal(ownerMessage.components, undefined);
-    assert.equal(ownerMessage.flags, undefined);
-    assert.equal(ownerMessage.embeds?.length, 1);
-    const embed = ownerMessage.embeds[0];
-    assert.match(embed.author.name, /Test Clan/);
-    assert.ok(embed.author.icon_url);
-    const icon = new URL(embed.author.icon_url);
-    assert.equal(icon.searchParams.get("w"), "96");
+    assert.ok(Array.isArray(ownerMessage.components));
+    assert.equal(ownerMessage.embeds, undefined);
+    assert.equal(ownerMessage.flags & 32768, 32768);
+    const header = ownerMessage.components[0];
+    assert.equal(header.type, 17);
+    assert.equal(header.accent_color, 0x00FF00);
+    const section = header.components.find((child) => child.type === 9);
+    assert.ok(section?.accessory?.media?.url);
+    const icon = new URL(section.accessory.media.url);
+    assert.equal(icon.searchParams.get("w"), "160");
     assert.match(icon.searchParams.get("url") || "", /api-assets\.clashofclans\.com/);
-    assert.match(embed.description, /Cấp Hội/);
-    assert.ok(embed.description.includes("Cấp Hội / Clan level:** 10 → 11 · ⬆️ Tăng 1 cấp / +1 level"));
-    assert.ok(!embed.description.includes("Difference:"), "numeric delta must not be repeated on a separate line");
+    const visibleText = messageText(ownerMessage);
+    assert.match(visibleText, /Test Clan/);
+    assert.match(visibleText, /Cấp Hội \/ Clan level/);
+    assert.ok(visibleText.includes("10 → 11 · ⬆️ Tăng 1 cấp / +1 level"));
+    assert.ok(!visibleText.includes("Difference:"), "numeric delta must not be repeated on a separate line");
   } finally {
     mock.restoreFetch();
   }
@@ -500,7 +513,7 @@ test("Player alerts render trophy, level, rank, percentage, donation and status 
     await gateway.flushChangeNotificationOutbox();
     const ownerMessage = mock.calls.find((call) => call.channelId === OWNER_CHANNEL)?.body;
     assert.ok(ownerMessage);
-    const description = ownerMessage.embeds?.[0]?.description || "";
+    const description = messageText(ownerMessage);
     assert.ok(description.includes("5200 → 5450 · 📈 Tăng 250 cúp (+4.8%) / Gained 250 trophies (+4.8%)"));
     assert.ok(description.includes("5450 → 5180 · 📉 Giảm 270 cúp (−5.0%) / Lost 270 trophies (−5.0%)"));
     assert.ok(description.includes("17 → 18 · ⬆️ Tăng 1 cấp / +1 level"));
@@ -851,9 +864,9 @@ test("Worker delivers an oversized single API field across continuation parts wi
     assert.ok(ownerMessages.length > 1, "the long value must be split into multiple Discord messages");
     const ownerDescriptions = mock.calls
       .filter((call) => call.channelId === OWNER_CHANNEL)
-      .map((call) => String(call.body.embeds?.[0]?.description || ""));
-    assert.ok(ownerDescriptions.every((description) => description.length <= 1700),
-      "each rendered Discord description must respect the chunk budget");
+      .map((call) => messageText(call.body));
+    assert.ok(ownerDescriptions.every((description) => description.length <= 2000),
+      "each rendered Components V2 notification should remain compact and below Discord's text budget");
     assert.ok(ownerMessages.every((message) => /\(\d+\/\d+\)/.test(message)));
 
     const ownerBodyLines = ownerMessages.flatMap((message) => message.split("\n").slice(1));
