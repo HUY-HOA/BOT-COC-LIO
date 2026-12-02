@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-01  
 **Target:** Supercell Clash of Clans API v1 (https://api.clashofclans.com/v1)  
 **Purpose:** Complete endpoint inventory and data-coverage contract for the planned API-wide monitor.  
-**Implementation status:** API-wide collectors, recursive schema/history tracking, pagination and durable notifications are integrated in production Worker **v303** (2026-12-01). PR #14 is merged and deployed; it adds numeric/HTTP-date `Retry-After` handling, bounded ±10% 429 cooldown jitter and tests for stable metric names across all 35 documented routes. CI PR #14 passed 80/80 regression tests, 4/4 isolated Durable Object SQLite tests, Worker syntax, Wrangler dry-run and secret scanning. Live Supercell route/permission coverage, full Discord E2E and sustained load measurements remain open. See Section 13.
+**Implementation status:** API-wide collectors, recursive schema/history tracking, pagination, durable outbox and the v315 bilingual notification contract are deployed in production Worker **v315** (2026-12-02). PR #29 is merged; it separates technical API schema audit events from Player/Clan gameplay alerts, adds humanized VI/EN labels, and keeps the existing Durable Object SQLite namespace and bindings. Live Supercell route/permission coverage, direct Discord E2E and sustained load measurements remain open. See Section 14.
 
 ## 1. Evidence and source hierarchy
 
@@ -302,12 +302,14 @@ The official API does not provide a supported way to read:
 
 ## 14. Release status
 
-**Current production deployment (2026-12-01):**
-- PRs [#8](https://github.com/HUY-HOA/BOT-COC-LIO/pull/8), [#10](https://github.com/HUY-HOA/BOT-COC-LIO/pull/10), [#12](https://github.com/HUY-HOA/BOT-COC-LIO/pull/12), [#13](https://github.com/HUY-HOA/BOT-COC-LIO/pull/13), [#14](https://github.com/HUY-HOA/BOT-COC-LIO/pull/14) and [#15](https://github.com/HUY-HOA/BOT-COC-LIO/pull/15) are merged into `main`.
-- Worker `bot-coc-lio` is running **v304** (version ID `4f79b7c0-bb0a-4ef3-a155-5fd04141518e`) with deployment `e1c69413-a224-4c2d-920c-df77b42f2470`; Cloudflare confirms 100% traffic.
-- Current bundle `worker/index.js` comes from `main`, blob SHA `f8dde6183e67fce147467dbd354cdcab24f758b8`.
+**Current production deployment (2026-12-02):**
+- PRs #8, #10, #12–#22, #26, #28 and [#29](https://github.com/HUY-HOA/BOT-COC-LIO/pull/29) are merged into `main`.
+- Worker `bot-coc-lio` is running **v315** (version ID `3517f4fb-81ea-4d51-a183-908fe9e8b9da`) with deployment `d6137995-df9f-40c5-a91c-1c686201bc2c`; Cloudflare confirms 100% traffic.
+- Current bundle `worker/index.js` comes from `main`, blob SHA `20eb54f4f71e29f0af139be5494d46682b604539`; merge commit `06398a2e3d1c112784dcc311fd1d2b322d58359a`.
 - Existing Player/Clan/War/CWL/Global collectors, recursive JSON snapshots/schema discovery, event history, catalogue/ranking jobs, War Tag queues, War Log/Capital Raid pagination, reports and multipart outbox remain deployed.
-- PR #13 provides bilingual Player/Clan DM and owner notifications and bilingual reports. PR #14 adds HTTP-date `Retry-After` support and jittered 429 cooldown.
+- PR #29 enforces VI + EN in the same outbound notification, removes the notification-language picker, separates technical API schema audit history from gameplay alerts, humanizes API event labels, and fixes rank grammar.
+- Cloudflare confirms 16 bindings (7 secret-text, 8 plain-text, 1 Durable Object namespace), same `DiscordGateway` SQLite namespace `0dfe7b03a3824d6eb0bcee830927b57d`, migration `v1`, compatibility date `2026-11-24`, usage model `standard`, observability and Cron `*/5 * * * *`.
+- PR #29 CI passed Worker syntax, regression/integration, SQLite Durable Object, Wrangler dry-run and secret scanning. Direct HTTP smoke test and live Discord E2E were not confirmed in this session because the check environment could not resolve workers.dev DNS.
 - PR #15 adds owner-only `GET /health/coc/coverage?days=7`. It summarizes stored API route metrics for up to 30 days without making additional Supercell requests or changing the stored tracking data. Authenticate with `X-Bot-Control: <BOT_CONTROL_SECRET>`; never put the secret in the URL.
 - Coverage distinguishes `observed`, `not_observed` and `manual_only`; lack of observations does not prove a route unsupported or denied. The five ranking operations share one normalized metric template; verify-token remains manual-only.
 - CI PR #15: regression, SQLite integration, Worker syntax and Wrangler dry-run passed (run [46641274331](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274331)); secret scan passed (run [46641274334](https://github.com/HUY-HOA/BOT-COC-LIO/actions/runs/46641274334)).
